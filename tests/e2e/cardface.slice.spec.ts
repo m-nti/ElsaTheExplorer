@@ -379,6 +379,48 @@ test("tilt follows the pointer and releases at rest (E-KBD-06 tilt input)", asyn
   await expect.poll(async () => (await tilt()).y).toBe("0deg");
 });
 
+test("keyboard tilt: ↑↓ nudge the foil in 7° steps and leaving focus releases it (E-KBD-06 tilt input)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/?slice=1&lang=de");
+
+  const face = page
+    .locator(`[data-slice-width="340"] [data-slice-card="${HOLO_CARD}"] .card-face`)
+    .first();
+  await face.scrollIntoViewIfNeeded();
+  await face.focus();
+  await expect(face).toBeFocused();
+
+  const tilt = () =>
+    face.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        x: style.getPropertyValue("--elsa-tilt-x").trim(),
+        y: style.getPropertyValue("--elsa-tilt-y").trim(),
+      };
+    });
+
+  expect((await tilt()).x).toBe("0deg");
+
+  // ↑ tips the top toward the viewer one 7° step; the yaw stays at rest (←→ is card navigation).
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(async () => (await tilt()).x).toBe("7deg");
+  await expect.poll(async () => (await tilt()).y).toBe("0deg");
+
+  // Four steps reach the ±18° pitch rack; further presses hold at it.
+  for (let press = 0; press < 4; press += 1) await page.keyboard.press("ArrowUp");
+  await expect.poll(async () => (await tilt()).x).toBe("18deg");
+
+  // ↓ reverses at once from the rack: the step count is clamped, not stored past it.
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(async () => (await tilt()).x).toBe("14deg");
+
+  // Focus leaving the card returns the rest frame.
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await tilt()).x).toBe("0deg");
+});
+
 test.describe("reduced motion (E-RM-03, E-RM-08)", () => {
   test.use({ reducedMotion: "reduce" });
 
@@ -410,7 +452,7 @@ test.describe("reduced motion (E-RM-03, E-RM-08)", () => {
     await face.scrollIntoViewIfNeeded();
     const box = await face.boundingBox();
     expect(box).not.toBeNull();
-    await page.mouse.move(box!.x + box!.width * 0.9, box!.y + box!.height * 0.5);
+    await face.hover({ position: { x: box!.width * 0.9, y: box!.height * 0.5 } });
 
     const sample = () =>
       face.evaluate((element) => {
@@ -431,5 +473,24 @@ test.describe("reduced motion (E-RM-03, E-RM-08)", () => {
     expect(first.x).toBe("0deg");
     expect(second.x).toBe(first.x);
     expect(second.y).toBe(first.y);
+  });
+
+  test("keyboard tilt is static under reduced motion (E-KBD-06, E-RM-03)", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/?slice=1&lang=de");
+
+    const face = page
+      .locator(`[data-slice-width="340"] [data-slice-card="${HOLO_CARD}"] .card-face`)
+      .first();
+    await face.focus();
+    await expect(face).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+
+    const x = await face.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("--elsa-tilt-x").trim(),
+    );
+    expect(x).toBe("0deg");
+    await expect(face).toHaveCSS("transform", "none");
   });
 });

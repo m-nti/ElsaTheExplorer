@@ -4,7 +4,14 @@
   import { STAR_SCALE_MAX, starLabel } from "$lib/domain/card-stars";
   import { focusToObjectPosition } from "$lib/domain/card-photo";
   import { renderMode } from "$lib/domain/render-mode";
-  import { ZERO_TILT, tiltForPointer, type TiltTarget } from "$lib/domain/tilt";
+  import {
+    TILT_MAX_PITCH,
+    TILT_STEP,
+    ZERO_TILT,
+    tiltFor,
+    tiltForPointer,
+    type TiltTarget,
+  } from "$lib/domain/tilt";
   import { motion } from "$lib/a11y/motion.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { rarity as rarityRecipe } from "styled-system/recipes/rarity";
@@ -29,13 +36,16 @@
   );
 
   /**
-   * Tilt (card-detail §5.3 A, §10): the face leans toward the pointer; the
-   * motion store decides whether it may, never a direct OS query. Reduced
-   * motion returns the rest frame from the domain, so there is no second code
-   * path.
+   * Tilt (card-detail §5.3 A, §10): the face leans toward the pointer or, with
+   * the card focused, `↑`/`↓` step the pitch. The motion store decides whether
+   * it may, never a direct OS query. Reduced motion returns the rest frame from
+   * the domain, so there is no second code path.
    */
-  let pointerTilt = $state<TiltTarget>(ZERO_TILT);
-  const tilt = $derived(motion.reduce ? ZERO_TILT : pointerTilt);
+  let tiltTarget = $state<TiltTarget>(ZERO_TILT);
+  const tilt = $derived(motion.reduce ? ZERO_TILT : tiltTarget);
+  /** Keyboard steps held at the pitch rack: `↓` is +1, `↑` is −1. */
+  const KEY_TILT_STEPS = Math.ceil(TILT_MAX_PITCH / TILT_STEP);
+  let keyTiltSteps = $state(0);
 
   function handlePointerMove(event: PointerEvent): void {
     if (motion.reduce) return;
@@ -43,27 +53,39 @@
       ? event.currentTarget.getBoundingClientRect()
       : null;
     if (!bounds || bounds.width === 0 || bounds.height === 0) return;
-    pointerTilt = tiltForPointer(
+    tiltTarget = tiltForPointer(
       (event.clientX - bounds.left) / bounds.width,
       (event.clientY - bounds.top) / bounds.height,
       false,
     );
   }
 
+  function handleKeydown(event: KeyboardEvent): void {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const direction = event.key === "ArrowDown" ? 1 : -1;
+    keyTiltSteps = Math.min(KEY_TILT_STEPS, Math.max(-KEY_TILT_STEPS, keyTiltSteps + direction));
+    tiltTarget = tiltFor(0, keyTiltSteps, motion.reduce);
+  }
+
   /** Pointer leaves, focus leaves, or the gesture is cancelled: back to rest. */
   function restTilt(): void {
-    pointerTilt = ZERO_TILT;
+    keyTiltSteps = 0;
+    tiltTarget = ZERO_TILT;
   }
 </script>
 
 <div class="card-shell">
-  <article
+  <div
     class="card-face {rarityClass}"
     data-rarity={model.rarity}
     data-render={mode}
+    role="button"
     aria-labelledby={titleId}
+    tabindex="0"
     style:--elsa-tilt-x={`${tilt.x}deg`}
     style:--elsa-tilt-y={`${tilt.y}deg`}
+    onkeydown={handleKeydown}
     onpointermove={handlePointerMove}
     onpointerleave={restTilt}
     onpointercancel={restTilt}
@@ -149,7 +171,7 @@
         <span class="glint" aria-hidden="true"></span>
       </span>
     </div>
-  </article>
+  </div>
 </div>
 
 <style>

@@ -15,11 +15,6 @@ export default defineConfig({
    * 1.5 min, 64/64 green. Raise it only with a run to back it.
    */
   workers: 2,
-  /**
-   * 60 s, not the 30 s default: bounds teardown of a video-recording context
-   * under load. Only a pathological hang runs into it; a passing run is unaffected.
-   */
-  timeout: 60_000,
   reporter: [
     ["list"],
     ["html", { open: "never", outputFolder: "reports/playwright-html" }],
