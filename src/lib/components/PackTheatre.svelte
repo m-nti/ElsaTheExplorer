@@ -8,6 +8,7 @@
     type PackState,
   } from "$lib/domain/pack-reveal";
   import { motion } from "$lib/a11y/motion.svelte";
+  import { announcer } from "$lib/a11y/announcer.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   interface Props {
@@ -46,8 +47,12 @@
     if (!node) return;
     if (open && !node.open) {
       state = initialPackState(cards.length, motion.reduce);
+      // ADR-0010 §1: the opening line is written while the region is still
+      // document-level and live — before `showModal()`, in the same task.
+      announcer.say(i18n.t("live.pack.open"));
       node.showModal();
       node.focus();
+      announcer.follow(node);
       // Read `run` so a restart resets the shell; the value is also the
       // session marker a reviewer can assert on.
       node.dataset.run = String(run);
@@ -60,6 +65,7 @@
     const node = dialog;
     if (!node) return;
     const handleClose = (): void => {
+      announcer.release();
       onclose(skipPack(state, cards.map((card) => card.id)));
     };
     node.addEventListener("close", handleClose);
