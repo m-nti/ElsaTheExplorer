@@ -74,7 +74,7 @@
           keyword: "Sitzplatz",
           story:
             "Sie prüft jede Sitzfläche der Wohnung und vergibt dann eine Note. Die Bestnote geht an den Stuhl am Fenster, weil dort die Sonne lange bleibt.",
-          printLine: "Fantasiewerte · nur zum Spaß",
+          printLine: "Fantasiewerte · mit voller Überzeugung",
           credit: "Foto: Hausarchiv",
           alt: "Platzhalter — Foto folgt.",
           stats: [
@@ -91,7 +91,7 @@
           keyword: "Seating",
           story:
             "She inspects every seat in the flat and then awards a grade. The best mark goes to the chair by the window, because the sun stays there for hours.",
-          printLine: "Imaginary figures · just for fun",
+          printLine: "Imaginary figures · held with conviction",
           credit: "Photo: house archive",
           alt: "Placeholder — photo to follow.",
           stats: [
@@ -118,7 +118,7 @@
           keyword: "Geräusch",
           story:
             "Sie kennt jedes Geräusch im Haus und ordnet es einer Person zu. Der Kühlschrank bekommt eine eigene Rubrik, weil er sich zu jeder Nachtzeit meldet.",
-          printLine: "Fantasiewerte · nur zum Spaß",
+          printLine: "Fantasiewerte · mit voller Überzeugung",
           credit: "Foto: Hausarchiv",
           alt: "Platzhalter — Foto folgt.",
           stats: [
@@ -135,7 +135,7 @@
           keyword: "Noise",
           story:
             "She knows every sound in the house and files it under a person. The fridge gets a section of its own, because it reports in at every hour of the night.",
-          printLine: "Imaginary figures · just for fun",
+          printLine: "Imaginary figures · held with conviction",
           credit: "Photo: house archive",
           alt: "Placeholder — photo to follow.",
           stats: [
@@ -163,7 +163,7 @@
           keyword: "Blickkontakt",
           story:
             "Sie sieht dich an, bis du dich einverstanden erklärst. Das Archiv nennt das Verfahren die Einverständniserklärung durch Aufmerksamkeit und führt es seit der ersten Auflage.",
-          printLine: "Fantasiewerte · nur zum Spaß",
+          printLine: "Fantasiewerte · mit voller Überzeugung",
           credit: "Foto: Hausarchiv",
           alt: "Platzhalter — Foto folgt.",
           stats: [
@@ -180,7 +180,7 @@
           keyword: "Eye contact",
           story:
             "She looks at you until you agree. The archive calls the procedure consent by attention and has recorded it in every printing since the first edition.",
-          printLine: "Imaginary figures · just for fun",
+          printLine: "Imaginary figures · held with conviction",
           credit: "Photo: house archive",
           alt: "Placeholder — photo to follow.",
           stats: [
@@ -208,7 +208,7 @@
           keyword: "Erste Auflage",
           story:
             "Ihr Name passt gerade so auf die Tafel und keinen Buchstaben weiter. Das Archiv hat ihn trotzdem behalten, weil er die Ausgabe und das Verfahren in einem Zug nennt.",
-          printLine: "Fantasiewerte · nur zum Spaß",
+          printLine: "Fantasiewerte · mit voller Überzeugung",
           credit: "Foto: Hausarchiv",
           alt: "Platzhalter — Foto folgt.",
           stats: [
@@ -225,7 +225,7 @@
           keyword: "First edition",
           story:
             "Her name just fits on the plate and not one letter further. The archive kept it anyway, because it names the printing and the procedure in one breath.",
-          printLine: "Imaginary figures · just for fun",
+          printLine: "Imaginary figures · held with conviction",
           credit: "Photo: house archive",
           alt: "Placeholder — photo to follow.",
           stats: [
@@ -253,7 +253,7 @@
           keyword: "Vor der Kamera",
           story:
             "Für diese Karte liegt noch keine Aufnahme vor. Der Rahmen ist gedruckt, die Tafel gesetzt, und das Bild wartet auf den nächsten Termin im Hausarchiv.",
-          printLine: "Fantasiewerte · nur zum Spaß",
+          printLine: "Fantasiewerte · mit voller Überzeugung",
           credit: "Foto: folgt",
           alt: "Noch kein Foto im Archiv — der Rahmen ist gedruckt.",
           stats: [
@@ -270,7 +270,7 @@
           keyword: "Before the camera",
           story:
             "No picture exists for this card yet. The frame is printed, the plate is set, and the photograph is waiting for the next appointment at the house archive.",
-          printLine: "Imaginary figures · just for fun",
+          printLine: "Imaginary figures · held with conviction",
           credit: "Photo: to follow",
           alt: "No photo in the archive yet — the frame is printed.",
           stats: [

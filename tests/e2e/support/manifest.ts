@@ -37,22 +37,21 @@ export async function mockCatalogue(page: Page, body: unknown = READY_MANIFEST):
   await page.route("**/photos.json**", (route) => route.fulfill({ json: body }));
 }
 
-export async function mockCatalogueDelay(
+export async function mockCatalogueHold(
   page: Page,
   body: unknown = READY_MANIFEST,
-  delayMs = 1_200,
-): Promise<void> {
-  const handler = async (): Promise<void> => {
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-  };
-  await page.route("**/photos.php**", async (route) => {
-    await handler();
-    await route.fulfill({ json: body });
+): Promise<() => void> {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  await page.route("**/photos.json**", async (route) => {
-    await handler();
-    await route.fulfill({ json: body });
-  });
+  for (const pattern of ["**/photos.php**", "**/photos.json**"]) {
+    await page.route(pattern, async (route) => {
+      await gate;
+      await route.fulfill({ json: body });
+    });
+  }
+  return release;
 }
 
 export async function mockCatalogueError(page: Page): Promise<void> {

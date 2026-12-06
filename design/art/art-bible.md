@@ -403,7 +403,7 @@ no windows, no skirting boards: the building is implied by light and material, n
 
 **Environmental storytelling through printed ephemera.** The archive is furnished by
 *print*: set numbers (`No.` fields), serials, the paw crest in its circle, "Erste Auflage ·
-Serie I", corner registration ticks, the "Fantasiewerte · nur zum Spaß" disclaimer as a
+Serie I", corner registration ticks, the "Fantasiewerte · mit voller Überzeugung" disclaimer as a
 regulatory fine-print label. The story the building tells: *someone catalogues this dog
 with the seriousness of a state archive — and loves her.* Never add story props that
 state it louder than the cards do.

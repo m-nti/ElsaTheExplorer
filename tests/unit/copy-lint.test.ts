@@ -107,7 +107,7 @@ describe("copy-deck discipline (copy-lint)", () => {
     expect(DICTIONARIES.de["reset.body"]).toContain("Das löscht die Sammlung");
     expect(DICTIONARIES.de["reset.body"]).toContain("Ton und Sprache kehren auf Standard zurück.");
     expect(DICTIONARIES.en["reset.body"]).toContain("This clears the Collection");
-    expect(DICTIONARIES.en["reset.body"]).toContain("sound and language go back to default.");
+    expect(DICTIONARIES.en["reset.body"]).toContain("Sound and language go back to default.");
   });
 
   it("never uses the gifting or marketing voice", () => {

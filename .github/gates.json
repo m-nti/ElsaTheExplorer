@@ -18,10 +18,10 @@
     { "id": "unit", "script": "test:unit" },
     { "id": "build", "script": "build" },
     { "id": "font-budget", "script": "gate:fonts" },
-    { "id": "axe", "script": "axe" }
+    { "id": "axe", "script": "axe" },
+    { "id": "e2e", "script": "e2e" }
   ],
   "pending": [
-    { "id": "e2e", "issue": 127 },
     { "id": "budget", "issue": 25 },
     { "id": "pwa", "issue": 19 }
   ]

@@ -12,7 +12,7 @@ import {
   EMPTY_MANIFEST,
   READY_MANIFEST,
   mockCatalogue,
-  mockCatalogueDelay,
+  mockCatalogueHold,
   mockCatalogueError,
   seedReturnVisit,
 } from "./support/manifest";
@@ -43,7 +43,9 @@ test("ready: shell, progress line and both open triggers are live", async ({ pag
 });
 
 test("loading: the shell paints first and both triggers stay disabled", async ({ page }) => {
-  await mockCatalogueDelay(page, READY_MANIFEST, 1_200);
+  // Held, not timed: the 1.2 s delay resolved before the page mounted under the
+  // full suite's load, so the "loading" line was already `ready` (#127).
+  const release = await mockCatalogueHold(page, READY_MANIFEST);
   await page.goto("/");
 
   await expect(page.locator("#stage h1")).toBeVisible();
@@ -51,16 +53,22 @@ test("loading: the shell paints first and both triggers stay disabled", async ({
   await expect(CTA(page)).toBeDisabled();
   await expect(SEAL(page)).toBeDisabled();
 
+  release();
   await expect(CTA(page)).toBeEnabled({ timeout: 5_000 });
   await expect(LINE(page)).toHaveText("Du hast 0 von 8 gesammelt.");
 });
 
 test("loading: the collection link lands on the section, not a missing tile", async ({ page }) => {
-  await mockCatalogueDelay(page, READY_MANIFEST, 1_200);
+  // The claim is about the loading phase: with a timer the catalogue could be
+  // `ready` before the click, and `enterCollection` correctly focuses the first
+  // tile — a race, not a defect (#127). The gate keeps the phase open.
+  const release = await mockCatalogueHold(page, READY_MANIFEST);
   await page.goto("/");
 
+  await expect(LINE(page)).toHaveText("Karten werden gesucht");
   await page.locator("#stage").getByRole("link", { name: "Zur Sammlung" }).click();
   await expect(page.locator("#katalog")).toBeFocused();
+  release();
 });
 
 test("empty: the CTA changes label and Empty is not Error", async ({ page }) => {
@@ -304,7 +312,7 @@ test("state screenshots for the PR evidence", async ({ page }, testInfo) => {
     { name: "ready", settle: true, route: () => mockCatalogue(page) },
     { name: "empty", settle: true, route: () => mockCatalogue(page, EMPTY_MANIFEST) },
     { name: "error", settle: true, route: () => mockCatalogueError(page) },
-    { name: "loading", settle: false, route: () => mockCatalogueDelay(page, READY_MANIFEST, 3_000) },
+    { name: "loading", settle: false, route: () => mockCatalogueHold(page, READY_MANIFEST) },
   ] as const;
 
   for (const width of [390, 1280] as const) {
