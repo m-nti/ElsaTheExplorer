@@ -4,6 +4,7 @@
   import { focusReturn } from "$lib/a11y/focus.svelte";
   import { persistence } from "$lib/io/persistence.svelte";
   import { audio } from "$lib/stores/audio.svelte";
+  import { binder } from "$lib/stores/binder.svelte";
   import { collection } from "$lib/stores/collection.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
@@ -51,6 +52,7 @@
     performReset({
       wipe: () => persistence.wipe(),
       resetCollection: () => collection.reset(),
+      resetProgress: () => binder.reset(),
       resetPreferences: () => {
         // First-visit preferences: sound on, German; the wipe already removed
         // every stored key, so the locale is applied without writing it back.

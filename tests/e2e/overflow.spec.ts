@@ -94,7 +94,7 @@ test.describe("overflow matrix", () => {
         await expectDocumentFits(page);
         await expectNothingOffCanvas(page);
 
-        await page.locator('[data-focus-id="elsa-01"]').click();
+        await page.locator('[data-focus-id="fx-01"]').click();
         await expect(cardDialog(page)).toBeVisible();
         await settleFiniteAnimations(page);
         await expectDocumentFits(page);

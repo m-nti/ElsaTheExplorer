@@ -586,7 +586,7 @@ asserted end-to-end in `E-PWA-12`, with `U-PWA-09` guaranteeing only that the po
 
 Shared helpers: `tests/e2e/support/manifest.ts` (`mockManifest(page, fixture, opts)`),
 `tests/e2e/support/images.ts` (`mockImageFailures(page, ['thumb'|'src'])`),
-`tests/e2e/support/keys.ts` (typing guards), `tests/e2e/support/a11y.ts` (axe builder).
+`tests/e2e/support/typing.ts` (typing guards), `tests/e2e/support/a11y.ts` (axe builder).
 
 ### 6.1 Golden journey — `tests/e2e/journey.spec.ts`
 

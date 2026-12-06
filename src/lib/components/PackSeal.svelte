@@ -13,7 +13,6 @@
 
   let { phase, cover, disabled, onopen }: Props = $props();
 
-  const PLACEHOLDER = "/img/photo-unavailable.webp";
   const PLACEHOLDER_WIDTH = 540;
   const PLACEHOLDER_HEIGHT = 720;
 
@@ -21,11 +20,7 @@
   let failedSrc = $state<string | null>(null);
 
   const rawSrc = $derived<string | null>(
-    phase === "ready"
-      ? (cover?.tile ?? null)
-      : phase === "loading"
-        ? PLACEHOLDER
-        : null,
+    phase === "ready" ? (cover?.tile ?? null) : null,
   );
   const imageSrc = $derived(rawSrc !== null && rawSrc !== failedSrc ? rawSrc : null);
   const imageWidth = $derived(
