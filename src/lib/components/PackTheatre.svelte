@@ -17,6 +17,7 @@
     type PackState,
   } from "$lib/domain/pack-reveal";
   import { revealAnnouncement, summaryAnnouncement } from "$lib/domain/pack-copy";
+  import { rovingTarget, type RovingKey } from "$lib/domain/pack-nav";
   import { motion } from "$lib/a11y/motion.svelte";
   import { announcer } from "$lib/a11y/announcer.svelte";
   import { collection } from "$lib/stores/collection.svelte";
@@ -52,10 +53,14 @@
   let worldEl = $state<HTMLElement | null>(null);
   let state = $state<PackState>({ phase: "revealing", focus: 0, revealed: 0 });
   let entering = $state(-1);
+  let roving = $state(0);
   let frame = $state<CameraFrame>(OVERVIEW);
   let cameraMode = $state<CameraMode>("initial");
   /** One measured focus frame per card; measured once, before the sequence. */
   let focusFrames: CameraFrame[] = [];
+  /** t = 0 of the reveal clock, and the measured first-beat latency. */
+  let revealStart = 0;
+  let startLag = 0;
 
   const clock = $derived(revealClock(cards.length));
   const settled = $derived(state.phase === "settled");
@@ -111,7 +116,7 @@
   }
 
   function cardTabindex(index: number): 0 | -1 {
-    return settled && index === 0 ? 0 : -1;
+    return settled && index === roving ? 0 : -1;
   }
 
   function tileDelay(index: number): string {
@@ -134,6 +139,7 @@
 
       clearTimers();
       entering = -1;
+      startLag = 0;
       frame = OVERVIEW;
       cameraMode = "initial";
       state = initialPackState(cards.length, motion.reduce);
@@ -150,6 +156,7 @@
         measure();
         cameraMode = "initial";
         frame = focusFrames[0] ?? OVERVIEW;
+        revealStart = performance.now();
         entering = 0;
       });
     } else if (!open && node.open) {
@@ -197,46 +204,97 @@
     }
 
     // Only the first dolly is scheduled from the settle; later ones follow the
-    // camera's own `transitionend`, which keeps the hold counted from arrival.
-    if (index === 0) scheduleDolly();
+    // clock's own interval, so a slow frame cannot stretch the 3.2 s gate.
+    if (index === 0) {
+      // The first beat's start latency is the harness's, not the clock's: the
+      // card animation and the event delivery each cost a frame or two. Measure
+      // it once and subtract it from the hold and the next hand-off, so the
+      // composed clock — not the renderer — decides when the beat ends.
+      startLag = Math.max(0, performance.now() - (revealStart + clock.settle[0]!));
+      scheduleDolly();
+    }
   }
 
   function scheduleDolly(): void {
     setTimer(() => {
       if (state.phase !== "revealing") return;
       dolly();
-    }, clock.dolly[0]! - clock.settle[0]!);
+    }, Math.max(0, clock.dolly[0]! - clock.settle[0]! - startLag));
   }
 
   function dolly(): void {
     const advanced = dollyStarted(state, cards.length);
     if (advanced.focus === state.focus) return;
-    state = advanced;
-    cameraMode = "focus";
-    frame = focusFrames[advanced.focus] ?? OVERVIEW;
-    const handOff = clock.enter[advanced.focus]! - clock.dolly[advanced.focus - 1]!;
+    flushSync(() => {
+      state = advanced;
+      cameraMode = "focus";
+      frame = focusFrames[advanced.focus] ?? OVERVIEW;
+    });
+    const handOff = Math.max(
+      0,
+      clock.enter[advanced.focus]! - clock.dolly[advanced.focus - 1]! - startLag,
+    );
     setTimer(() => {
       if (state.phase !== "revealing") return;
-      entering = advanced.focus;
+      flushSync(() => {
+        entering = advanced.focus;
+      });
     }, handOff);
+    if (advanced.focus < cards.length - 1) {
+      // The clock, not the renderer: keep the next dolly on the composed
+      // interval so a slow frame cannot stretch the 3.2 s gate.
+      const interval = clock.dolly[advanced.focus]! - clock.dolly[advanced.focus - 1]!;
+      setTimer(() => {
+        if (state.phase !== "revealing") return;
+        if (state.revealed <= state.focus) {
+          // The current plate has not landed yet; wait, do not jump it.
+          setTimer(() => dolly(), 40);
+          return;
+        }
+        dolly();
+      }, interval);
+    }
   }
 
   function startPullback(): void {
     clearTimers();
     cameraMode = "pullback";
     frame = OVERVIEW;
+    // The camera is the clock's, not the renderer's; the transitionend is a
+    // second trigger, and `finish` runs once.
+    setTimer(finish, clock.pullbackEnd - clock.pullbackStart);
   }
 
   function finish(): void {
+    if (state.phase !== "pulling-back") return;
     flushSync(() => {
       state = pullbackEnded(state);
       cameraMode = "settled";
+      roving = 0;
     });
     announcer.say(summaryAnnouncement(cards.map((card) => card.name), i18n.locale));
     stageEl?.querySelector<HTMLElement>(".pack-card")?.focus();
     document.dispatchEvent(
       new CustomEvent("pack:pullback-complete", { detail: { focus: null } }),
     );
+  }
+
+  /** Roving arrows only work on the settled grid, never mid-flight. */
+  function handleStageKeydown(event: KeyboardEvent): void {
+    if (!settled) return;
+    const key = event.key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "ArrowUp" && key !== "ArrowDown") {
+      return;
+    }
+    const cardEls = [...(worldEl?.querySelectorAll<HTMLElement>(".pack-card") ?? [])];
+    const first = cardEls[0];
+    if (!first) return;
+    event.preventDefault();
+    // Columns come from the untransformed layout: cards sharing the first
+    // card's `offsetTop` are the visual row.
+    const columns = cardEls.filter((card) => Math.abs(card.offsetTop - first.offsetTop) <= 1).length;
+    roving = rovingTarget(roving, key as RovingKey, cards.length, Math.max(1, columns));
+    cardEls[roving]?.focus();
   }
 
   function handleAnimationEnd(event: AnimationEvent): void {
@@ -252,11 +310,6 @@
 
   function handleTransitionEnd(event: TransitionEvent): void {
     if (event.target !== worldEl || event.propertyName !== "transform") return;
-    if (cameraMode === "focus") {
-      if (state.phase !== "revealing" || state.focus >= cards.length - 1) return;
-      scheduleDolly();
-      return;
-    }
     if (cameraMode === "pullback") finish();
   }
 
@@ -304,6 +357,7 @@
     inert={!settled}
     onanimationend={handleAnimationEnd}
     ontransitionend={handleTransitionEnd}
+    onkeydown={handleStageKeydown}
   >
     <span class="pack-stage__pool" aria-hidden="true"></span>
     <p class="pack-stage__count" aria-hidden="true">{counter}</p>
@@ -435,6 +489,7 @@
     z-index: 0;
     background: var(--elsa-gradients-foil-rise);
     opacity: 0;
+    transition: opacity var(--elsa-dur-fade) var(--elsa-ease-out);
     pointer-events: none;
   }
 

@@ -100,3 +100,69 @@ test("puts the photo-window centre on the stage anchor at every settle", async (
     expect(Math.abs(beat.dy), `card ${beat.index} dy`).toBeLessThanOrEqual(1);
   }
 });
+
+test("pulls back inside the budget and lands focus on card 1", async ({ page }) => {
+  await page.addInitScript(() => {
+    (
+      window as unknown as {
+        __clock: { landedAt: number | null; completeAt: number | null; complete: unknown };
+      }
+    ).__clock = { landedAt: null, completeAt: null, complete: null };
+    document.addEventListener("pack:card-landed", (event) => {
+      const detail = (event as CustomEvent).detail as { index: number; settledAt: number };
+      if (detail.index === 0) {
+        (
+          window as unknown as { __clock: { landedAt: number | null } }
+        ).__clock.landedAt = detail.settledAt;
+      }
+    });
+    document.addEventListener("pack:pullback-complete", (event) => {
+      const clock = (
+        window as unknown as { __clock: { completeAt: number | null; complete: unknown } }
+      ).__clock;
+      clock.completeAt = performance.now();
+      clock.complete = (event as CustomEvent).detail;
+    });
+  });
+  await page.goto("/?pack=1");
+  await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+    timeout: 8_000,
+  });
+
+  // The gate is 3,200 ms from the reveal start; card 1 settles at t = 300
+  // (pack-opening.md §10.1), so the measured window from that settle is 2,900 ms.
+  const clock = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __clock: { landedAt: number; completeAt: number; complete: unknown };
+        }
+      ).__clock,
+  );
+  expect(clock.completeAt - clock.landedAt).toBeLessThanOrEqual(2_900);
+  expect(clock.complete).toEqual({ focus: null });
+
+  await expect(page.locator(".pack-stage")).not.toHaveAttribute("inert", "");
+  await expect(page.locator(".pack-card").first()).toBeFocused();
+  await expect(page.locator(".pack-card").first()).toHaveAttribute("tabindex", "0");
+  await expect(page.locator(".pack-stage__count")).toHaveText("4 von 4");
+  await expect(page.locator("#live-status")).toContainText("4 Karten:");
+});
+
+test("ArrowRight wraps inside the 2 × 2 row", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?pack=1");
+  await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+    timeout: 8_000,
+  });
+
+  // PACK_FIXTURE order: card 1 is elsa-02, card 2 is elsa-03.
+  await expect(page.locator(".pack-card").first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('[data-focus-id="elsa-03"]')).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('[data-focus-id="elsa-02"]')).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('[data-focus-id="elsa-04"]')).toBeFocused();
+});
+
