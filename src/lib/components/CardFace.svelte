@@ -24,9 +24,15 @@
      * without an action is a false affordance (review B-1).
      */
     keyboardTilt?: boolean;
+    /**
+     * The name's element. The slice and the detail keep a heading; the pack
+     * wraps the face in a `<button>`, where a heading would be invalid and a
+     * second heading would flatten the dialog's outline (#15).
+     */
+    nameAs?: "h2" | "span";
   }
 
-  let { model, keyboardTilt = false }: Props = $props();
+  let { model, keyboardTilt = false, nameAs = "h2" }: Props = $props();
 
   const rarityClass = $derived(rarityRecipe({ rarity: model.rarity }));
   const titleId = $derived(`card-title-${model.id}`);
@@ -115,7 +121,7 @@
   >
     <div class="plate">
     <header class="zone header">
-      <h2 class="name" id={titleId}>{rows.name}</h2>
+      <svelte:element this={nameAs} class="name" id={titleId}>{rows.name}</svelte:element>
       <div class="plate-meta">
         <span class="number">{rows.meta[0]}</span>
         <span class="mood">{rows.meta[1]}</span>
