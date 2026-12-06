@@ -220,7 +220,7 @@ width by 5.57 %, and the two faces round differently.
 | `Chivo Fallback` | 440 px (**+2.56 %**) | 424.6875 px (**−0.044 %**) |
 | Liberation Sans at 100 % | 409 px | 402.4375 px |
 
-Across sizes the unhinted ratio stays inside 0.22 % (11 px: 359.5 / 359.39; 16:
+Across sizes the unhinted ratio stays inside 0.1 % (11 px: 359.5 / 359.39; 16:
 522.91 / 522.41; 26: 849.73 / 849.38; 130: 4248.61 / 4248.31); hinted, it oscillates
 around the grid (11: 371 / 377; 13: 429 / 440; 16: 530 / 524; 26: 846 / 844; 130:
 4260 / 4236). No single `size-adjust` fits that curve, and 13 px is exactly the body
@@ -231,7 +231,7 @@ advances, the mode DirectWrite already uses on Windows; it is a FreeType switch 
 WebKit ignores it. **The 0.2 % body tolerance, the 2.5 % label tolerance and the
 `< 0.5 px` line-box/baseline assertions are unchanged**; the gate now measures the
 metric property instead of the pixel grid. The CLS rows still run in that mode and still
-catch a dropped face: Defect 1 measures 0.0115 under the same flag.
+catch a dropped face: Defect 1 measures ≈0.0118 (0.0115–0.0118 across runs) under the same flag.
 
 `Chivo Fallback` / `Chivo Label Fallback` now list `local("Liberation Sans"),
 local("Arial")`: the face that resolves on Linux is tried first, and Windows/macOS fall
@@ -245,7 +245,7 @@ through to Arial in one lookup.
 | `Ultra Fallback Linux` | absent | loaded (`local("Liberation Serif")` resolves) |
 | Wordmark 52 px, fallback advance | 360.98 px (generic serif) | 556.66 px |
 | Wordmark 52 px, Ultra advance | 558 px | 556.80 px unhinted |
-| Wordmark 52 px, fallback line box | 59 px | 67 px vs Ultra 66 px (0.44 px, inside the 0.5 px bound) |
+| Wordmark 52 px, fallback line box | 59 px | 67 px vs Ultra 66 px (1 px; the 0.5 px bound is the Chivo pair, not this face) |
 | CLS, 390 × 844 DPR 2 | 0.044 (CI) | **0** unhinted and hinted |
 | CLS, 1280 × 720 | 0.01175 | **0** unhinted (the gate); 0.00028 hinted |
 | Chivo 400 13 px advance Δ | 11 px (+2.56 %) | 0.19 px (−0.044 %) unhinted |

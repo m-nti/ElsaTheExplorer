@@ -54,7 +54,7 @@ describe("Ultra fallback (#26, Linux face #127)", () => {
     const sizeAdjust = Number.parseFloat(linux?.sizeAdjust ?? "");
     // 1070.75 / 694.2 = 154.24 %; Georgia's 140.41 % is 9.8 % too small and
     // would leave the wordmark 63 px narrower on a Linux first paint.
-    expect(sizeAdjust).toBeGreaterThan(150);
+    expect(sizeAdjust).toBeCloseTo(154.24, 2);
     expect((Number.parseFloat(linux?.ascentOverride ?? "") * sizeAdjust) / 100).toBeCloseTo(ULTRA_ASCENT, 1);
     expect((Number.parseFloat(linux?.descentOverride ?? "") * sizeAdjust) / 100).toBeCloseTo(ULTRA_DESCENT, 1);
   });
