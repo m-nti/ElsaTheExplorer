@@ -10,7 +10,6 @@
 import {
   SKIP_WAITING,
   markConfirmed,
-  shouldOfferUpdate,
   shouldReloadNow,
   updateCheckDue,
 } from "./register";
@@ -33,6 +32,25 @@ export interface UpdateDeps {
   readonly onWaiting?: (buildHash: string) => void;
 }
 
+/** The waiting worker's own build hash; the page's is only a fallback. */
+function waitingBuildHash(
+  registration: ServiceWorkerRegistration,
+  fallback: string,
+): Promise<string> {
+  const waiting = registration.waiting;
+  if (waiting === null) return Promise.resolve(fallback);
+  return new Promise<string>((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(fallback), 1_000);
+    channel.port1.onmessage = (event: MessageEvent) => {
+      clearTimeout(timer);
+      const value = (event.data as { buildHash?: unknown } | null)?.buildHash;
+      resolve(typeof value === "string" && value.length > 0 ? value : fallback);
+    };
+    waiting.postMessage({ type: "GET_VERSION" }, [channel.port2]);
+  });
+}
+
 /**
  * Check at boot and on visibility, throttled to once per hour. The waiting
  * worker is announced through `onWaiting`; nothing is posted here.
@@ -41,9 +59,10 @@ export function startUpdateLoop(registration: ServiceWorkerRegistration, deps: U
   let lastCheckAt = 0;
 
   const announce = (): void => {
-    if (registration.waiting !== null && shouldOfferUpdate({ waiting: true, dismissedBuild: null }, deps.buildHash)) {
-      deps.onWaiting?.(deps.buildHash);
-    }
+    if (registration.waiting === null) return;
+    void waitingBuildHash(registration, deps.buildHash).then((buildHash) => {
+      deps.onWaiting?.(buildHash);
+    });
   };
 
   const check = (kind: "boot" | "visible"): void => {
@@ -72,9 +91,12 @@ export function startUpdateLoop(registration: ServiceWorkerRegistration, deps: U
 /** Mark the build confirmed **before** the worker is allowed to activate. */
 export function confirmUpdate(
   registration: ServiceWorkerRegistration,
-  deps: { readonly session: Storage },
+  deps: { readonly session: Storage; readonly buildHash: string },
 ): void {
+  // The controllerchange that follows is observed by *this* document, whose
+  // identity is the old build; mark both so the one reload is unambiguous.
   markConfirmed(pageBuildHash(), deps.session);
+  markConfirmed(deps.buildHash, deps.session);
   registration.waiting?.postMessage({ type: SKIP_WAITING });
 }
 
@@ -88,11 +110,14 @@ export function onControllerChange(
   });
 }
 
-interface DeferredWindow extends Window {
+interface IdleCapable {
   requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
 }
 
-export function bootPwa(win: Window = window): void {
+export function bootPwa(
+  win: Window = window,
+  onWaiting?: (buildHash: string) => void,
+): void {
   if (!("serviceWorker" in win.navigator)) return;
 
   onControllerChange(win, { session: win.sessionStorage });
@@ -105,6 +130,7 @@ export function bootPwa(win: Window = window): void {
           buildHash: pageBuildHash(),
           session: win.sessionStorage,
           now: () => Date.now(),
+          ...(onWaiting === undefined ? {} : { onWaiting }),
         });
       })
       .catch(() => {
@@ -112,7 +138,7 @@ export function bootPwa(win: Window = window): void {
       });
   };
 
-  const deferred = win as DeferredWindow;
+  const deferred = win as unknown as IdleCapable;
   if (typeof deferred.requestIdleCallback === "function") {
     deferred.requestIdleCallback(start, { timeout: IDLE_FALLBACK_MS });
     return;

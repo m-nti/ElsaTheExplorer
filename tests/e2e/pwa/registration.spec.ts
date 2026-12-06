@@ -37,7 +37,9 @@ test("the build identity is one hash and no reload marker exists before a gestur
   const identity = await page.evaluate(async () => {
     const version = document.documentElement.dataset.version ?? "";
     const names = await caches.keys();
-    const markers = Object.keys(sessionStorage).filter((key) => key.startsWith("lucky-elsa."));
+    const markers = Object.keys(sessionStorage).filter(
+      (key) => key.startsWith("lucky-elsa.confirm.") || key.startsWith("lucky-elsa.reload."),
+    );
     return { version, names, markers };
   });
   expect(identity.version.length).toBeGreaterThan(0);

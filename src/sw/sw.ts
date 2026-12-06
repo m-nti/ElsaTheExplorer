@@ -25,6 +25,7 @@ interface LifecycleEvent extends Event {
 
 interface MessageEventLike extends Event {
   readonly data?: { readonly type?: string };
+  readonly ports: readonly MessagePort[];
 }
 
 interface WorkerScope {
@@ -73,6 +74,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "GET_VERSION") {
+    event.ports[0]?.postMessage({ buildHash: BUILD_HASH });
+    return;
+  }
   if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
 });
 

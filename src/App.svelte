@@ -4,6 +4,7 @@
   import CardDialog from "$lib/components/CardDialog.svelte";
   import EntranceHall from "$lib/components/EntranceHall.svelte";
   import Masthead from "$lib/components/Masthead.svelte";
+  import PwaStatus from "$lib/components/PwaStatus.svelte";
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
   import type { BinderCard } from "$lib/domain/collection-progress";
   import { binderCardFromCatalogue } from "$lib/domain/collection-cards";
@@ -29,6 +30,7 @@
   import { collection } from "$lib/stores/collection.svelte";
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
+  import { pwa } from "$lib/stores/pwa.svelte";
 
   /**
    * Fixture cards for `?binder=fixture` and the B5 E2E surface. The real route
@@ -242,6 +244,9 @@
     // The QA matrix is not a collection: no total, no deep link, no dialog.
     if (slice) return;
 
+    // Install listeners attach now; the worker registers on idle inside.
+    pwa.boot();
+
     // The fixture route is the binder's QA surface. The real route waits for the
     // catalogue (B3 seam): `startCatalogue` hydrates the same binder from the
     // resolved cards, so the hall and Die Sammlung never disagree.
@@ -451,6 +456,17 @@
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
     </main>
+
+    <PwaStatus
+      offline={pwa.offline}
+      updateBuild={pwa.updateBuild}
+      installKind={pwa.installKind}
+      onReload={() => void pwa.reloadUpdate()}
+      onDismissUpdate={() => pwa.dismissUpdate()}
+      onInstall={() => void pwa.install()}
+      onDismissInstall={() => pwa.dismissInstall()}
+      onIosAcknowledge={() => pwa.acknowledgeIos()}
+    />
   </div>
 {/if}
 
