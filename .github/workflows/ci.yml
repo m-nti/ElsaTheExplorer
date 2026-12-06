@@ -193,13 +193,16 @@ jobs:
       - name: Gate manifest
         run: npm run ci:gates
 
-      # The unit suite drives scripts/pre-push-refs.sh through a POSIX shell, and Git
-      # for Windows keeps sh.exe in its own bin directory, which a runner shell does not
-      # export. Without this the five hook tests skip instead of running.
+      # The deploy fixtures run `exec sh` (tests/unit/deploy-ionos.test.ts), so the child
+      # needs a POSIX shell on PATH; Git for Windows keeps sh.exe in its own bin directory.
+      # The hook suites find sh through `git --exec-path` on their own, so this step is for
+      # the fixture path. Fail loudly if a runner image relocates Git rather than skip tests.
       - name: Git POSIX shell on PATH
         shell: pwsh
         run: |
-          "C:\Program Files\Git\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          $sh = "C:\Program Files\Git\bin\sh.exe"
+          if (-not (Test-Path -LiteralPath $sh)) { throw "Git POSIX shell not found at $sh" }
+          Split-Path -Parent $sh | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Typecheck (tsc)
         run: npm run check:ts

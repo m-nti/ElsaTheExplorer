@@ -14,7 +14,7 @@ if (-not (Test-Path -LiteralPath $netrc)) {
 # A parent PowerShell 7 (CI's default Windows runner shell, and any pwsh session)
 # exports a PSModulePath that lists PowerShell/7/Modules first; 5.1 then resolves
 # the Core build of the module, cannot load it, and Get-Acl dies with
-# CouldNotAutoloadMatchingModule — the job in PR #110 run 47639248825. Pin this
+# CouldNotAutoloadMatchingModule - the job in PR #110 run 47639248825. Pin this
 # engine's own module root first, import explicitly so a module problem fails at
 # this line, and fall back to the .NET ACL API, which needs no module at all.
 if ($PSVersionTable.PSEdition -eq 'Desktop') {
