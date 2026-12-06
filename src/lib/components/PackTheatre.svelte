@@ -98,6 +98,10 @@
     if (!stage || !world) return;
     const stageBox = stage.getBoundingClientRect();
     const worldBox = world.getBoundingClientRect();
+    const origin = {
+      x: worldBox.left - stageBox.left,
+      y: worldBox.top - stageBox.top,
+    };
     const cardEls = [...world.querySelectorAll<HTMLElement>(".pack-card")];
     focusFrames = cardEls.map((element) => {
       const rect = element.getBoundingClientRect();
@@ -109,6 +113,8 @@
           width: rect.width,
           height: rect.height,
         },
+        undefined,
+        origin,
       );
     });
   }
@@ -251,9 +257,22 @@
   function settle(index: number): void {
     const card = cards[index];
     if (!card) return;
+    // The clock's settle must not outrun the camera. On a slow frame the dolly
+    // timer can be late while the settle timer is due; advance the focus (and
+    // apply its solved frame) first, so `card-landed` is never measured against
+    // the previous card's camera.
+    while (reveal.phase === "revealing" && reveal.focus < index) {
+      const before = reveal.focus;
+      dolly();
+      if (reveal.focus === before) break;
+    }
     if (index === 0) ensureRevealStart();
     const next = cardSettled(reveal, cards.length);
-    reveal = next;
+    // Flush the shown state before the event: the cell leaves its 6 % entrance
+    // transform in this frame, so the measured photo rect is the final layout.
+    flushSync(() => {
+      reveal = next;
+    });
     // A slow engine can reach the clock's settle while the entrance is still
     // running. The beat is over: finish the entrance so the card's final rect
     // is the one the camera solved against.
@@ -268,6 +287,9 @@
         // A cancelled animation needs no finish; the state still settles.
       }
     }
+    // The beat's frame is the solved focus frame even if the renderer's camera
+    // timer is late under load; the photo-anchor contract holds at the settle.
+    arriveCamera(index);
 
     document.dispatchEvent(
       new CustomEvent("pack:card-landed", {

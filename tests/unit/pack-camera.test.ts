@@ -22,6 +22,10 @@ it("puts the photo-window centre on 50% / 42% at the mobile focus scale", () => 
   expect(frame.tx + frame.scale * (CARD.x + CARD.width / 2)).toBeCloseTo(195, 5);
   // 77.29329 is the literal pinned above, not a second call to photoCentreY.
   expect(frame.ty + frame.scale * (CARD.y + 77.29329)).toBeCloseTo(176.4, 3);
+  // A centred world plane (the tall-phone 2 × 2) offsets the transform origin.
+  const shifted = cameraFrame(STAGE, CARD, frame.scale, { x: 20, y: 10 });
+  expect(shifted.tx + 20 + shifted.scale * (CARD.x + CARD.width / 2)).toBeCloseTo(195, 5);
+  expect(shifted.ty + 10 + shifted.scale * (CARD.y + 77.29329)).toBeCloseTo(176.4, 3);
   expect(cameraCss(frame)["--cam-scale"]).toBe(frame.scale.toFixed(4));
 });
 

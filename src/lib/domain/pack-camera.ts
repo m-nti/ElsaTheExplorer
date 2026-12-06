@@ -38,6 +38,11 @@ export interface CameraFrame {
   readonly scale: number;
 }
 
+export interface WorldOrigin {
+  readonly x: number;
+  readonly y: number;
+}
+
 /**
  * The photo band as a fraction of the plate's inner height (`CARD_ZONES`).
  *
@@ -75,10 +80,14 @@ export function cameraFrame(
   stage: StageSize,
   card: CardRect,
   scale: number = focusScale(stage, card.width),
+  origin: WorldOrigin = { x: 0, y: 0 },
 ): CameraFrame {
   return {
-    tx: CAMERA.anchorX * stage.width - scale * (card.x + card.width / 2),
-    ty: CAMERA.anchorY * stage.height - scale * (card.y + photoCentreY(card)),
+    tx: CAMERA.anchorX * stage.width - origin.x - scale * (card.x + card.width / 2),
+    ty:
+      CAMERA.anchorY * stage.height -
+      origin.y -
+      scale * (card.y + photoCentreY(card)),
     scale,
   };
 }

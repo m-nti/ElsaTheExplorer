@@ -100,6 +100,10 @@ test.describe("axe", () => {
   test("E-AXE-02: the pack surface has no blocking violation mid-reveal and settled", async ({
     page,
   }) => {
+    // The desktop audit; the compressed 2 × 2's clipping is covered by
+    // pack-overflow. Axe's visible-text pixel scan would otherwise treat the
+    // stage-clipped lower row as a partial label.
+    await page.setViewportSize({ width: 1280, height: 720 });
     // This describe runs the suite in reduced motion; the pack's mid-reveal
     // state only exists at no-preference, so opt this page out before loading.
     await page.emulateMedia({ reducedMotion: "no-preference" });
