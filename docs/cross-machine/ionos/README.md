@@ -85,8 +85,8 @@ In `~/.config/elsa/ionos/`, replace:
 - `connect-test.lftp` — log in, print the working directory, change to the remote directory, list it, disconnect.
 - `ls.lftp` — the same listing with file sizes.
 - `upload.lftp` — staged upload only. It does **not** use `mirror -e`/`--delete`; remote files that are not in the staged directory are left alone.
-- `check.sh` — verifies `~/.netrc` exists and is mode `600` (on Windows, delegates to `check.ps1`).
-- `check.ps1` — the Windows ACL check: current user, SYSTEM and Administrators only.
+- `check.sh` — verifies `~/.netrc` exists and is mode `600` (on Windows, delegates to `check.ps1`). Set `NETRC=<path>` to check a different file; `scripts/deploy-ionos.sh` uses this so it checks the exact file it read.
+- `check.ps1` — the Windows ACL check: current user, SYSTEM and Administrators only. Takes `-Path <file>`; the default stays `$env:USERPROFILE\.netrc`.
 
 Run a script with:
 

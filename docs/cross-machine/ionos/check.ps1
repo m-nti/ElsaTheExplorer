@@ -1,7 +1,9 @@
 # Verify credential-file hygiene on Windows without reading or printing the password.
 # The POSIX "mode 600" check is meaningless on NTFS; the security boundary is the ACL.
+param([string]$Path = (Join-Path $env:USERPROFILE '.netrc'))
+
 $ErrorActionPreference = 'Stop'
-$netrc = Join-Path $env:USERPROFILE '.netrc'
+$netrc = $Path
 
 if (-not (Test-Path -LiteralPath $netrc)) {
   Write-Error "missing: $netrc`ncopy $env:USERPROFILE\.config\elsa\ionos\netrc.example to $netrc and fill it locally"
