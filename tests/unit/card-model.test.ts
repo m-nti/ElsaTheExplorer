@@ -13,7 +13,7 @@ const model = (overrides: Partial<CardFaceModel> = {}): CardFaceModel => ({
   edition: "Erste Auflage · Serie I",
   keyword: "Blickkontakt",
   story: "…",
-  printLine: "Fantasiewerte · nur zum Spaß",
+  printLine: "Fantasiewerte · mit voller Überzeugung",
   stats: [{ label: "Blick", value: "98" }],
   serial: "ELSA · 0001 / 0001",
   credit: "Foto: Hausarchiv",

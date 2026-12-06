@@ -29,7 +29,7 @@ A bulletin strip in the collection header: today's card, read-only, plus **Elsa-
 | `index` | int | 0–N−1 | position in the sorted id list |
 | `cardId` | string \| null | one manifest id, or null | the day's card |
 
-**Output range:** `index` is always `0…N−1` — `h` is unsigned, so no negative index and no division. `N = 0` → `cardId = null`, module hidden (not an empty bulletin). **Bias:** plain `h mod N` favours the first `2³² mod N` indices by ≤ 1/2³² relative (< 1.2·10⁻⁷ at N ≤ 500) — invisible in a once-a-day read; `mechanics.md`'s rejection-sampling `pick` can replace it later without changing this contract. **Worked example:** `2026-11-22` → `s = 2026-11-22|elsa.tag.card` → `h = 0x699AAA84 = 1771743876`; `N = 24` → `1771743876 mod 24 = 12` → `sortedIds[12]`; the next day hashes to `0x0C012FD4` → `20`, a different card.
+**Output range:** `index` is always `0…N−1` — `h` is unsigned, so no negative index and no division. `N = 0` → `cardId = null`, module hidden (not an empty bulletin). **Bias:** plain `h mod N` favours the first `2³² mod N` indices by ≤ 1/2³² relative (< 1.2·10⁻⁷ at N ≤ 500) — invisible in a once-a-day read; `mechanics.md`'s rejection-sampling `pick` can replace it later without changing this contract. **Worked example:** `2026-11-22` → `s = 2026-11-22|elsa.tag.card` → `h = 0xED620362 = 3982623586`; `N = 24` → `3982623586 mod 24 = 10` → `sortedIds[10]`; the next day hashes to `0x1DBC35ED` → `21`, a different card.
 
 **A manifest change may re-map today's card.** `index` is stable; `sortedIds[index]` is not. Inserting or removing a photo before position `index` shifts today's card mid-day on the next recompute. Accepted: the bulletin is a reading suggestion, not a claim, and it writes nothing that could go stale. Do not add a "pinned" id to compensate — that is storage and a second source of truth.
 
@@ -98,7 +98,7 @@ Wing unions (slugs from R-A): `sofa = nap-wing ∪ portrait-room` · `vigilance 
 1. GIVEN a fixed manifest and a fixed local date, WHEN the module renders twice, THEN `cardId`, `dateKey` and every trait value are identical (DE and EN).
 2. GIVEN 30 consecutive dates, WHEN each renders, THEN `lucky-elsa.seen.v2` is byte-identical afterwards, no other key was created, and no recompute emitted a live-region message.
 3. GIVEN the tile, WHEN inspected, THEN it holds no `<button>`, `<a>`, dialog trigger or stamp, and clicking it mutates no state.
-4. GIVEN `2026-11-22`, `N = 24`, salt `elsa.tag.card`, WHEN the index is computed, THEN it is `12` (hash `0x699AAA84`); with a 25th id injected before position 12, THEN the index stays `12` and the card changes.
+4. GIVEN `2026-11-22`, `N = 24`, salt `elsa.tag.card`, WHEN the index is computed, THEN it is `10` (hash `0xED620362`); with a 25th id injected before position 10, THEN the index stays `10` and the card changes.
 5. GIVEN 0 collected, WHEN the section renders, THEN `tag:empty` shows and no trait line exists; GIVEN all collected, THEN `tag:capstone` shows and no trait line exists.
 6. GIVEN Ruhesaal 3/8 and Porträtsaal 1/4, WHEN Sofakomfort renders, THEN it reads `3/10`; GIVEN a union with zero members, THEN its line is absent and no `0/0` appears.
 7. GIVEN a collection write, `visibilitychange`, `focus` or `pageshow`, WHEN it fires, THEN the bulletin re-evaluates exactly once; GIVEN midnight passes with no such event, THEN the previous `dateKey` and card stand (accepted staleness).

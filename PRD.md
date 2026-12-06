@@ -127,7 +127,7 @@ without pretending to be a product. Each supplied photo gets its own title and c
 | --- | --- | --- |
 | F1 | Opening the pack produces four cards, revealed one after another then laid out 2×2 (all of them, if there are fewer photos) | One click fills the drop row with four cards |
 | F2 | Every supplied card shows its photo-specific bilingual name, mood and caption | All ten current images use their explicit overrides; missing real-photo captions fall back to neutral copy, not invented activities |
-| F2a | Optional `/10` values are explicitly imaginary and matched to the depicted photo | A visible "Fantasiewerte · nur zum Spaß" / "Imaginary stats · just for fun" label precedes them |
+| F2a | Optional `/10` values are explicitly imaginary and matched to the depicted photo | A visible "Fantasiewerte · mit voller Überzeugung" / "Imaginary stats · held with conviction" label precedes them |
 | F3 | A photo's rarity belongs to the photo: it comes from its own id, not from the shuffle | The same photo is always häufig, selten or holo — after a reload, after another pack, and in a deep link |
 | F4 | Every pack holds at least one rare or holographic card | If the draw is all commons, one card in that pack is promoted to holographic |
 | F5 | No card appears twice inside one pack | With four cards, four different photos come out |

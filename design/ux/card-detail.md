@@ -519,7 +519,7 @@ returns to the originating card button, else `#open-pack`.
 | Share sheet resolved | "Geteilt." | On success |
 | Clipboard fallback | "Link kopiert." | On success |
 | Share failed | "Link konnte nicht kopiert werden. Er steht oben in der Adresszeile." | On failure — never silent |
-| Fantasiewerte | Label precedes the values in the card's `aria-label` ("Fantasiewerte · nur zum Spaß: …"); visually it is band 4's last row, directly above the chips (D70) | Part of the open announcement (F2a) |
+| Fantasiewerte | Label precedes the values in the card's `aria-label` ("Fantasiewerte · mit voller Überzeugung: …"); visually it is band 4's last row, directly above the chips (D70) | Part of the open announcement (F2a) |
 | "Noch ein Pack" while busy | Button is disabled with label "Pack wird geöffnet" state carried by the parent | On attempt |
 
 **Cognitive load assessment**:
