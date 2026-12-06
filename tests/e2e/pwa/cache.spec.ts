@@ -82,9 +82,10 @@ test("E-PWA-05: overfill keeps both pools inside their entry and byte caps", asy
   await overfill(page);
 
   const stats = await page.evaluate(async () => {
+    const storage = (globalThis as unknown as { caches: CacheStorage }).caches;
     const out: { name: string; entries: number; bytes: number }[] = [];
-    for (const name of await caches.keys()) {
-      const cache = await caches.open(name);
+    for (const name of await storage.keys()) {
+      const cache = await storage.open(name);
       let bytes = 0;
       const keys = await cache.keys();
       for (const request of keys) {
@@ -97,6 +98,7 @@ test("E-PWA-05: overfill keeps both pools inside their entry and byte caps", asy
   });
   const tile = stats.find((entry) => entry.name === TILE_CACHE);
   const large = stats.find((entry) => entry.name === LARGE_CACHE);
+  console.warn(`E-PWA-05 measured: ${JSON.stringify(stats)}`);
   expect(tile?.entries).toBeLessThanOrEqual(400);
   expect(tile?.bytes ?? Infinity).toBeLessThanOrEqual(20_971_520);
   expect(large?.entries).toBeLessThanOrEqual(200);

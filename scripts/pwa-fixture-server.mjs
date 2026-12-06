@@ -37,6 +37,7 @@ const BUILDS = { a: "fixture-a", b: "fixture-b", c: "fixture-c" };
 const state = {
   current: "a",
   manifestStamp: "2026-12-06T10:00:00.000Z",
+  served: 0,
 };
 
 const MIME = {
@@ -79,7 +80,7 @@ function ensureBuild(name) {
     [VITE, "build", "--outDir", dir, "--emptyOutDir"],
     {
       cwd: ROOT,
-      env: { ...process.env, ELSA_BUILD_HASH: BUILDS[name] },
+      env: { ...process.env, ELSA_BUILD_HASH: BUILDS[name], ELSA_SIZE_REPORT: join(buildsDir, `${name}.size.json`) },
       stdio: "inherit",
     },
   );
@@ -172,11 +173,21 @@ function serveImage(response, bytes) {
 
 function route(request, response, url, dir) {
   const pathname = url.pathname;
+  if (!pathname.startsWith("/__fixture/")) state.served += 1;
 
   if (pathname === "/__fixture/health") {
     response.statusCode = 200;
     response.setHeader("Content-Type", "text/plain");
     response.end("ok");
+    return;
+  }
+  if (pathname === "/__fixture/requests") {
+    sendJson(response, 200, { count: state.served });
+    return;
+  }
+  if (pathname === "/__fixture/requests/reset") {
+    state.served = 0;
+    sendJson(response, 200, { count: 0 });
     return;
   }
   if (pathname === "/__fixture/state") {
@@ -188,6 +199,12 @@ function route(request, response, url, dir) {
     ensureBuild(next);
     state.current = next;
     sendJson(response, 200, { build: next });
+    return;
+  }
+  if (pathname === "/__fixture/deploy-a") {
+    ensureBuild("a");
+    state.current = "a";
+    sendJson(response, 200, { build: "a" });
     return;
   }
   if (pathname === "/__fixture/manifest-stamp") {

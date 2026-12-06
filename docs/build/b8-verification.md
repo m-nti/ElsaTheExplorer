@@ -1,0 +1,64 @@
+# B8 PWA — verification record
+
+> **Slice coverage:** slices 1–2 of `docs/superpowers/plans/2026-12-06-b8-hardening-pwa.md`
+> (policy, worker, build identity, byte gates, page surfaces, reset-cache). The
+> offline-copy rows (E-PWA-01 copy, E-PWA-02, E-PWA-03) and the pack-interruption
+> row (E-PWA-04 pack half) stay open with #19 until slice 3, because B4's pack is
+> not merged.
+>
+> **Measured on:** Windows 11 (owner host), Node 26.13.1, npm 11.20.0, Chromium
+> 2026-12-06. A row without a measurement is `NOT ASSESSED`, never a pass.
+
+## 1. Byte budgets
+
+| Budget | Cap | Measured | Status | Command |
+| --- | ---: | ---: | --- | --- |
+| Precache total (gzip, 15 files) | 409,600 B | **278,491 B** (68.0 %) | OK | `node scripts/pwa-gate.mjs` |
+| `dist/sw.js` (gzip) | 25,600 B | **9,021 B** (35.2 %) | OK | `node scripts/pwa-gate.mjs` |
+| Initial JS (gzip) | 100,000 B (60,000 target) | **51,134 B** | OK, under target | `node scripts/budget-check.mjs` |
+| CSS (gzip) | 30,000 B | **8,399 B** | OK | `node scripts/budget-check.mjs` |
+| Build identity | one hash | `data-version` = `elsa-precache-<hash>` = `b777d139e344-dirty` | OK | `node scripts/pwa-gate.mjs` |
+| First visit before LCP | 0 SW/precache requests | **0** entries ending `/sw.js` before the LCP start | OK | `tests/e2e/pwa/perf.spec.ts` |
+| Repeat visit, offline | 0 shell requests | **0 HTTP hits at the fixture origin** | OK | `tests/e2e/pwa/perf.spec.ts` |
+
+## 2. Cache bounds (fixture origin, E-PWA-05)
+
+The fixture serves 631 B bodies at every derivative URL, so the byte figures
+below measure the LRU's bookkeeping, not a production rendition size.
+
+| Pool | Measured entries | Measured bytes | Cap entries | Cap bytes | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `elsa-img-tile-v1` | **400** | **122,800 B** | 400 | 20,971,520 B | OK |
+| `elsa-img-large-v1` | **200** | **61,400 B** | 200 | 33,554,432 B | OK |
+| `elsa-cat-v1` | **2** | **1,055 B** | 2 | 2,097,152 B | OK |
+| `elsa-precache-fixture-a` | 11 | 332,669 B | — | 409,600 B (real build gate) | OK |
+| Device total | — | **517,924 B** | — | 57,032,704 B | OK |
+
+Overfill runtime: 450 tile + 250 large sequential fetches completed in
+**25–46 s** per run (plan budget ≤ 90 s). LRU order asserted by exact key set:
+the newest 400 tiles and 200 large entries survive; the oldest are absent.
+
+## 3. Off-budget rows
+
+| Row | Why | Status |
+| --- | --- | --- |
+| Real-device cold boot (mid-range Android, 4G) | No device on this host; a desktop Chromium loopback is not the measurement | NOT ASSESSED |
+| iOS storage eviction (7-day, non-installed) | Needs a real Safari container observed across the eviction window | NOT ASSESSED |
+
+Both stay release-checklist items; neither is edited out of the plan or this
+record.
+
+## 4. Commands
+
+```sh
+npm run build
+node scripts/pwa-gate.mjs
+node scripts/budget-check.mjs
+node scripts/manifest-check.mjs dist
+ELSA_E2E_PORT=4341 ELSA_PWA_PORT=4342 npm run gate:pwa
+```
+
+The `pwa` Playwright project runs `workers: 1`, `retries: 0`, a fresh context per
+test, on its own fixture origin. Slice 1–2 evidence: 20 tests green
+(`cache`, `install`, `manifest`, `offline`, `perf`, `registration`, `state`,
+`update`).

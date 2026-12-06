@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import pandacss from "@pandacss/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
@@ -72,11 +72,13 @@ function sizeReport(hash: string): Plugin {
         .sort((a, b) => a.file.localeCompare(b.file));
     },
     closeBundle() {
-      mkdirSync(resolve(here("./reports")), { recursive: true });
-      writeFileSync(
-        resolve(here("./reports/size.json")),
-        `${JSON.stringify({ buildHash: hash, chunks }, null, 2)}\n`,
-      );
+      // Fixture builds point this elsewhere so they cannot clobber the report
+      // the budget gate reads beside the real `dist/`.
+      const reportPath = process.env.ELSA_SIZE_REPORT
+        ? resolve(process.env.ELSA_SIZE_REPORT)
+        : resolve(here("./reports/size.json"));
+      mkdirSync(dirname(reportPath), { recursive: true });
+      writeFileSync(reportPath, `${JSON.stringify({ buildHash: hash, chunks }, null, 2)}\n`);
     },
   };
 }
