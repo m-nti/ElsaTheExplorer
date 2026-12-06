@@ -423,7 +423,13 @@
         />
       {/if}
 
-      <BinderShelf cards={fixtures} seen={collection.seen} {newIds} onopen={activateCard} />
+      <BinderShelf
+        cards={fixtures}
+        seen={collection.seen}
+        {newIds}
+        empty={catalogue.phase === "empty"}
+        onopen={activateCard}
+      />
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
     </main>

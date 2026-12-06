@@ -55,12 +55,12 @@ test("loading: the shell paints first and both triggers stay disabled", async ({
   await expect(LINE(page)).toHaveText("Du hast 0 von 8 gesammelt.");
 });
 
-test("loading: the collection link lands on the section, not a missing tile", async ({ page }) => {
+test("loading: the collection link lands on the first card, not a missing tile", async ({ page }) => {
   await mockCatalogueDelay(page, READY_MANIFEST, 1_200);
   await page.goto("/");
 
   await page.locator("#stage").getByRole("link", { name: "Zur Sammlung" }).click();
-  await expect(page.locator("#katalog")).toBeFocused();
+  await expect(page.locator("#katalog [data-focus-id]").first()).toBeFocused();
 });
 
 test("empty: the CTA changes label and Empty is not Error", async ({ page }) => {

@@ -24,10 +24,11 @@
     readonly cards: readonly BinderCard[];
     readonly seen: ReadonlySet<string>;
     readonly newIds: ReadonlySet<string>;
+    readonly empty: boolean;
     readonly onopen: (id: string, origin: HTMLElement) => void;
   }
 
-  let { cards, seen, newIds, onopen }: Props = $props();
+  let { cards, seen, newIds, empty, onopen }: Props = $props();
 
   /** Flat is the default view (binder §5.1/§6); the choice is session-only. */
   let view = $state<"flat" | "rooms">("flat");
@@ -89,6 +90,10 @@
           <li class="milestone">{milestone.label}</li>
         {/each}
       </ul>
+    {/if}
+
+    {#if empty}
+      <p class="collection__empty">{i18n.t("state.empty.owner")}</p>
     {/if}
   </div>
 
@@ -167,6 +172,14 @@
     color: var(--elsa-colors-ink);
     font-family: var(--elsa-fonts-body);
     font-size: var(--elsa-font-sizes-md);
+  }
+
+  .collection__empty {
+    max-width: var(--elsa-sizes-content);
+    color: var(--elsa-colors-muted);
+    font-family: var(--elsa-fonts-body);
+    font-size: var(--elsa-font-sizes-md);
+    line-height: var(--elsa-line-heights-ui);
   }
 
   .view-toggle {
