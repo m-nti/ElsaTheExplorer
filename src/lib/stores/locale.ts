@@ -29,7 +29,7 @@ export function applyLocale(locale: Locale, options: ApplyLocaleOptions = {}): v
   }
 
   if (options.persist === true) {
-    persistence.write("lucky-elsa.lang.v2", locale);
+    persistence.write("lang", locale);
   }
 
   if (options.updateUrl === true && typeof window !== "undefined") {

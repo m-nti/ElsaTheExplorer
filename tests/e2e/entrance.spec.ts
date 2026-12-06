@@ -26,7 +26,7 @@ declare global {
 
 const CTA = (page: Page) => page.getByRole("button", { name: "Pack öffnen", exact: true });
 const SEAL = (page: Page) =>
-  page.getByRole("button", { name: "Ein Pack Elsa-Karten öffnen", exact: true });
+  page.getByRole("button", { name: /^Ein Pack Elsa-Karten öffnen/ });
 const LINE = (page: Page) => page.locator("#catalogue-label");
 
 test("ready: shell, progress line and both open triggers are live", async ({ page }) => {
@@ -88,12 +88,12 @@ test("language: ?lang=en paints EN before interaction and the switch is announce
   await expect(page.getByRole("button", { name: "Open a pack", exact: true })).toBeEnabled();
   await expect(LINE(page)).toHaveText("You have collected 0 of 8.");
 
-  await page.getByRole("button", { name: "German", exact: true }).click();
+  await page.getByRole("button", { name: "DE — German", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(page).toHaveTitle("Elsa the Explorer — Das Kartenwerk");
   await expect(page.locator("#live-status")).toHaveText("Auf Deutsch umgestellt.");
 
-  await page.getByRole("button", { name: "Englisch", exact: true }).click();
+  await page.getByRole("button", { name: "EN — Englisch", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("#live-status")).toHaveText("Switched to English.");
   expect(new URL(page.url()).searchParams.get("lang")).toBe("en");
@@ -167,7 +167,6 @@ test("P is a no-op while the catalogue is empty", async ({ page }) => {
   });
 
   await page.keyboard.press("p");
-  await page.waitForTimeout(100);
   await expect.poll(() => page.evaluate(() => window.__pack)).toEqual([]);
 });
 

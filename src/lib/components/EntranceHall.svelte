@@ -14,7 +14,7 @@
     readonly cover: CataloguePhoto | null;
     readonly onopen: () => void;
     readonly onseal: () => void;
-    readonly onbrowse: () => void;
+    readonly onbrowse: (event: MouseEvent) => void;
   }
 
   let { phase, seen, total, newCount, cover, onopen, onseal, onbrowse }: Props = $props();
@@ -175,7 +175,7 @@
 
   .hall__crate {
     display: grid;
-    justify-items: center;
+    place-items: start center;
     min-width: 0;
   }
 

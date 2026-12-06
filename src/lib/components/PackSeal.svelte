@@ -35,12 +35,15 @@
     cover !== null && rawSrc === cover.tile ? cover.height : PLACEHOLDER_HEIGHT,
   );
   const position = $derived(focusToObjectPosition(cover?.focus));
+  const label = $derived(
+    `${i18n.t("stage.seal.aria")} — ${i18n.t("app.title")}, ${i18n.t("stage.seal.edition")}`,
+  );
 </script>
 
 <button
   class="seal"
   type="button"
-  aria-label={i18n.t("stage.seal.aria")}
+  aria-label={label}
   {disabled}
   onclick={onopen}
 >
@@ -95,6 +98,7 @@
     display: block;
     width: 100%;
     max-width: var(--elsa-sizes-card-max);
+    aspect-ratio: var(--seal-aspect);
     padding: 0;
     border: 0;
     background: transparent;
@@ -107,7 +111,7 @@
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto auto;
     gap: var(--elsa-spacing-3);
-    aspect-ratio: var(--seal-aspect);
+    height: 100%;
     padding: var(--elsa-spacing-4);
     border: var(--elsa-border-widths-hairline) solid var(--elsa-colors-metal-dark);
     border-radius: var(--elsa-radii-lg);
@@ -135,6 +139,8 @@
   }
 
   .seal__photo {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;

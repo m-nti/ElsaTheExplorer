@@ -28,9 +28,18 @@
 </script>
 
 <div class="line">
-  {#if zuwachs !== null}
-    <p class="line__zuwachs">{zuwachs}</p>
-  {/if}
+  <!--
+    Reserve the Zuwachs line in every phase, exactly like the note: the
+    loading → ready swap introduces this line when unseen cards exist, and an
+    unreserved line would push the hint and the seal down (CLS 0 at 390 x 844).
+  -->
+  <p
+    class="line__zuwachs"
+    class:line__zuwachs--hidden={zuwachs === null}
+    aria-hidden={zuwachs === null ? "true" : undefined}
+  >
+    {zuwachs ?? "\u00a0"}
+  </p>
 
   <p class="line__label" id="catalogue-label">{label}</p>
 
@@ -45,14 +54,24 @@
     >
       <span class="line__fill" style:--line-fill={fill}></span>
     </div>
-    {#if note !== null}
-      <p class="line__note">{i18n.t(note)}</p>
-    {/if}
   {:else}
     <div class="line__track" aria-hidden="true">
       <span class="line__fill" style:--line-fill="0%"></span>
     </div>
   {/if}
+
+  <!--
+    Reserve the note's line in every phase: the loading → ready copy swap must
+    not push the hint and the seal down (CLS 0). The text is present but hidden
+    and `aria-hidden` until the catalogue is ready.
+  -->
+  <p
+    class="line__note"
+    class:line__note--hidden={note === null}
+    aria-hidden={note === null ? "true" : undefined}
+  >
+    {note !== null ? i18n.t(note) : i18n.t("progress.note")}
+  </p>
 </div>
 
 <style>
@@ -73,6 +92,10 @@
     font-size: var(--elsa-font-sizes-md);
     font-weight: var(--elsa-font-weights-semibold);
     line-height: var(--elsa-line-heights-ui);
+  }
+
+  .line__zuwachs--hidden {
+    visibility: hidden;
   }
 
   .line__label {
@@ -104,6 +127,10 @@
     font-family: var(--elsa-fonts-body);
     font-size: var(--elsa-font-sizes-sm);
     line-height: var(--elsa-line-heights-ui);
+  }
+
+  .line__note--hidden {
+    visibility: hidden;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -151,18 +151,18 @@
    * pattern; no loader awaits before the shell renders.
    */
   function storedLocale(): Locale | null {
-    return persistence.read("lucky-elsa.lang.v2", (value) => (isLocale(value) ? value : null));
+    return persistence.read("lang", (value) => (isLocale(value) ? value : null));
   }
 
   function storedSound(): boolean | null {
-    return persistence.read("lucky-elsa.sound.v2", (value) =>
+    return persistence.read("sound", (value) =>
       typeof value === "boolean" ? value : null,
     );
   }
 
   function storedSeen(): readonly string[] {
     return (
-      persistence.read("lucky-elsa.seen.v2", (value) =>
+      persistence.read("seen", (value) =>
         Array.isArray(value) && value.every((entry) => typeof entry === "string")
           ? (value as string[])
           : null,
@@ -172,7 +172,7 @@
 
   function storedManifestStamp(): string | null {
     return (
-      persistence.read("lucky-elsa.flags.v1", (value) => {
+      persistence.readFlags( (value) => {
         if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
         const stamp = (value as { lastManifestStamp?: unknown }).lastManifestStamp;
         return typeof stamp === "string" ? { lastManifestStamp: stamp } : {};
@@ -181,6 +181,7 @@
   }
 
   const bootSearch = typeof window === "undefined" ? "" : window.location.search;
+  persistence.migrate();
   const urlLocale = readDeepLinkLocale(bootSearch);
   const bootLocale = urlLocale ?? storedLocale() ?? "de";
   applyLocale(bootLocale, { persist: urlLocale !== null, updateUrl: false });
@@ -323,7 +324,10 @@
     }
   }
 
-  function enterCollection(): void {
+  function enterCollection(event?: MouseEvent): void {
+    // The hall link's anchor would move focus to the section; the reader path
+    // puts it on the first card instead, and focus scrolls it into view.
+    event?.preventDefault();
     const firstTile = document.querySelector<HTMLElement>("#katalog [data-focus-id]");
     firstTile?.focus();
   }
@@ -421,6 +425,9 @@
     top: var(--elsa-spacing-2);
     left: var(--elsa-spacing-2);
     z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--elsa-sizes-target);
     padding: var(--elsa-spacing-2) var(--elsa-spacing-4);
     border-radius: var(--elsa-radii-pill);
     background: var(--elsa-colors-surface-light);
