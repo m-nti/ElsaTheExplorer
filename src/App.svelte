@@ -231,8 +231,9 @@
   }
 
   function packToCollection(): void {
-    pack.finish();
-    enterCollection();
+    // The restore scheduled by the close event runs first; the collection then
+    // takes focus on the next microtask.
+    queueMicrotask(() => queueMicrotask(enterCollection));
   }
 
   /** Back while a card is open is a route change: close and restore. */

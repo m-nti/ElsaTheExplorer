@@ -16,7 +16,7 @@
     type PackSkipResult,
     type PackState,
   } from "$lib/domain/pack-reveal";
-  import { revealAnnouncement, summaryAnnouncement } from "$lib/domain/pack-copy";
+  import { revealAnnouncement, skipAnnouncement, summaryAnnouncement } from "$lib/domain/pack-copy";
   import { rovingTarget, type RovingKey } from "$lib/domain/pack-nav";
   import { motion } from "$lib/a11y/motion.svelte";
   import { announcer } from "$lib/a11y/announcer.svelte";
@@ -61,6 +61,8 @@
   /** t = 0 of the reveal clock, and the measured first-beat latency. */
   let revealStart = 0;
   let startLag = 0;
+  /** The one close result shared by the reducer, `onclose` and `pack:closed`. */
+  let lastResult: PackSkipResult = { ids: [], count: 0, skippedMidReveal: false };
 
   const clock = $derived(revealClock(cards.length));
   const settled = $derived(state.phase === "settled");
@@ -170,10 +172,20 @@
     const handleClose = (): void => {
       clearTimers();
       announcer.release();
-      onclose(skipPack(state, cards.map((card) => card.id)));
+      onclose(lastResult);
     };
     node.addEventListener("close", handleClose);
-    return () => node.removeEventListener("close", handleClose);
+    const handleCancel = (event: Event): void => {
+      // Escape is the deliberate skip; close through the one result path so the
+      // polite line is written before the dialog goes away.
+      event.preventDefault();
+      closeWithResult();
+    };
+    node.addEventListener("cancel", handleCancel);
+    return () => {
+      node.removeEventListener("close", handleClose);
+      node.removeEventListener("cancel", handleCancel);
+    };
   });
 
   function settle(index: number): void {
@@ -313,15 +325,38 @@
     if (cameraMode === "pullback") finish();
   }
 
+  function closeWithResult(): void {
+    if (!dialog?.open) return;
+    lastResult = skipPack(state, cards.map((card) => card.id));
+
+    if (state.phase === "revealing") {
+      // Before the close starts: a 160 ms close cannot outrun a polite write.
+      announcer.say(skipAnnouncement(lastResult.count, cards.length, i18n.locale));
+      // Ruling 1b: the landed prefix is collected in one batch; the remainder
+      // stays uncollected.
+      if (lastResult.skippedMidReveal) collection.markSeenBatch(lastResult.ids);
+    }
+
+    document.dispatchEvent(
+      new CustomEvent("pack:closed", {
+        detail: {
+          revealed: lastResult.count,
+          skippedMidReveal: lastResult.skippedMidReveal,
+        },
+      }),
+    );
+    dialog.close();
+  }
+
   function close(): void {
-    dialog?.close();
+    closeWithResult();
   }
 
   function handleBackdrop(event: MouseEvent): void {
     if (event.target !== dialog) return;
     // Until the last settle a stray click must never end the haul.
     if (!settled) return;
-    close();
+    closeWithResult();
   }
 </script>
 
@@ -396,7 +431,10 @@
       type="button"
       class="pack-dialog__action pack-dialog__action--primary"
       disabled={!settled}
-      onclick={onanother}
+      onclick={() => {
+        closeWithResult();
+        onanother();
+      }}
     >
       {i18n.t("pack.btn.another")}
     </button>
@@ -404,7 +442,10 @@
       type="button"
       class="pack-dialog__action"
       disabled={!settled}
-      onclick={oncollection}
+      onclick={() => {
+        closeWithResult();
+        oncollection();
+      }}
     >
       {i18n.t("nav.catalogue")}
     </button>
