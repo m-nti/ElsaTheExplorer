@@ -17,8 +17,8 @@ import { I18nStore } from "$lib/stores/i18n.svelte";
 
 const APP = readFileSync(new URL("../../src/App.svelte", import.meta.url), "utf8");
 
-/** Owner-approved German line; the visible copy must not drift from it. */
-const DE_TAGLINE = "Die Sammlung ist das Produkt. Elsa ist der Sammlungsmechanismus.";
+/** Owner-approved German line (copy deck `brand.tagline`, 2026-11-22). */
+const DE_TAGLINE = "Das Leben einer Hündin, die weiß, dass sie wichtig ist.";
 
 describe("masthead tagline", () => {
   it("renders from the i18n store, with no literal sentence in the markup", () => {

@@ -17,12 +17,39 @@ export type Locale = (typeof LOCALES)[number];
 export type MessageKey =
   | "app.title"
   | "app.tagline"
+  | "meta.title"
+  | "stage.eyebrow"
+  | "stage.h1"
+  | "stage.h1.line1"
+  | "stage.h1.line2"
+  | "stage.lede"
+  | "stage.cta"
+  | "stage.cta.empty"
+  | "stage.seal.aria"
+  | "stage.seal.edition"
+  | "stage.hint"
+  | "progress.overall"
+  | "progress.note"
+  | "zuwachs.line"
+  | "zuwachs.line.one"
+  | "state.loading.stage"
+  | "state.empty.count"
   | "card.serial"
   | "card.image.alt"
   | "catalogue.title"
   | "catalogue.lede"
   | "nav.catalogue"
   | "nav.close.card"
+  | "nav.wordmark.aria"
+  | "nav.skip"
+  | "nav.lang.group"
+  | "nav.lang.de"
+  | "nav.lang.de.aria"
+  | "nav.lang.en"
+  | "nav.lang.en.aria"
+  | "nav.sound.on"
+  | "nav.sound.off"
+  | "nav.sound.aria"
   | "tile.aria.open"
   | "tile.aria.open.unseen"
   | "tile.state.collected"
@@ -35,19 +62,49 @@ export type MessageKey =
   | "reset.confirm"
   | "reset.cancel"
   | "reset.unavailable"
+  | "live.lang.switch"
+  | "live.pack.open"
   | "live.reset.done";
 
 export type Dictionary = Readonly<Record<MessageKey, string>>;
 
 const DE: Dictionary = {
   "app.title": "Elsa the Explorer",
-  "app.tagline": "Die Sammlung ist das Produkt. Elsa ist der Sammlungsmechanismus.",
+  "app.tagline": "Das Leben einer Hündin, die weiß, dass sie wichtig ist.",
+  "meta.title": "Elsa the Explorer — Das Kartenwerk",
+  "stage.eyebrow": "Sammlung I",
+  "stage.h1": "Was steckt in der Sammlung?",
+  "stage.h1.line1": "Was steckt",
+  "stage.h1.line2": "in der Sammlung?",
+  "stage.lede":
+    "Vier Karten pro Pack, mindestens eine glänzt. Jede kommt einmal dran, bevor eine wiederkommt — Ordnung muss sein.",
+  "stage.cta": "Pack öffnen",
+  "stage.cta.empty": "Noch keine Karten",
+  "stage.seal.aria": "Ein Pack Elsa-Karten öffnen",
+  "stage.seal.edition": "1. Auflage",
+  "stage.hint": "Drück `P`, um ein Pack zu öffnen.",
+  "progress.overall": "Du hast {n} von {total} gesammelt.",
+  "progress.note": "Jede Karte kommt dran, bevor eine wieder auftaucht.",
+  "zuwachs.line": "{n} neue Schmuckstücke sind da!",
+  "zuwachs.line.one": "1 neues Schmuckstück ist da!",
+  "state.loading.stage": "Karten werden gesucht",
+  "state.empty.count": "Leer, aber bereit",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
   "catalogue.title": "Die Sammlung",
   "catalogue.lede": "Jedes Schmuckstück, das es gibt — öffne eines für die ganze Geschichte.",
   "nav.catalogue": "Zur Sammlung",
   "nav.close.card": "Diese Karte schließen",
+  "nav.wordmark.aria": "Elsa the Explorer — zum Eingang",
+  "nav.skip": "Direkt zum Pack",
+  "nav.lang.group": "Sprache",
+  "nav.lang.de": "DE",
+  "nav.lang.de.aria": "Deutsch",
+  "nav.lang.en": "EN",
+  "nav.lang.en.aria": "Englisch",
+  "nav.sound.on": "Ton an",
+  "nav.sound.off": "Ton aus",
+  "nav.sound.aria": "Ton",
   "tile.aria.open": "Karte {number} öffnen: {name}, gesammelt",
   "tile.aria.open.unseen": "Karte {number} öffnen: {name}, noch nicht gesammelt",
   "tile.state.collected": "gesammelt",
@@ -61,18 +118,48 @@ const DE: Dictionary = {
   "reset.confirm": "Alles löschen",
   "reset.cancel": "Abbrechen",
   "reset.unavailable": "Dieses Gerät kann gerade nichts speichern. Von vorn bleibt gesperrt.",
+  "live.lang.switch": "Auf Deutsch umgestellt.",
+  "live.pack.open": "Das Pack geht auf.",
   "live.reset.done": "Von vorn. Alle Karten können wieder kommen.",
 };
 
 const EN: Dictionary = {
   "app.title": "Elsa the Explorer",
-  "app.tagline": "The collection is the product. Elsa is the collection mechanism.",
+  "app.tagline": "The life of a dog who knows she is important.",
+  "meta.title": "Elsa the Explorer — The Card Library",
+  "stage.eyebrow": "Collection I",
+  "stage.h1": "What's in the collection?",
+  "stage.h1.line1": "What's in",
+  "stage.h1.line2": "the collection?",
+  "stage.lede":
+    "Four cards per pack, at least one shines. Every card comes up before any repeats — as is only proper.",
+  "stage.cta": "Open a pack",
+  "stage.cta.empty": "No cards yet",
+  "stage.seal.aria": "Open a pack of Elsa cards",
+  "stage.seal.edition": "1st edition",
+  "stage.hint": "Press `P` to open a pack.",
+  "progress.overall": "You have collected {n} of {total}.",
+  "progress.note": "Every card gets a turn before any come back around.",
+  "zuwachs.line": "{n} new treasures have arrived!",
+  "zuwachs.line.one": "1 new treasure has arrived!",
+  "state.loading.stage": "Finding the cards",
+  "state.empty.count": "Empty, but ready",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
   "catalogue.title": "The Collection",
   "catalogue.lede": "Every treasure there is — open one for the whole story.",
   "nav.catalogue": "To the collection",
   "nav.close.card": "Close this card",
+  "nav.wordmark.aria": "Elsa the Explorer — to the entrance",
+  "nav.skip": "Skip to the pack",
+  "nav.lang.group": "Language",
+  "nav.lang.de": "DE",
+  "nav.lang.de.aria": "German",
+  "nav.lang.en": "EN",
+  "nav.lang.en.aria": "English",
+  "nav.sound.on": "Sound on",
+  "nav.sound.off": "Sound off",
+  "nav.sound.aria": "Sound",
   "tile.aria.open": "Open card {number}: {name}, collected",
   "tile.aria.open.unseen": "Open card {number}: {name}, not yet collected",
   "tile.state.collected": "collected",
@@ -86,6 +173,8 @@ const EN: Dictionary = {
   "reset.confirm": "Delete everything",
   "reset.cancel": "Cancel",
   "reset.unavailable": "This device cannot save right now. Starting over stays locked.",
+  "live.lang.switch": "Switched to English.",
+  "live.pack.open": "Opening the pack.",
   "live.reset.done": "Starting over. Every card can come up again.",
 };
 

@@ -15,7 +15,7 @@
 - **Stack:** Svelte 5 runes only; no new runtime dependency; plain Vite, no SSR/SvelteKit. TypeScript strict; `check:ts` is native tsc 7, `check` is `svelte-check --tsgo`.
 - **Tokens only:** component CSS may declare colour/gradient/font/spacing/size values only through `var(--elsa-*)` or `var(--tier-*)`; `color-no-hex`, `function-disallowed-list` and `scale-unlimited/declaration-strict-value` are build gates. Selectors are unique across every Svelte file (selector-diff gate).
 - **Copy:** `design/copy/copy-deck.md` is the string of record. Every visible string, `aria-label`, `title` and live-region message comes from `src/lib/stores/dictionary.ts`; no display literal in markup. DE default, EN peer. `du` register.
-- **Canon:** **Die Sammlung / gesammelt / Der Abfahrtsaal**; never Heft, Katalog, wet dog, rain, mud, bathing or water. At most **one `!` per surface**, and **no `!`** in an error, destructive confirmation, alt text, aria label or announcement.
+- **Canon:** **Die Sammlung / gesammelt / Der Abfahrtsaal**; the retired catalogue-book synonyms and all water vocabulary are out. At most **one `!` per surface**, and **no `!`** in an error, destructive confirmation, alt text, aria label or announcement.
 - **Static shell:** the hall's hero, CTA, progress line, hint and seal render at first paint in the `loading` state. The manifest fetch starts in `onMount` and must not block mount; loading resolves through the fallback chain or gives up in ≤ 7 s (3 s PHP + 4 s JSON).
 - **CTA:** a real `<button type="button">`; genuinely `disabled` until the catalogue is `ready` with ≥ 1 photo; Empty changes its label; Error and Loading keep the normal label but stay disabled.
 - **Empty ≠ Error:** different dictionary keys, different seal state, different announcements; the owner instruction (`npm run photos`) appears only in the true-empty collection state, never on the stage and never in Error.
@@ -45,7 +45,7 @@
 - Produces new `MessageKey`s: `meta.title`, `stage.eyebrow`, `stage.h1`, `stage.h1.line1`, `stage.h1.line2`, `stage.lede`, `stage.cta`, `stage.cta.empty`, `stage.seal.aria`, `stage.seal.edition`, `stage.hint`, `progress.overall`, `progress.note`, `zuwachs.line`, `zuwachs.line.one`, `state.loading.stage`, `state.empty.count`, `nav.wordmark.aria`, `nav.skip`, `nav.lang.group`, `nav.lang.de`, `nav.lang.de.aria`, `nav.lang.en`, `nav.lang.en.aria`, `nav.sound.on`, `nav.sound.off`, `nav.sound.aria`, `live.lang.switch`, `live.pack.open`.
 - Re-voices `app.tagline` to the deck's `brand.tagline` value.
 
-- [ ] **Step 1: Write the failing test.** Parse the deck's §1–§3, §7 and §8 rows; assert each key above exists in both locales, is byte-identical to the deck, sits inside the deck's max, contains at most one `!` (only `zuwachs.line*` may carry one), and contains none of `Heft`, `Katalog`, `nass`, `Regen`, `Schlamm`, `Bad`.
+- [ ] **Step 1: Write the failing test.** Parse the deck's §1–§3, §7 and §8 rows; assert each key above exists in both locales, is byte-identical to the deck, sits inside the deck's max, contains at most one `!` (only `zuwachs.line*` may carry one), and carries none of the retired catalogue-book or water vocabulary.
 - [ ] **Step 2: Run** `npx vitest run tests/unit/entrance-copy.test.ts` → FAIL (keys absent).
 - [ ] **Step 3: Implement** the dictionary values verbatim from `design/copy/copy-deck.md`; keep DE as the master and EN key-aligned.
 - [ ] **Step 4: Run** the test → PASS; `npm run canon` → PASS.
