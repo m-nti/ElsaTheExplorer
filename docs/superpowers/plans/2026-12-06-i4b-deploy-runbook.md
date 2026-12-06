@@ -4,7 +4,7 @@
 
 **Goal:** Close #129 — attach `elsa.marceldoering.net` to the webspace instead of the IONOS parking IP, deploy the root `.htaccess` deny so `/photos/<original>` and `/photos/.cache/` stop returning 200, ship the v2 build with `photos.php`, `robots.txt` and `photos.json`, and verify every contract with a curl whose expected result is written down before it runs.
 
-**Architecture:** Two halves that meet at one artefact. The **owner half** is a numbered panel checklist (domain, DNS, webspace destination, SSL) with a verify command after each step; no agent can click it, and none should. The **repo half** extends the existing `scripts/deploy-ionos.sh` stage to include the five versioned server files in ADR-0007's step 0, then uploads the built `dist/` in the ratified order. The verification half is a curl matrix that treats every mismatch as a stop, and the rollback half is a one-re-upload of the archived previous artefact. `photos/` is runtime data and is never in a release.
+**Architecture:** Two halves that meet at one artefact. The **owner half** is a numbered panel checklist (domain, DNS, webspace destination, SSL) with a verify command after each step; no agent can click it, and none should. The **repo half** extends the existing `scripts/deploy-ionos.sh` stage to include the six versioned server files in ADR-0007's step 0, then uploads the built `dist/` in the ratified order. The verification half is a curl matrix that treats every mismatch as a stop, and the rollback half is a one-re-upload of the archived previous artefact. `photos/` is runtime data and is never in a release.
 
 **Tech Stack:** IONOS Cloud panel and DNS, SFTP through `lftp` 4.9 (POSIX `sh`), Node 26 and npm 11 for the build, `curl` 8 for verification, Vitest 5.1.1 for the deploy-script guards.
 
@@ -65,11 +65,11 @@ Expected: `REMOTE_DIR=ehren-elsa-v2`, `V1_REMOTE_DIR=ehren-elsa`, `photos.php` a
 
 - [ ] **Step 3: Record the go/no-go**
 
-Write into `docs/build/i4b-deploy-verification.md`: the host, the target directory, the five server files, the two findings in scope, the B8 status (`sw.js` check present or not), and the owner's first-deploy go (date and channel). A missing go blocks Task 3 only.
+Write into `docs/build/i4b-deploy-verification.md`: the host, the target directory, the six server files, the two findings in scope, the B8 status (`sw.js` check present or not), and the owner's first-deploy go (date and channel). A missing go blocks Task 3 only.
 
 ---
 
-### Task 1: Stage the five server files, step 0
+### Task 1: Stage the six server files, step 0
 
 **Files:**
 - Modify: `scripts/deploy-ionos.sh`
@@ -78,13 +78,13 @@ Write into `docs/build/i4b-deploy-verification.md`: the host, the target directo
 - Test: `tests/unit/deploy-ionos.test.ts`
 
 **Interfaces:**
-- Consumes: `SERVER_FILES` ordering and the existing refusal helpers in `scripts/deploy-ionos.sh`; the hermetic fixture's `makeRepo` in `tests/unit/deploy-ionos.test.ts`.
-- Produces: a constant `SERVER_FILES="photos.php .htaccess robots.txt photos.json photos/.htaccess"` (space-separated, in that order), a stage that copies each from the repo root to the same relative path, a refusal naming the missing file when one is absent, and a plan whose step-0 puts are those five in that order before `assets/`. The `dist/photos` refusal and the no-delete scan are unchanged.
+- Consumes: `SERVER_FILES` ordering and the existing refusal helpers in `scripts/deploy-ionos.sh`; the hermetic fixture's `fixture`, `run`, `stageDir` and `putPaths` in `tests/unit/deploy-ionos.test.ts`.
+- Produces: a constant `SERVER_FILES=".htaccess photos.php photos/.htaccess photos/.cache/.htaccess robots.txt photos.json"` (space-separated, in ADR-0007's order: the root deny first, then the PHP service, then the cache skeleton, then the metadata), a stage that copies each from the repo root to the same relative path, a refusal naming the missing file when one is absent, and a plan whose step-0 puts are those six in that order before `assets/`. The `dist/photos` refusal and the no-delete scan are unchanged.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-guardIt("stages the five server files at their repo-relative paths, step 0", () => {
+guardIt("stages the six server files at their repo-relative paths, step 0", () => {
   const fx = fixture();
   const result = run(fx, []);
   expect(result.status).toBe(0);
@@ -113,12 +113,12 @@ Expected: FAIL — `.htaccess`, `robots.txt` and `photos.json` are not in the st
 
 - [ ] **Step 3: Implement the allowlist and the order**
 
-Add the five files to the stage copy and to the plan writer before `assets/`. Keep the existing manifest checks (sorted sizes, no symlink, no path outside the allowlist) and add the five to the allowlist. The root `.htaccess` must be named explicitly; a `dist/.` copy will never pick it up, and a `*` glob would skip the dotfile.
+Add the six files to the stage copy and to the plan writer before `assets/`, in the order above (ADR-0007 §2 starts step 0 with `.htaccess`). Keep the existing manifest checks (sorted sizes, no symlink, no path outside the allowlist) and add the six to the allowlist. The root `.htaccess` must be named explicitly; a `dist/.` copy will never pick it up, and a `*` glob would skip the dotfile.
 
 - [ ] **Step 4: Run it and verify the real dry run**
 
 Run: `npx vitest run --project unit tests/unit/deploy-ionos.test.ts; sh -n scripts/deploy-ionos.sh; sh scripts/deploy-ionos.sh`
-Expected: PASS; the dry run prints the five server files, then assets, then `sw.js`, then `index.html`, and performs no network I/O.
+Expected: PASS; the dry run prints the six server files, then assets, then `sw.js`, then `index.html`, and performs no network I/O.
 
 - [ ] **Step 5: Commit**
 
@@ -229,7 +229,7 @@ npm run build
 sh scripts/deploy-ionos.sh
 ```
 
-Expected: a clean tree; the build writes `dist/`; the dry run prints `deploy-ionos: staged <n> files in release/<version>-<hash>`, the five server files first, `assets/`, `fonts/`, `icons/`, `manifest.webmanifest`, `sw.js`, `index.html` last, and performs no network I/O. Paste the file list into the evidence doc.
+Expected: a clean tree; the build writes `dist/`; the dry run prints `deploy-ionos: staged <n> files in release/<version>-<hash>`, the six server files first, `assets/`, `fonts/`, `icons/`, `manifest.webmanifest`, `sw.js`, `index.html` last, and performs no network I/O. Paste the file list into the evidence doc.
 
 - [ ] **Step 2: Prove the stage cannot ship an original**
 
@@ -244,7 +244,7 @@ Expected: `False` for `release/*/photos`; if `sw.js` exists, every precache URL 
 
 - [ ] **Step 3: Upload step 0 only, then verify the deny before the build**
 
-Run the upload with the script's typed confirmation (`ehren-elsa-v2`). The plan's step 0 is the five server files; if the script uploads the whole plan in one pass, run the plan and then verify immediately — the order inside the plan still puts step 0 first, so a build failure cannot leave the originals public.
+Run the upload with the script's typed confirmation (`ehren-elsa-v2`). The plan's step 0 is the six server files; if the script uploads the whole plan in one pass, run the plan and then verify immediately — the order inside the plan still puts step 0 first, so a build failure cannot leave the originals public.
 
 Verify:
 
@@ -299,6 +299,8 @@ Run each command and paste the output beside its expected value.
 | View redirects | `curl.exe -sSI "https://elsa.marceldoering.net/photos.php?view=IMG_0018.jpeg"` | `302`, `Location` contains `download` |
 | Detail ceiling | `curl.exe -sS -o NUL -w "%{http_code} %{size_download}" "https://elsa.marceldoering.net/photos.php?image=IMG_0018.jpeg&size=detail"` | `200`, bytes ≤ `210000` |
 | Invalid size | `curl.exe -sSI "https://elsa.marceldoering.net/photos.php?image=IMG_0018.jpeg&size=orig"` | `400` |
+| Invalid format | `curl.exe -sSI "https://elsa.marceldoering.net/photos.php?image=IMG_0018.jpeg&size=tile&format=gif"` | `400` |
+| Oversized source | `curl.exe -sS -o NUL -w "%{http_code}" "https://elsa.marceldoering.net/photos.php?image=stress-60mp.jpg&size=tile"` | `413` |
 | Worker revalidates | `curl.exe -sSI https://elsa.marceldoering.net/sw.js` | `cache-control: no-cache, must-revalidate` |
 | Manifest type | `curl.exe -sSI https://elsa.marceldoering.net/manifest.webmanifest` | `content-type: application/manifest+json` |
 
@@ -385,6 +387,6 @@ A stop is a finding. Record the failing command and its output in `docs/build/i4
 
 - **Spec coverage:** ADR-0007 §1 (release unit and server files), §2 (order), §3 (identity), §4 (rollback), §5 (live verification), §6 (manual cadence); ADR-0009 §3 (MIME and worker revalidation); the audit's three findings; the ticket's five acceptance criteria. Task 1 covers the missing deploy files, Task 2 the domain and DNS, Task 3 the build and upload, Task 4 every live assertion, Task 5 the rollback.
 - **Step scan:** each owner step has one panel action and one verify command with an expected value; each repo step has a file, a test, a red command, a green command and a commit. No step says "check the site".
-- **Type consistency:** `SERVER_FILES`, `REMOTE_DIR`, `ehren-elsa-v2` and the five relative paths are used identically in the script, the tests, the checklist and the verification table.
+- **Type consistency:** `SERVER_FILES`, `REMOTE_DIR`, `ehren-elsa-v2` and the six relative paths are used identically in the script, the tests, the checklist and the verification table.
 - **Review Focus:** each line names the task and the command that catches it. The original-served risk is Task 4's deny row; the parking risk is Task 2's two-resolver check; the unparsed `.htaccess` is Task 4's header row; the rebuild-instead-of-rollback risk is Task 5; the second docroot is Task 2's `pwd` check.
 - **Proportion:** the plan is longer than the script change because the owner checklist and the curl matrix are the ticket. No upload is performed by the plan itself, and no credential appears.

@@ -24,7 +24,7 @@
 ## Review Focus
 
 - **A green suite that runs against a surface nobody asserted.** B4, B6 and B8 each add specs; if #124 copies a subset and calls it the journey, two specs can pass while the chain between them is broken. Pinned by Task 2's single linear journey that opens a pack, reveals four, opens a detail, steps, closes and reloads, and by the coverage-ledger test that refuses a covered row with no passing ID behind it.
-- **An error row that asserts a retry affordance the app does not have.** On the Wave-2 base `grep -R "retry\\|Nochmal" src/` returns nothing, so E-ERR-04 and E-ERR-06 cannot pass. Pinned by Task 0's affordance audit, which files the defect instead of writing a test that encodes a promise.
+- **An error row that asserts a retry affordance the app does not have.** On the Wave-2 base `grep -R "retry\\|Nochmal" src/` returns nothing, and no component reads `catalogue.dropped`, so E-ERR-04, E-ERR-06 and E-ERR-09 cannot pass. Pinned by Task 0's affordance audit, which files the defects instead of writing tests that encode promises.
 - **The mid-reveal skip collecting the wrong set.** E-JRN-09's second half is the only place the journey and the pack's skip rule meet. Pinned by Task 2's "skip after two lands collects exactly two" row, which delegates the reveal to `pack-a11y.spec.ts`'s helper rather than re-implementing the timing.
 - **A language switch that re-anchors focus to `<body>`.** E-JRN-11 and E-FOC-13 are one behaviour seen from two specs. Pinned by Task 3's assertion that the node carrying the same `data-focus-id` holds focus after the switch.
 - **A max-strings fixture that is shorter than the real budget.** E-OVF-06 and §6.7 exist because DE copy runs longer than EN. Pinned by Task 7's fixture check that every string equals the copy deck's published cap, not an eyeballed longer string.
@@ -43,7 +43,7 @@ Rows are grouped by the surface that renders them. `Author` is the plan that wri
 | Journey glue | E-JRN-09, 11, 12, 14 | **#124** | Author as one linear test after the pack and detail rows exist | Blocked on #15, #16, #17 |
 | Keyboard chain | E-KBD-03, 05, 10 | **#124** | Author: full tab order, never `<body>`, the whole journey without a pointer | Blocked on #15, #16, #17 |
 | Motion chain | E-RM-07, 10 | **#124** | Author: progress fill jumps; sound state survives | Blocked on #15, #16 |
-| Focus chain | E-FOC-09, 12, 13 | **#124** | Author: another-pack chain, the capstone's opener, re-anchor after a switch | Blocked on #15, #17, #18 |
+| Focus chain | E-FOC-09; E-FOC-13 | **#124** | Author E-FOC-09 (detail → another pack). E-FOC-13 is Task 3. E-FOC-12 is **superseded**: B7 ships the capstone inline, with no `Diplom` dialog | Blocked on #15/#17 |
 | Manifest errors | E-ERR-01…13 | **#124** | Author the matrix; E-ERR-04 and E-ERR-06 need a retry affordance the base lacks | Blocked on a #14 defect for 04/06; E-ERR-09 on a #14 defect |
 | Image errors | E-IMG-01…08 | **#124** | Author the matrix; 03 and 04 need the HEIC path from #21 | Partly blocked on #21 |
 | Max strings | E-OVF-06, plus §6.7 at every surface | **#124** | Author the fixture and the card-zone assertion | Blocked on #14 fixture, #15, #17 |
@@ -93,7 +93,7 @@ Expected on the Wave-2 base: no retry control and no skipped-entry count. Record
 
 - [ ] **Step 3: Reconcile the helper names**
 
-`docs/test-plan.md` §6 names `mockManifest(page, fixture, opts)`, `tests/e2e/support/images.ts` and `tests/e2e/support/keys.ts`. The shipped helper is `mockCatalogue(page, body)` in `tests/e2e/support/manifest.ts`; there is no `images.ts` or `keys.ts` yet. Record the mapping: `mockManifest` means `mockCatalogue` plus a route table; this plan creates `tests/e2e/support/errors.ts` rather than a duplicate. Do not edit §6's prose; record the deviation in the ledger and in the PR.
+`docs/test-plan.md` §6 names `mockManifest(page, fixture, opts)`, `tests/e2e/support/images.ts` and `./tests/e2e/support/keys.ts`. The shipped helper is `mockCatalogue(page, body)` in `tests/e2e/support/manifest.ts`; B6 owns `tests/e2e/support/images.ts` (synthetic buffers and request logs), so #124 **uses** it and adds `tests/e2e/support/image-failures.ts` for failure routing. There is no keyboard helper module; the guards live in `eslint.config.js`. Record the mapping and the image-file ownership; do not edit §6's prose.
 
 - [ ] **Step 4: Record the owned rows**
 
@@ -124,7 +124,7 @@ const WAVE2_OWNED = [
   "E-JRN-09", "E-JRN-11", "E-JRN-12",
   "E-KBD-03", "E-KBD-05", "E-KBD-10",
   "E-RM-07", "E-RM-10",
-  "E-FOC-09", "E-FOC-12", "E-FOC-13",
+  "E-FOC-09", "E-FOC-13",
   "E-ERR-01", "E-ERR-02", "E-ERR-03", "E-ERR-05", "E-ERR-07", "E-ERR-08",
   "E-ERR-10", "E-ERR-11", "E-ERR-12", "E-ERR-13",
   "E-IMG-01", "E-IMG-02", "E-IMG-05", "E-IMG-06", "E-IMG-07", "E-IMG-08",
@@ -186,12 +186,13 @@ git commit -m "test(#124): make the e2e coverage table a checked contract"
 
 **Files:**
 - Modify: `tests/e2e/journey.spec.ts`
-- Modify: `tests/e2e/support/app.ts` (one `openPack(page)` helper only if B4 did not export one)
+- Create: `tests/e2e/support/pack-flow.ts` (the three pack helpers, only if B4 did not export them)
 - Test: `tests/e2e/journey.spec.ts`
 
 **Interfaces:**
-- Consumes: `mockCatalogue`, `CARDS`, `tile(page, id)`, `cardDialog(page)`, `focusId(page)`, `watchPageErrors`, and B4's pack helper for opening and revealing.
-- Produces: `test("E-JRN-09/11/12: reveal, progress, language and reload agree")` — after a full reveal and close, the collection line reads `4 von {total} gesammelt`; after the language switch it reads the EN line and `<html lang="en">`; after reload the count and the language survive; after a mid-reveal skip of two lands the count gains 2, not 4.
+- Consumes: `mockCatalogue`, `READY_MANIFEST`, `tile(page, id)`, `cardDialog(page)`, `focusId(page)`, `watchPageErrors`.
+- Produces: `tests/e2e/support/pack-flow.ts` with `openPack(page)`, `revealAll(page)`, `revealFirstTwoThenSkip(page)`, `closePack(page)`. `READY_MANIFEST.photos` has **eight** cards, so the labels are `Du hast 4 von 8 gesammelt.` and `You have collected 4 of 8.` — both read from `progress.overall`, not from a literal in the test.
+- Produces: `test("E-JRN-09/11/12: reveal, progress, language and reload agree")` — after a full reveal and close, `#catalogue-label` reads the DE line; after the language switch it reads the EN line and `<html lang="en">`; after reload both survive; after a mid-reveal skip of two the count gains 2, not 4.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -200,35 +201,43 @@ test("E-JRN-09/11/12: progress follows what was revealed, the switch persists, r
   const errors = watchPageErrors(page);
   await page.goto("/");
 
-  await openPackAndRevealAll(page);
+  await openPack(page);
+  await revealAll(page);
   await closePack(page);
-  await expect(page.locator("#catalogue-line")).toContainText(`4 von ${CARDS.length} gesammelt`);
+  await expect(page.locator("#catalogue-label")).toHaveText(`Du hast 4 von ${READY_MANIFEST.photos.length} gesammelt.`);
 
   await page.getByRole("button", { name: "EN" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.locator("#catalogue-line")).toContainText(`4 of ${CARDS.length} collected`);
+  await expect(page.locator("#catalogue-label")).toHaveText(
+    `You have collected 4 of ${READY_MANIFEST.photos.length}.`,
+  );
 
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.locator("#catalogue-line")).toContainText(`4 of ${CARDS.length} collected`);
+  await expect(page.locator("#catalogue-label")).toHaveText(
+    `You have collected 4 of ${READY_MANIFEST.photos.length}.`,
+  );
 
-  await openPackAndRevealFirstTwoThenSkip(page);
+  await openPack(page);
+  await revealFirstTwoThenSkip(page);
   await closePack(page);
-  await expect(page.locator("#catalogue-line")).toContainText(`6 of ${CARDS.length} collected`);
+  await expect(page.locator("#catalogue-label")).toHaveText(
+    `You have collected 6 of ${READY_MANIFEST.photos.length}.`,
+  );
   expectNoPageErrors(errors);
 });
 ```
 
-The two helpers are B4's, imported rather than copied. If B4 exports only a single reveal helper, add `openPackAndRevealFirstTwoThenSkip` there in B4's file, not here; record the seam in the ledger.
+The pack helpers are the **only** new code in this task. If B4 exports its own, import those and delete the duplicate; do not re-implement reveal timing, the summary announcement or the opening state.
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx playwright test tests/e2e/journey.spec.ts -g "E-JRN-09" --project=chromium`
-Expected: FAIL — the helpers do not exist, or the progress line does not survive the reload.
+Expected: FAIL — `tests/e2e/support/pack-flow.ts` does not exist, or the progress line does not survive the reload.
 
 - [ ] **Step 3: Implement only the glue**
 
-Add the test to `journey.spec.ts`. Do not re-assert reveal order, the summary announcement or the opening state; those are B4's rows. The assertion surface is the collection line, `<html lang>`, and storage after reload.
+Add the test to `journey.spec.ts` and the four helpers to `tests/e2e/support/pack-flow.ts`. Do not re-assert reveal order, the summary announcement or the opening state; those are B4's rows. The assertion surface is `#catalogue-label`, `<html lang>`, and storage after reload.
 
 - [ ] **Step 4: Run it in four projects**
 
@@ -238,7 +247,7 @@ Expected: PASS in all four. If webkit fails on the language switch's focus, reco
 - [ ] **Step 5: Commit**
 
 ```bash
-git add tests/e2e/journey.spec.ts tests/e2e/support/app.ts
+git add tests/e2e/journey.spec.ts tests/e2e/support/pack-flow.ts
 git commit -m "test(#124): E-JRN-09/11/12 across pack, progress and reload"
 ```
 
@@ -251,41 +260,45 @@ git commit -m "test(#124): E-JRN-09/11/12 across pack, progress and reload"
 - Test: `tests/e2e/keyboard.spec.ts`
 
 **Interfaces:**
-- Consumes: `tabStops(page, count)` and `focusId(page)` from `tests/e2e/support/app.ts`.
-- Produces: E-KBD-03 (stage trigger, pack row, collection tiles, toggles, reset in DOM and visual order), E-KBD-05 (focus never lands on `<body>` across the journey), E-KBD-10 (the whole journey completes without a pointer), and the E-FOC-13 half that proves a language switch re-anchors to the same `data-focus-id`.
+- Consumes: `tabStops(page, count)`, `focusId(page)`, `activeTag(page)`, `tilesReadInDomOrder(page)` and `CTA_ID` from `tests/e2e/support/app.ts`; `READY_MANIFEST` for the first tile id.- Produces: E-KBD-03 (the collection tiles read in DOM order and the skip link is the first stop), E-KBD-05 (focus never lands on `<body>` at any step), E-KBD-10 (the journey reaches the pack and the collection without a pointer), and the E-FOC-13 half that proves a language switch re-anchors to the same `data-focus-id`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-test("E-KBD-03/05/10/13: one tab order, never body, and the switch keeps the anchor", async ({ page }) => {
+test("E-KBD-03/05/10/13: DOM order holds, focus is never body, and the switch keeps the anchor", async ({ page }) => {
   await page.goto("/");
-  const stops = await tabStops(page, 12);
-  expect(stops.map((stop) => stop.label)).toEqual([
-    "Direkt zum Pack", "Elsa the Explorer", "Zur Sammlung", "DE", "EN", "Ton",
-    "Pack öffnen", "Zur Sammlung", "Pack öffnen", "Von vorn", /* first tile */ "…",
-  ]);
-  for (const stop of stops) expect(stop.inDialog).toBe(false);
+  const firstTile = READY_MANIFEST.photos[0].id;
 
-  await page.locator(`[data-focus-id="${CARDS[0].id}"]`).focus();
-  await page.getByRole("button", { name: "EN" }).click();
-  await expect.poll(() => focusId(page)).toBe(CARDS[0].id);
+  await page.getByRole("link", { name: "Direkt zum Pack" }).focus();
+  expect(await activeTag(page)).not.toBe("BODY");
 
+  // E-KBD-03 — the tile order is the visual order, read from geometry.
+  expect(await tilesReadInDomOrder(page)).toBe(true);
+
+  // E-FOC-13 — focus a tile, switch language by keyboard, stay anchored.
+  await page.locator(`[data-focus-id="${firstTile}"]`).focus();
+  await page.getByRole("button", { name: "EN" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect.poll(() => focusId(page)).toBe(firstTile);
+
+  // E-KBD-10 — open the pack from the keyboard, never the pointer.
   await page.keyboard.press("p");
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  expect(await activeTag(page)).not.toBe("BODY");
 });
 ```
 
-The exact first twelve labels come from `stage-landing.md` §7's tab order; the `…` stop is the first tile, asserted by its accessible name rather than a literal label. Replace the literal array with the labels read from the rendered page in sorted rect order if B3's order differs; the assertion that matters is `DOM order === visual order`, which is what E-KBD-03 says.
+E-KBD-03 is the invariant "DOM order equals visual order"; the exact label list in `stage-landing.md` §7 is a design target, not a stable assertion, and is not transcribed here. `activeTag` is the shipped helper (`tests/e2e/support/app.ts:37`).
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx playwright test tests/e2e/keyboard.spec.ts -g "E-KBD-03" --project=chromium`
-Expected: FAIL — either the pack surface is absent or the order differs.
+Expected: FAIL — either the pack surface is absent or the focus anchor is dropped on the switch.
 
 - [ ] **Step 3: Implement and keep the file pointer-free**
 
-ESLint already bans `.click()` and the other pointer helpers in this file; the language switch must be activated with `Enter` or `Space`. If the switch is a button group, Tab to it and press `Enter`.
+ESLint bans `.click()`, `.dblclick()`, `.tap()` and `.hover()` in this file (`eslint.config.js:96`). Activate the language switch with `focus()` + `Enter`; never use a pointer helper as a shortcut.
 
 - [ ] **Step 4: Run the file in four projects**
 
@@ -318,19 +331,30 @@ test("E-RM-07/10: the fill has no transition and the sound state is real", async
   await page.goto("/");
   const fill = page.locator(".line__fill");
   const before = await fill.evaluate((el) => getComputedStyle(el).width);
-  await openPackAndRevealAll(page);
+  await openPack(page);
+  await revealAll(page);
   await closePack(page);
   const after = await fill.evaluate((el) => getComputedStyle(el).width);
   expect(after).not.toBe(before);
   expect(await fill.evaluate((el) => el.getAnimations().length)).toBe(0);
   expect(await fill.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0s/);
 
-  await page.getByRole("button", { name: /Ton/ }).click();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("lucky-elsa.sound.v2"))).toBe("false");
+  const sound = page.getByRole("button", { name: /Ton|Sound/ });
+  const beforePressed = await sound.getAttribute("aria-pressed");
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-pressed", beforePressed === "true" ? "false" : "true");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const raw = localStorage.getItem("lucky-elsa.sound.v2");
+        return raw === null ? null : (JSON.parse(raw) as { data: boolean }).data;
+      }),
+    )
+    .toBe(beforePressed === "true" ? false : true);
 });
 ```
 
-The storage key and its envelope are ADR-0003's; if the value is wrapped, assert the parsed `data` field instead of the raw string. Read the key from `src/lib/io/persistence.svelte.ts`, not from a literal invented here.
+The sound key is `lucky-elsa.sound.v2` and its payload is the ADR-0003 `{v,data}` envelope (`src/lib/io/persistence.svelte.ts:22`), so the assertion reads `.data`, not the raw string. `aria-pressed` is the visible state the visitor hears described.
 
 - [ ] **Step 2: Run it to verify it fails**
 
@@ -353,34 +377,33 @@ git commit -m "test(#124): E-RM-07/10 progress fill and sound state"
 
 ---
 
-### Task 5: The focus chain — another pack, the capstone, the switch
+### Task 5: The focus chain — detail → another pack
 
 **Files:**
 - Modify: `tests/e2e/focus-return.spec.ts`
 - Test: `tests/e2e/focus-return.spec.ts`
 
 **Interfaces:**
-- Consumes: `focusId(page)`, `cardDialog(page)`, and B7's `seedCollection(page, seed)` and `ALL_IDS` from `tests/e2e/support/collection.ts`.
-- Produces: E-FOC-09 (a chain from the detail's "another pack" lands inside the reopened pack surface, never `<body>`), E-FOC-12 (the capstone dialog returns focus to its opener — the pack trigger or the progress area, per B7's contract). E-FOC-13 is owned by Task 3 and is not re-asserted here, so the coverage table names one spec per ID.
+- Consumes: `focusId(page)`, `cardDialog(page)`, `tile(page, id)`, `READY_MANIFEST`.
+- Produces: E-FOC-09 (the detail's "another pack" leaves focus inside the reopened pack surface, never `<body>`). **E-FOC-12 is recorded as superseded, not owned**: the test-plan row assumes a `Diplom` dialog, and B7 ships the capstone as an inline collection-header surface with no dialog to open or close. The README row names B7 and the supersession.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-for (const open of [
-  { name: "detail → another pack", run: async (page: Page) => { await openDetail(page); await page.getByRole("button", { name: /Noch ein Pack|Another pack/ }).click(); } },
-  { name: "capstone", run: async (page: Page) => { await seedCollection(page, { seen: ALL_IDS }); await page.getByRole("button", { name: /Ehrenmensch|Honorary/ }).click(); } },
-]) {
-  test(`E-FOC-09/12: ${open.name} closes to a real node`, async ({ page }) => {
-    await page.goto("/");
-    await open.run(page);
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
-  });
-}
-```
+test("E-FOC-09: detail → another pack keeps focus inside the reopened pack", async ({ page }) => {
+  const first = READY_MANIFEST.photos[0];
+  await page.goto("/");
+  await page.locator(`[data-focus-id="${first.id}"]`).focus();
+  await page.keyboard.press("Enter");
+  await expect(cardDialog(page)).toBeVisible();
 
-E-FOC-13 is the row already sketched in Task 3; it is not duplicated here.
+  const again = page.getByRole("button", { name: /Noch ein Pack|Another pack/ });
+  await expect(again).toBeVisible();
+  await again.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+});
+```
 
 - [ ] **Step 2: Run it to verify it fails**
 
@@ -398,7 +421,7 @@ Expected: PASS for every row that is not blocked.
 
 ```bash
 git add tests/e2e/focus-return.spec.ts
-git commit -m "test(#124): E-FOC-09/12/13 focus chain"
+git commit -m "test(#124): E-FOC-09 another-pack focus chain"
 ```
 
 ---
@@ -411,35 +434,32 @@ git commit -m "test(#124): E-FOC-09/12/13 focus chain"
 - Test: `tests/e2e/errors.manifest.spec.ts`
 
 **Interfaces:**
-- Consumes: `mockCatalogue(page, body)` and the app's phase contract from `src/lib/stores/catalogue.svelte.ts`.
-- Produces: `mockManifest(page, scenario)` where `scenario` is one of `"php-500"`, `"php-timeout"`, `"php-nonjson"`, `"both-500"`, `"both-timeout"`, `"retry-ok"`, `"empty"`, `"three-invalid"`, `"legendary"`, `"stale-json"`, `"abort"`; and `expectCatalogueState(page, state)` which reads the rendered copy for `loading`, `ready`, `empty`, `network-error` and `invalid`.
+- Consumes: `mockCatalogue(page, body)`, `watchPageErrors`, `expectNoPageErrors`, and the real phase contract from `src/lib/stores/catalogue.svelte.ts:12` — `CataloguePhase = "loading" | "ready" | "empty" | "error"`. There is no `network-error`, `invalid` or `loading-settled` phase; the store's `dropped` counter carries the malformed-entry count.
+- Produces: `mockManifest(page, scenario)` where `scenario` is one of `"php-500"`, `"php-timeout"`, `"php-nonjson"`, `"both-timeout"`, `"empty"`, `"legendary"`, `"stale-json"`, `"abort"`; and `expectCatalogueState(page, phase, options?)` which reads the rendered copy for the four real phases.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 const CASES = [
-  { id: "E-ERR-01", scenario: "php-500", state: "ready", degraded: true },
-  { id: "E-ERR-02", scenario: "php-timeout", state: "ready", degraded: true },
-  { id: "E-ERR-03", scenario: "php-nonjson", state: "ready", degraded: true },
-  { id: "E-ERR-04", scenario: "both-500", state: "network-error" },
-  { id: "E-ERR-05", scenario: "both-timeout", state: "network-error" },
-  { id: "E-ERR-07", scenario: "empty", state: "empty" },
-  { id: "E-ERR-09", scenario: "three-invalid", state: "invalid" },
-  { id: "E-ERR-10", scenario: "legendary", state: "ready" },
-  { id: "E-ERR-12", scenario: "stale-json", state: "ready" },
-  { id: "E-ERR-13", scenario: "abort", state: "loading-settled" },
+  { id: "E-ERR-01", scenario: "php-500", phase: "ready" },
+  { id: "E-ERR-02", scenario: "php-timeout", phase: "ready" },
+  { id: "E-ERR-03", scenario: "php-nonjson", phase: "ready" },
+  { id: "E-ERR-05", scenario: "both-timeout", phase: "error" },
+  { id: "E-ERR-07", scenario: "empty", phase: "empty" },
+  { id: "E-ERR-10", scenario: "legendary", phase: "ready" },
+  { id: "E-ERR-12", scenario: "stale-json", phase: "ready" },
 ] as const;
 
 for (const row of CASES) {
   test(`${row.id}: ${row.scenario}`, async ({ page }) => {
     await mockManifest(page, row.scenario);
     await page.goto("/");
-    await expectCatalogueState(page, row.state, { timeout: row.id === "E-ERR-05" ? 9_000 : 5_000 });
+    await expectCatalogueState(page, row.phase, { timeout: row.id === "E-ERR-05" ? 9_000 : 5_000 });
     if (row.id === "E-ERR-01") {
       await expect(page.getByText("Die Sammlung kommt gleich wieder.")).toHaveCount(0);
     }
-    if (row.id === "E-ERR-04") {
-      await expect(page.getByRole("button", { name: /Nochmal|Try again/ })).toBeVisible();
+    if (row.id === "E-ERR-10") {
+      await expect(page.getByText(/legendary/i)).toHaveCount(0);
     }
   });
 }
@@ -448,39 +468,57 @@ test("E-ERR-08: empty and error differ in heading, copy and action", async ({ pa
   await mockManifest(page, "empty");
   await page.goto("/");
   await expectCatalogueState(page, "empty");
-  const emptyText = await page.locator("main").innerText();
+  const emptyText = await page.locator("#stage").innerText();
   const emptyHeading = await page.getByRole("heading", { level: 2 }).innerText();
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockManifest(page, "both-500");
+  await mockManifest(page, "both-timeout");
   await page.reload();
-  await expectCatalogueState(page, "network-error");
+  await expectCatalogueState(page, "error");
   expect(await page.getByRole("heading", { level: 2 }).innerText()).not.toBe(emptyHeading);
-  expect(await page.locator("main").innerText()).not.toBe(emptyText);
+  expect(await page.locator("#stage").innerText()).not.toBe(emptyText);
+});
+
+test("E-ERR-11: the error copy switches language without a reload", async ({ page }) => {
+  await mockManifest(page, "both-timeout");
+  await page.goto("/");
+  await expect(page.getByText("Die Sammlung kommt gleich wieder.")).toBeVisible();
+  await page.getByRole("button", { name: "EN" }).click();
+  await expect(page.getByText("The collection will be back shortly.")).toBeVisible();
+});
+
+test("E-ERR-13: an aborted manifest leaves no unhandled rejection and no stuck shell", async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.route("**/photos.php*", (route) => route.abort("aborted"));
+  await page.route("**/photos.json*", (route) => route.abort("aborted"));
+  await page.goto("/");
+  await expect(page.locator("#open-pack")).toBeVisible();
+  await expect.poll(() => page.getByText("Karten werden gesucht").count()).toBe(0);
+  expectNoPageErrors(errors);
 });
 ```
 
-`mockManifest` owns the delay: a timeout scenario fulfills after the app's own 3 s or 4 s deadline, and the assertion's timeout is larger than that deadline. Do not use `page.clock` to fake a network timeout; the route delay is what the app actually meets. E-ERR-06 (retry recovers) and E-ERR-11 (error copy in both languages) are separate tests: 06 needs the retry affordance Task 0 filed, 11 needs the language switch and asserts both dictionaries.
+E-ERR-04 and E-ERR-06 need a retry control the base does not render; E-ERR-09 needs the `dropped` count surfaced, which no component reads. Both defects are filed in Task 0 and those IDs stay in the blocked table, not in this file. Do not write them as always-red tests.
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx playwright test tests/e2e/errors.manifest.spec.ts --project=chromium`
-Expected: FAIL — the helper does not exist, and E-ERR-04/06 fail on the missing retry control.
+Expected: FAIL — the helper does not exist; E-ERR-05's timeout copy and E-ERR-13's abort guard are the first assertions to land.
 
 - [ ] **Step 3: Implement the support module and the matrix**
 
-`mockManifest` installs `page.route` for `**/photos.php?list=1` and `**/photos.json` with the scenario's status, body and delay; a timeout is `route.fulfill` after a `setTimeout` **inside the route handler**, never `page.waitForTimeout` in the test. `expectCatalogueState` asserts the visible copy and, where the app exposes it, `data-phase` on the collection line. The empty and error states must differ in heading, copy and action (E-ERR-08).
+`mockManifest` installs `page.route` for `**/photos.php*` and `**/photos.json*` with the scenario's status, body and delay; a timeout is `route.fulfill` after a `setTimeout` **inside the route handler**, wrapped in `try/catch` so an aborted request does not throw in the handler. `expectCatalogueState` asserts the visible copy: `Karten werden gesucht` for loading, the progress line for ready, `Leer, aber bereit` for empty, `Die Sammlung kommt gleich wieder.` for error. There is no `data-phase` attribute to read.
 
 - [ ] **Step 4: Run it and record the blocked rows**
 
 Run: `npx playwright test tests/e2e/errors.manifest.spec.ts --project=chromium`
-Expected: PASS for every row whose affordance exists; E-ERR-04/06 fail until the defect from Task 0 lands, and E-ERR-09 fails until the invalid-count line lands. Record both in the coverage table with the issue numbers, not as skips.
+Expected: PASS for 01/02/03/05/07/08/10/11/12/13. E-ERR-04/06/09 stay blocked on the Task 0 defects, with issue numbers in the coverage table.
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add tests/e2e/errors.manifest.spec.ts tests/e2e/support/errors.ts
-git commit -m "test(#124): E-ERR-01…13 manifest error matrix with route mocks"
+git commit -m "test(#124): the manifest error matrix against the real phase contract"
 ```
 
 ---
@@ -489,44 +527,56 @@ git commit -m "test(#124): E-ERR-01…13 manifest error matrix with route mocks"
 
 **Files:**
 - Create: `tests/e2e/errors.images.spec.ts`
-- Create: `tests/e2e/support/images.ts`
+- Create: `tests/e2e/support/image-failures.ts`
 - Test: `tests/e2e/errors.images.spec.ts`
 
 **Interfaces:**
-- Consumes: `watchImageResponses(page)` from `tests/e2e/support/app.ts` and B6's printed-frame branch.
-- Produces: `mockImageFailures(page, ["thumb" | "src"])` which routes the tile and detail URLs for one id; `expectFrameReadable(page, id)` which asserts name, mood, rarity and caption are visible and no broken-image icon is rendered.
+- Consumes: `READY_MANIFEST`, `CARD_TILES`, `tile(page, id)`, `mockCatalogue`, `watchPageErrors`, `escapeRegExp`; B6's `tests/e2e/support/images.ts` for synthetic buffers and request logs — this task does **not** create that file.
+- Produces: `mockImageFailures(page, ids: readonly string[])` (routes the fixture's rendition URLs for those ids to a 404) and `expectFrameReadable(page, id)` (name, mood, rarity and caption visible; no broken-image node; no dialog). E-IMG-01 is asserted as "a missing tile still leaves a readable frame", which is ADR-0004's contract; the older thumb→`src` fallback is not a v2 path.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-test("E-IMG-01/02: a failed thumb falls back, a failed pair leaves a readable frame", async ({ page }) => {
-  await mockImageFailures(page, ["thumb"]);
-  await page.goto("/");
-  await expectFrameReadable(page, CARDS[0].id);
-  await expect(page.locator(`[data-focus-id="${CARDS[0].id}"] img`)).toHaveAttribute("src", /size=pack|derived/);
+const photo = READY_MANIFEST.photos[0];
+const withPack = {
+  ...READY_MANIFEST,
+  photos: [
+    {
+      ...photo,
+      images: {
+        tile: photo.images.tile,
+        pack: { webp: `/img/photo-unavailable.webp?pack=${photo.id}` },
+      },
+    },
+  ],
+};
 
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockImageFailures(page, ["thumb", "src"]);
-  await page.reload();
-  await expectFrameReadable(page, CARDS[0].id);
-  await expect(page.getByText("Die Sammlung kommt gleich wieder.")).toHaveCount(0);
+test("E-IMG-01/02: a missing tile leaves a readable frame, and a missing pair does too", async ({ page }) => {
+  await mockCatalogue(page, withPack);
+  await mockImageFailures(page, [photo.id]);
+  await page.goto("/");
+  await expectFrameReadable(page, photo.id);
+  await expect(page.locator(`[data-focus-id="${photo.id}"] img`)).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("E-IMG-05/06/07: three of eight fail, no dialog, the loop survives", async ({ page }) => {
-  await mockImageFailures(page, ["thumb"], CARDS.slice(0, 3).map((card) => card.id));
+  await mockImageFailures(page, READY_MANIFEST.photos.slice(0, 3).map((card) => card.id));
   await page.goto("/");
-  await expect(page.locator(CARD_TILES)).toHaveCount(CARDS.length);
-  await openPackAndRevealAll(page);
-  await expect(page.locator("#catalogue-line")).toContainText(/4 von/);
+  await expect(page.locator(CARD_TILES)).toHaveCount(READY_MANIFEST.photos.length);
+  await openPack(page);
+  await revealAll(page);
+  await closePack(page);
+  await expect(page.locator("#catalogue-label")).toContainText("Du hast 4 von 8 gesammelt.");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("E-IMG-08: the alt text is the localized alt, never a filename", async ({ page }) => {
   await page.goto("/");
-  for (const card of CARDS) {
-    await expect(page.locator(`[data-focus-id="${card.id}"] img`)).toHaveAttribute("alt", card.alt.de);
-    await expect(page.locator(`[data-focus-id="${card.id}"] img`)).not.toHaveAttribute("alt", /\.(jpe?g|png|webp)/);
+  for (const card of READY_MANIFEST.photos) {
+    const image = page.locator(`[data-focus-id="${card.id}"] img`);
+    await expect(image).toHaveAttribute("alt", new RegExp(escapeRegExp(card.alt.de)));
+    await expect(image).not.toHaveAttribute("alt", /\.(jpe?g|png|webp)/);
   }
 });
 ```
@@ -536,11 +586,11 @@ E-IMG-03 and E-IMG-04 are the HEIC rows. They stay blocked on the image-integrat
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx playwright test tests/e2e/errors.images.spec.ts --project=chromium`
-Expected: FAIL — `support/images.ts` does not exist and the fallback attribute differs.
+Expected: FAIL — `support/image-failures.ts` does not exist.
 
 - [ ] **Step 3: Implement the routes and the readable-frame assertion**
 
-Use the manifest's real `tile` and `pack` URLs; the route pattern is `**/photos.php?image=*&size=tile*` and the same for `size=pack`. `expectFrameReadable` reads the card's accessible name and the visible caption, not a snapshot.
+Route the fixture's `images.*` URLs for the given ids to `route.fulfill({ status: 404 })`; do not touch an original, a download or a `?view=` URL. `expectFrameReadable` reads the card's accessible name and the visible caption; it does not snapshot.
 
 - [ ] **Step 4: Run and commit**
 
@@ -548,8 +598,8 @@ Run: `npx playwright test tests/e2e/errors.images.spec.ts --project=chromium --p
 Expected: PASS for 01/02/05/06/07/08; 03/04 recorded as blocked on #21.
 
 ```bash
-git add tests/e2e/errors.images.spec.ts tests/e2e/support/images.ts
-git commit -m "test(#124): E-IMG-01…08 image error matrix"
+git add tests/e2e/errors.images.spec.ts tests/e2e/support/image-failures.ts
+git commit -m "test(#124): the image error matrix on the v2 rendition contract"
 ```
 
 ---
@@ -620,14 +670,17 @@ git commit -m "test(#124): E-OVF-06 max-strings card zone contract"
 - Test: `tests/e2e/browse.spec.ts`
 
 **Interfaces:**
-- Consumes: B6's `detail.spec.ts` helpers for opening the dialog and reading `?photo=`.
-- Produces: `swipe(page, { dx, dy, steps })` built on `page.touchscreen` / real pointer events, and three rows: E-BRW-05 (a horizontal delta ≥ 40 px navigates; a vertical-dominant gesture scrolls the page), E-BRW-08 (every navigation updates `?photo=` via `replaceState` and Back does not close the dialog), E-BRW-12 (the touch path uses real pointer events, not a synthetic `TouchEvent`).
+- Consumes: `READY_MANIFEST`, `tile(page, id)`, `cardDialog(page)`.
+- Produces: `openRoom(page, id)` (focus the tile and press `Enter`) and `swipe(page, { dx, dy, steps })` built on real pointer events; three rows: E-BRW-05 (a horizontal delta ≥ 40 px navigates; a vertical-dominant gesture scrolls the page), E-BRW-08 (`?photo=` updates via `replaceState` and Back does not close the dialog), E-BRW-12 (the input path is a `PointerEvent`, not a synthetic `TouchEvent`).
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
+const first = READY_MANIFEST.photos[0].id;
+
 test("E-BRW-05/07: a 40 px horizontal drag navigates, a vertical one scrolls", async ({ page }) => {
-  await openDetail(page, CARDS[0].id);
+  await page.goto("/");
+  await openRoom(page, first);
   const before = new URL(page.url()).searchParams.get("photo");
   await swipe(page, { dx: 48, dy: 4, steps: 4 });
   await expect.poll(() => new URL(page.url()).searchParams.get("photo")).not.toBe(before);
@@ -636,18 +689,22 @@ test("E-BRW-05/07: a 40 px horizontal drag navigates, a vertical one scrolls", a
   await expect.poll(() => page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBeGreaterThan(scrollBefore);
 });
 
-test("E-BRW-08/12: history updates in place and Back keeps the dialog", async ({ page }) => {
-  await openDetail(page, CARDS[0].id);
-  const first = new URL(page.url()).href;
+test("E-BRW-08/12: history updates in place, Back keeps the dialog, the input is a pointer", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __inputs: string[] }).__inputs = [];
+    window.addEventListener("pointerdown", () => (window as unknown as { __inputs: string[] }).__inputs.push("pointer"), true);
+    window.addEventListener("touchstart", () => (window as unknown as { __inputs: string[] }).__inputs.push("touch"), true);
+  });
+  await page.goto("/");
+  await openRoom(page, first);
+  const firstUrl = new URL(page.url()).href;
   await page.keyboard.press("ArrowRight");
-  await expect.poll(() => page.url()).not.toBe(first);
+  await expect.poll(() => page.url()).not.toBe(firstUrl);
   await page.goBack();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("data-input", "pointer");
+  expect(await page.evaluate(() => (window as unknown as { __inputs: string[] }).__inputs)).toContain("pointer");
 });
 ```
-
-The `data-input` marker is B6's if it exists; otherwise assert the event constructor through an instrumented listener installed with `addInitScript`, which records `PointerEvent` versus `TouchEvent`.
 
 - [ ] **Step 2: Run it to verify it fails**
 
@@ -656,7 +713,7 @@ Expected: FAIL — the helper does not exist.
 
 - [ ] **Step 3: Implement the swipe helper**
 
-Use `page.touchscreen.tap` only for the tap case; a drag is a sequence of `page.mouse` moves with `steps`, or CDP `Input.dispatchTouchEvent` on Chromium. The helper must not call `waitForTimeout`; it waits on the URL or the announced line.
+Use `page.touchscreen.tap` only for the tap case; a drag is a sequence of `page.mouse` moves with `steps`, or CDP `Input.dispatchTouchEvent` on Chromium. `openRoom` lives in `tests/e2e/support/pack-flow.ts` beside the pack helpers. The helper must not call `waitForTimeout`; it waits on the URL or the announced line.
 
 - [ ] **Step 4: Run in the touch projects and commit**
 
@@ -678,7 +735,7 @@ git commit -m "test(#124): E-BRW-05/08/12 pointer, history and touch parity"
 
 **Interfaces:**
 - Consumes: `analyzeA11y(page)`, `blockingViolations(report)` and `mockCatalogue`.
-- Produces: E-AXE-02 (pack mid-reveal and settled), E-AXE-05 (empty and network-error), and the EN halves of E-AXE-01/03/04 now that #16 ships the switch. Every row seeds the surface and asserts the seeded state is present before the scan, so an empty surface cannot pass.
+- Produces: E-AXE-02 (pack mid-reveal and settled), E-AXE-05 (empty and error), and the EN halves of E-AXE-01/03/04 now that #16 ships the switch. Every row seeds the surface and asserts the seeded state is present before the scan, so an empty surface cannot pass.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -692,7 +749,7 @@ test("E-AXE-02: the pack surface has no blocking violation, mid-reveal and settl
   await expect(blockingViolations(await analyzeA11y(page))).toEqual([]);
 });
 
-test("E-AXE-05: empty and network-error are clean", async ({ page }) => {
+test("E-AXE-05: empty and error are clean", async ({ page }) => {
   await mockCatalogue(page, EMPTY_MANIFEST);
   await page.goto("/");
   await expect(page.getByText("Leer, aber bereit")).toBeVisible();
@@ -790,6 +847,6 @@ PR body lists every ID this ticket authored, every ID it verified from B4/B6/B7/
 
 - **Spec coverage:** §6.1 (Task 2), §6.2 (Task 3), §6.3 (Task 4), §6.4 (Task 5), §6.5 (Task 6), §6.6 (Task 7), §6.7 (Task 8), §6.8 (Task 9), §6.10 (Task 10), §6.12 (Task 11). §6.9 is already shipped by `reset.spec.ts` and is not re-authored. §6.11 is B6/B8's privacy work plus the PWA rows; the exhibition fragment row is B7's.
 - **Step scan:** every task names its file, its interface, a failing test, the command that shows red, and a commit. No task says "add coverage".
-- **Type consistency:** `mockManifest`, `expectCatalogueState`, `mockImageFailures`, `expectFrameReadable`, `MAX_STRINGS` and `swipe` are each defined in the task that uses them. `tabStops`, `focusId` and `openPackAndRevealAll` are consumed from `tests/e2e/support/app.ts` and B4's spec, never redefined here.
-- **Review Focus:** each line names a task and a test. The missing-retry risk is Task 0 plus E-ERR-04; the cross-surface gap is Task 2's single test; the skip rule is Task 2's second half; the re-anchor is Task 3; the max-strings fixture is Task 8's generator test.
+- **Type consistency:** `mockManifest`, `expectCatalogueState`, `mockImageFailures`, `expectFrameReadable`, `MAX_STRINGS`, `openRoom`, `swipe`, `openPack`, `revealAll` and `revealFirstTwoThenSkip` are each defined in the task that uses them. `tabStops`, `focusId`, `activeTag`, `tilesReadInDomOrder` and `seedCollection` are consumed from `tests/e2e/support/app.ts`, never redefined here.
+- **Review Focus:** each line names a task and a test. The missing-retry risk is Task 0 plus the blocked E-ERR-04/06; the cross-surface gap is Task 2's single test; the skip rule is Task 2's second half; the re-anchor is Task 3; the max-strings fixture is Task 8's generator test.
 - **Proportion:** the plan is longer than the specs it adds only by the matrix and the blocked-row discipline, which is the ticket's substance. No app code is transcribed.

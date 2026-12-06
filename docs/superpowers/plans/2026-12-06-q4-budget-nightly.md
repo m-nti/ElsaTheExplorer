@@ -14,7 +14,7 @@
 
 - **No new dependency.** Gzip is `zlib.gzipSync`; JSON is `JSON.parse`; XML is read with a bounded regex over Playwright's JUnit output. No YAML parser is added; the nightly workflow is proved by a dispatched run, not by a parser.
 - **One budget script.** `scripts/budget-check.mjs` is the gate command. #25 adds a page-graph pass and a route table to it. A second `scripts/budget.mjs` would be the drift this ticket exists to prevent.
-- **Ceilings are the ratified numbers, not new opinions:** JS gzip **100,000 B hard cap / 60,000 B target**; CSS gzip **30,000 B** and CSS raw **45,000 B**; each woff2 **30,000 B**; first-load total **250,000 B**; detail JPEG **210,000 B**, pack **110,000 B**, tile **55,000 B**; download JPEG **500,000 B / WebP 350,000 B**; manifest snapshot **2,097,152 B**; precache **409,600 B** gzip and `sw.js` **25,600 B** gzip (reported by this gate, owned by gate 10).
+- **Ceilings are the ratified numbers, not new opinions:** JS gzip **100,000 B hard cap / 60,000 B target**; CSS gzip **30,000 B** and CSS raw **45,000 B**; each woff2 **30,000 B**; first-load total **250,000 B transfer**; detail JPEG **210,000 B**, pack **110,000 B**, tile **55,000 B**; download JPEG **500,000 B / WebP 350,000 B**; manifest snapshot **2,097,152 B**; precache **409,600 B** gzip and `sw.js` **25,600 B** gzip (owned by gate 10, not duplicated here).
 - **Measurement is from the artefact.** No budget reads a source file or a dev server. `dist/` is built by `npm run build` before the gate, and a missing `dist/` is a failure, never a skip.
 - **Gates fail closed:** no `--if-present`, no `|| true`, no `continue-on-error`, no `test.fixme`/`test.skip` that hides a capability. `budget` stays pending until the step is green on `ubuntu-latest`; `pwa` stays pending until B8 flips it.
 - **Every seeded failure is restored with `git restore`**, verified by `git diff --quiet` before the next row. A seed that is left in the tree is a worse defect than the gate it proved.
@@ -23,16 +23,18 @@
 
 ## Ceilings as data
 
-| Route | Composition | Ceiling (bytes) | Why |
+| Route | Composition | Ceiling (transfer bytes) | Why |
 | --- | --- | --- | --- |
-| `shell` | `index.html` + entry JS + entry CSS + preloaded font(s) + icon | 250,000 raw | art-bible §8 first-load total |
+| `shell` | `index.html` gzip + entry JS gzip + entry CSS gzip + preloaded font(s) as served + icon | 250,000 | art-bible §8 first-load total, measured as transfer |
 | `shell-js` | every JS chunk in the entry closure, gzip | 100,000 | architecture hard cap; 60,000 is reported as the target |
 | `shell-css` | every CSS file in the entry closure, gzip | 30,000 | architecture CSS cap |
-| `detail` | shell + one detail rendition | 460,000 | 250,000 + 210,000 JPEG detail ceiling |
-| `pack` | shell + four pack renditions | 690,000 | 250,000 + 4 × 110,000 |
-| `collection` | shell + 17 tile renditions (16 visible + 1) | 1,185,000 | 250,000 + 17 × 55,000; E-DLV-11's request cap |
-| `manifest` | `/photos.php?list=1` body | 2,097,152 | ADR-0009 snapshot cap |
-| `download` | one download rendition | 500,000 | ADR-0008's JPEG ceiling; 350,000 for WebP |
+| `detail` | shell transfer + one detail rendition | 460,000 | 250,000 + 210,000 JPEG detail ceiling |
+| `pack` | shell transfer + four pack renditions | 690,000 | 250,000 + 4 × 110,000 |
+| `collection` | shell transfer + 17 tile renditions (16 visible + 1) | 1,185,000 | 250,000 + 17 × 55,000; E-DLV-11's request cap |
+
+The shell row is a **transfer** budget: gzip for HTML, JS and CSS, the served bytes for a woff2, and the icon as served. Comparing raw source bytes to 250,000 would be permanently red and is not the contract (`design/art/art-bible.md:869`; `docs/architecture.md:803-804`).
+
+Two data ceilings stay in this plan but are **not** measured from `dist/`, because no build artefact can produce them: `/photos.php?list=1` ≤ **2,097,152 B** (ADR-0009 snapshot cap) and one `download` rendition ≤ **500,000 B JPEG / 350,000 B WebP** (ADR-0008). They are asserted by E-DLV/E-ORG in Playwright and by #129's curl matrix; the budget gate reports them as `declared`, never as a dist measurement.
 
 The image rows are composition ceilings, not a second copy of the delivery gate: E-DLV-02/03/04 already assert the bytes of each response in Playwright, and this gate asserts that a route cannot exceed the sum of its permitted renditions. A route that ships a fourth pack image, or an original, fails the sum even if every individual response is legal.
 
@@ -40,14 +42,14 @@ The image rows are composition ceilings, not a second copy of the delivery gate:
 
 `docs/test-plan.md` §8.1 gate 9 is binding, verbatim: the command is `node scripts/budget-check.mjs` reading `reports/size.json` plus the image ledger; it fails when JS gzip exceeds the **100 KB hard cap** (the 60 KB target is reported), CSS gzip exceeds **30 KB** including `styled-system/`, any render response is over its §4.3 per-format ceiling, any download response is over **500,000 B JPEG / 350,000 B WebP**, or any original appears in the UI ledger.
 
-Two decisions are recorded here rather than left implicit. First, the script **refreshes** `reports/size.json` from `dist/` before reading it: a report left from an earlier build would make the gate a claim about a tree that is no longer on disk. Second, the page-weight table is the per-route expression of the same ceilings, not a second budget — there is one script, one fixture and one exit code.
+Two decisions are recorded here rather than left implicit. First, the script **writes** `reports/size.json` from `dist/` on every run (`writeSizeReport`) and then reads it back: the contract names that artefact, and a report left from an earlier build would make the gate a claim about a tree that is no longer on disk. Second, the page-weight table is the per-route expression of the same ceilings, not a second budget — there is one script, one fixture and one exit code.
 
 ## Review Focus
 
 - **A page weight that counts the directory, not the page.** `dist/` also holds the service worker, every lazy chunk and every icon; summing it would fail forever. Pinned by Task 1's fixture with a reachable entry, an unreachable lazy chunk and an icon, asserting only the entry closure is in `shell`.
 - **A route ceiling that is never exercised.** A table with no failing fixture is a comment. Pinned by Task 3's seeded overrun per route (one fixture per ceiling, each red) and by Task 8's row for gate 9 in the chain log.
 - **A gate declared enforced while its step is named differently in `ci.yml`.** The ratchet only sees a bare `run: npm run gate:budget`. Pinned by Task 5's `ci-gates` fixture, which removes the step and expects exit 1.
-- **A nightly that runs the PR matrix twice and calls it "two Chromium builds".** Pinned by Task 6's matrix: four projects, the `pwa` project, and the `chrome` channel as a second build, with the channel asserted by the browser's `navigator.userAgent` in the run log.
+- **A nightly that runs the PR matrix twice and calls it "two Chromium builds".** Pinned by Task 6's matrix: four projects, the `pwa` project, and the `chrome` channel as a second build, with the channel named in the job's environment and the browser build recorded in the run log.
 - **A flake report that ranks a test by failure count instead of fail-to-pass transitions.** A test that fails every run is broken, not flaky. Pinned by Task 7's fixture: one always-failing case is excluded from the flake ranking and listed as broken.
 
 ---
@@ -61,14 +63,16 @@ Two decisions are recorded here rather than left implicit. First, the script **r
 - Test: `tests/unit/page-weight.test.ts`
 
 **Interfaces:**
-- Produces: `readPageGraph(distDir: string): PageGraph`, where `AssetRef = { path: string; raw: number; gzip: number; kind: "html" | "js" | "css" | "font" | "icon" }`, `RouteWeight = { id: string; assets: AssetRef[]; raw: number; gzip: number; ceiling: number }`, and `PageGraph = { routes: RouteWeight[]; missing: string[] }`. `readPageGraph` parses `dist/.vite/manifest.json` for the entry closure (the entry's `file`, its `css`, and its `imports` recursively), adds every `index.html` preload and icon, and never includes a chunk no entry imports. A referenced file that is absent is pushed to `missing`, not silently skipped.
+- Produces: `readPageGraph(distDir: string): PageGraph`, where `AssetRef = { path: string; raw: number; gzip: number; kind: "html" | "js" | "css" | "font" | "icon" }`, `MeasuredRoute = { id: "shell" | "shell-js" | "shell-css"; assets: AssetRef[]; raw: number; gzip: number; transfer: number }`, `DeclaredCeiling = { id: "detail" | "pack" | "collection" | "manifest" | "download"; ceilingBytes: number; source: string }`, and `PageGraph = { routes: MeasuredRoute[]; declared: DeclaredCeiling[]; missing: string[] }`. `readPageGraph` parses `dist/.vite/manifest.json` for the entry closure (the entry's `file`, its `css`, and its `imports` recursively), adds every `index.html` preload and icon, and never includes a chunk no entry imports. A referenced file that is absent is pushed to `missing`, not silently skipped.
 - Produces: `gzipBytes(path: string): number` — `zlib.gzipSync` with level 9, deterministic.
+- Produces: `writeSizeReport(distDir: string, out: string): void` — writes `reports/size.json` as `{ builtAt, assets: AssetRef[], routes: MeasuredRoute[] }`, creating `reports/`. This is the artefact §8.1 names; the gate writes it, then reads it.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
+import { readFileSync, rmSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { readPageGraph } from "../../scripts/page-weight.mjs";
+import { readPageGraph, writeSizeReport } from "../../scripts/page-weight.mjs";
 
 const DIST = "tests/fixtures/page-weight";
 
@@ -98,6 +102,13 @@ describe("page graph", () => {
     expect(js.gzip).toBeLessThan(js.raw);
     expect(js.gzip).toBeGreaterThan(0);
   });
+
+  it("writes the size report the gate reads", () => {
+    writeSizeReport(DIST, "reports/fixture-size.json");
+    const report = JSON.parse(readFileSync("reports/fixture-size.json", "utf8"));
+    expect(report.routes.map((route: { id: string }) => route.id)).toEqual(["shell", "shell-js", "shell-css"]);
+    rmSync("reports/fixture-size.json");
+  });
 });
 ```
 
@@ -108,12 +119,12 @@ Expected: FAIL — `scripts/page-weight.mjs` does not exist.
 
 - [ ] **Step 3: Implement the graph reader**
 
-Set `build.manifest: true` in `vite.config.ts`; Vite then writes `dist/.vite/manifest.json` with `file`, `css`, `assets` and `imports` per entry. Parse it, walk `imports` with a visited set, resolve each path under `distDir`, and `statSync`/`gzipSync` each file once. Build the `shell` route from the `index.html` entry plus the `<link rel="modulepreload">`, `<link rel="stylesheet">` and `<link rel="icon">` hrefs parsed from `dist/index.html`; do not include `sw.js`, `manifest.webmanifest`, or a chunk only reachable from a dynamic import.
+Set `build.manifest: true` in `vite.config.ts`; Vite then writes `dist/.vite/manifest.json` with `file`, `css`, `assets` and `imports` per entry. Parse it, walk `imports` with a visited set, resolve each path under `distDir`, and `statSync`/`gzipSync` each file once. Build the `shell` route from the `index.html` entry plus the `<link rel="modulepreload">`, `<link rel="stylesheet">` and `<link rel="icon">` hrefs parsed from `dist/index.html`; `transfer` is the gzip size for HTML/JS/CSS and the served size for a woff2 or icon. Do not include `sw.js`, `manifest.webmanifest`, or a chunk only reachable from a dynamic import. `writeSizeReport` writes the same graph to `reports/size.json`.
 
 - [ ] **Step 4: Run it to verify it passes**
 
-Run: `npx vitest run --project unit tests/unit/page-weight.test.ts; npm run build; node -e "import('./scripts/page-weight.mjs').then(m=>console.log(m.readPageGraph('dist').routes.map(r=>r.id+':'+r.raw)))"`
-Expected: PASS, 3 cases; the real build prints `shell:<n>` and no `missing` entry.
+Run: `npx vitest run --project unit tests/unit/page-weight.test.ts; npm run build; node -e "import('./scripts/page-weight.mjs').then(m=>console.log(m.readPageGraph('dist').routes.map(r=>r.id+':'+r.transfer)))"`
+Expected: PASS, 4 cases; the real build prints `shell:<n>`, `shell-js:<n>`, `shell-css:<n>` and no `missing` entry.
 
 - [ ] **Step 5: Commit**
 
@@ -132,7 +143,7 @@ git commit -m "feat(#25): read page weight from the built entry closure"
 - Test: `tests/unit/page-budgets.test.ts`
 
 **Interfaces:**
-- Produces: `scripts/page-budgets.json` with `routes` (`shell`, `detail`, `pack`, `collection`, `manifest`, `download`), each `{ id, ceilingBytes, composition }`, plus `jsGzipCap`, `jsGzipTarget`, `cssGzipCap`, `cssRawCap`, `fontBytes`, `precacheGzip`, `workerGzip`. `tests/unit/page-budgets.test.ts` pins every number to the values in Global Constraints and to `design/tokens` where a token exists; it also pins `tests/fixtures/image-budgets.json` (B8's ledger) to the same rendition ceilings, so the two files cannot drift.
+- Produces: `scripts/page-budgets.json` with `routes` — `shell`, `shell-js`, `shell-css` (measured from `dist/`) and `detail`, `pack`, `collection` (composition) — each `{ id, ceilingBytes, kind, composition }`, plus a `declared` block for `manifest` and `download` (`{ id, ceilingBytes, source }`), and `jsGzipCap`, `jsGzipTarget`, `cssGzipCap`, `cssRawCap`, `fontBytes`, `precacheGzip`, `workerGzip`. `tests/unit/page-budgets.test.ts` pins every number to the values in Global Constraints and to `design/tokens` where a token exists; it also pins `tests/fixtures/image-budgets.json` (B8's ledger) to the same rendition ceilings, so the two files cannot drift.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -144,13 +155,20 @@ const budgets = JSON.parse(readFileSync("scripts/page-budgets.json", "utf8"));
 const images = JSON.parse(readFileSync("tests/fixtures/image-budgets.json", "utf8"));
 
 describe("page budgets", () => {
-  it("pins the shell and the composition ceilings", () => {
+  it("pins the measured and composition route ceilings", () => {
     expect(budgets.routes.shell.ceilingBytes).toBe(250_000);
+    expect(budgets.routes["shell-js"].ceilingBytes).toBe(100_000);
+    expect(budgets.routes["shell-css"].ceilingBytes).toBe(30_000);
     expect(budgets.routes.detail.ceilingBytes).toBe(460_000);
     expect(budgets.routes.pack.ceilingBytes).toBe(690_000);
     expect(budgets.routes.collection.ceilingBytes).toBe(1_185_000);
-    expect(budgets.routes.manifest.ceilingBytes).toBe(2_097_152);
-    expect(budgets.routes.download.ceilingBytes).toBe(500_000);
+  });
+
+  it("keeps the two data ceilings declared, not measured from dist", () => {
+    expect(budgets.declared.manifest.ceilingBytes).toBe(2_097_152);
+    expect(budgets.declared.manifest.source).toContain("ADR-0009");
+    expect(budgets.declared.download.ceilingBytes).toBe(500_000);
+    expect(budgets.declared.download.source).toContain("ADR-0008");
   });
 
   it("pins the byte caps the architecture ratified", () => {
@@ -179,12 +197,12 @@ Expected: FAIL — the file does not exist.
 
 - [ ] **Step 3: Write the table**
 
-Create `scripts/page-budgets.json` with exactly the numbers above and a `composition` string per route that names its arithmetic (`250000 + 210000`, and so on). A future ceiling change edits this file and the test in the same commit; no other module holds a copy.
+Create `scripts/page-budgets.json` with exactly the numbers above and a `composition` string per route that names its arithmetic (`250000 + 210000`, and so on). A future ceiling change edits this file and the test in the same commit; no other module holds a copy. `declared` entries are reported by the gate but never compared to a dist measurement.
 
 - [ ] **Step 4: Run it and commit**
 
 Run: `npx vitest run --project unit tests/unit/page-budgets.test.ts`
-Expected: PASS, 3 cases.
+Expected: PASS, 4 cases.
 
 ```bash
 git add scripts/page-budgets.json tests/unit/page-budgets.test.ts
@@ -201,8 +219,8 @@ git commit -m "feat(#25): one ceiling table for page weight"
 - Test: `tests/unit/budget-check.test.ts` (extend B8's file)
 
 **Interfaces:**
-- Consumes: `readPageGraph`, `scripts/page-budgets.json`, B8's `LIMITS` and `tests/fixtures/image-budgets.json`.
-- Produces: `checkBudget({ distDir = "dist", budgets = "scripts/page-budgets.json" }): { ok: boolean; rows: BudgetRow[]; failures: string[] }` where `BudgetRow = { route, raw, gzip, ceiling, ok }`; the CLI prints a fixed-width table and exits 1 on any `failures`. The existing JS/CSS/image checks stay and run first; the route table runs second. A missing `dist/.vite/manifest.json` fails with `budget: dist/.vite/manifest.json is missing — run npm run build`.
+- Consumes: `readPageGraph`, `writeSizeReport`, `scripts/page-budgets.json`, B8's `LIMITS` and `tests/fixtures/image-budgets.json`.
+- Produces: `checkBudget({ distDir = "dist", budgets = "scripts/page-budgets.json" }): { ok: boolean; rows: BudgetRow[]; declared: DeclaredRow[]; failures: string[] }` where `BudgetRow = { route, transfer, ceiling, ok }` and `DeclaredRow = { route, ceiling, source }`; the CLI writes `reports/size.json`, prints a fixed-width table, then a `declared` block, and exits 1 on any `failures`. The existing JS/CSS/image checks stay and run first; the route table runs second. A missing `dist/.vite/manifest.json` fails with `budget: dist/.vite/manifest.json is missing — run npm run build`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -214,9 +232,15 @@ it("fails a shell one byte over its ceiling and names the route and the number",
   expect(result.failures[0]).toContain("250001");
 });
 
-it("prints one row per route, in the order the table declares", () => {
+it("prints one row per measured route, in table order", () => {
   const result = checkBudget({ distDir: "tests/fixtures/page-weight" });
-  expect(result.rows.map((row) => row.route)).toEqual(["shell", "detail", "pack", "collection", "manifest", "download"]);
+  expect(result.rows.map((row) => row.route)).toEqual(["shell", "shell-js", "shell-css", "detail", "pack", "collection"]);
+});
+
+it("reports the two data ceilings as declared, never measured", () => {
+  const result = checkBudget({ distDir: "tests/fixtures/page-weight" });
+  expect(result.declared.map((row) => row.route)).toEqual(["manifest", "download"]);
+  expect(result.declared[0].source).toContain("ADR-0009");
 });
 
 it("does not let a smaller route mask a larger one", () => {
@@ -233,12 +257,12 @@ Expected: FAIL — `checkBudget` does not exist.
 
 - [ ] **Step 3: Implement the table pass**
 
-Keep B8's existing checks. Add the graph read, sum each route's composition from the table (the image components are constants; the shell and manifest are measured), compare `raw` to `ceilingBytes`, and collect one line per failure: `budget: <route> <raw> B over ceiling <ceiling> B (<composition>)`. Print `budget: <n> routes, <m> over` at the end. Never short-circuit on the first failure: the operator needs the whole table.
+Keep B8's existing checks. Call `writeSizeReport(distDir, "reports/size.json")`, then read it back. For each measured route, sum its `transfer` (gzip for text, served bytes for a woff2/icon) and compare to `ceilingBytes`; for the composition routes, add the image constants from `page-budgets.json`. Collect one line per failure: `budget: <route> <transfer> B over ceiling <ceiling> B (<composition>)`. Print `budget: <n> routes, <m> over · declared: manifest <n>, download <n>` at the end. Never short-circuit on the first failure: the operator needs the whole table.
 
 - [ ] **Step 4: Run and seed each route**
 
 Run: `npx vitest run --project unit tests/unit/budget-check.test.ts; node scripts/budget-check.mjs`
-Expected: PASS; the real build prints a table whose `shell` row is under 250,000 and whose every `ok` column is `yes`. Then, for each of the six fixtures, run the CLI and record the red line in the evidence doc (Task 8).
+Expected: PASS; the real build prints a table whose `shell` row is under 250,000 and whose every `ok` column is `yes`. Then, for each route fixture, run the CLI and record the red line in the evidence doc (Task 8).
 
 - [ ] **Step 5: Commit**
 
@@ -258,21 +282,35 @@ git commit -m "feat(#25): per-route page weight in the budget gate"
 
 **Interfaces:**
 - Consumes: B8's `LIMITS` and the existing `/photos/<original>` scan over `dist/**/*.{html,js,css}`.
-- Produces: a ledger pass that reads `photos.json` (the runtime manifest) and, for every entry with an `images` block, asserts each URL names a ladder size (`tile`, `pack`, `detail`, `download`) and a declared byte no greater than that rendition's ceiling; an entry with no `images` block is counted and reported, not failed. A `dist` reference to a bare `photos/<file>` is a failure with the file and line. This is a backstop; E-DLV and E-ORG remain the rendered contract.
+- Produces: a ledger pass that reads `photos.json` and, for every entry with an `images` block, applies ADR-0004's shape — `Record<'tile'|'pack'|'detail'|'download', { jpeg, webp, w, h }>`. A rendition must carry both formats, a URL whose `size=` names that rung, and positive `w`/`h`; a block with a bare `photos/<file>` URL fails the whole entry (ADR-0004 §3.3). An entry with no `images` block is counted and reported, not failed. There is no `bytes` field in the contract; the rendered byte ceilings stay in E-DLV. A `dist` reference to a bare `photos/<file>` is a failure with the file and line.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-it("fails a manifest URL that names no ladder size", () => {
-  const result = checkLedger({ manifest: { photos: [{ id: "x", images: { detail: "photos.php?image=x&size=orig" } }] } });
+const detailOk = {
+  tile: { jpeg: "photos.php?image=x&size=tile&format=jpeg", webp: "photos.php?image=x&size=tile&format=webp", w: 360, h: 480 },
+  pack: { jpeg: "photos.php?image=x&size=pack&format=jpeg", webp: "photos.php?image=x&size=pack&format=webp", w: 720, h: 960 },
+  detail: { jpeg: "photos.php?image=x&size=detail&format=jpeg", webp: "photos.php?image=x&size=detail&format=webp", w: 1200, h: 1600 },
+  download: { jpeg: "photos.php?image=x&size=download&format=jpeg", webp: "photos.php?image=x&size=download&format=webp", w: 1600, h: 2133 },
+};
+
+it("fails a rendition whose URL names the wrong ladder size", () => {
+  const result = checkLedger({ manifest: { photos: [{ id: "x", images: { ...detailOk, detail: { ...detailOk.detail, jpeg: "photos.php?image=x&size=orig" } } }] } });
   expect(result.ok).toBe(false);
   expect(result.failures[0]).toContain("size=orig");
 });
 
-it("fails a declared rendition over its ceiling", () => {
-  const result = checkLedger({ manifest: { photos: [{ id: "x", images: { detail: "photos.php?image=x&size=detail", bytes: 210_001 } }] } });
+it("fails a rendition that is missing a format or a positive dimension", () => {
+  const missingWebp = { ...detailOk, tile: { ...detailOk.tile, webp: undefined } };
+  const badHeight = { ...detailOk, pack: { ...detailOk.pack, h: 0 } };
+  expect(checkLedger({ manifest: { photos: [{ id: "x", images: missingWebp }] } }).ok).toBe(false);
+  expect(checkLedger({ manifest: { photos: [{ id: "x", images: badHeight }] } }).ok).toBe(false);
+});
+
+it("fails a block that addresses a bare original", () => {
+  const result = checkLedger({ manifest: { photos: [{ id: "x", images: { ...detailOk, tile: { ...detailOk.tile, jpeg: "photos/x.jpg" } } }] } });
   expect(result.ok).toBe(false);
-  expect(result.failures[0]).toContain("210001");
+  expect(result.failures[0]).toContain("photos/x.jpg");
 });
 
 it("counts an entry with no images instead of failing an empty archive", () => {
@@ -289,7 +327,7 @@ Expected: FAIL — `checkLedger` does not exist.
 
 - [ ] **Step 3: Implement the ledger pass**
 
-Read `photos.json` from the repository root (not `dist/`, because `dist/photos` is refused by the deploy script). Accept the shipped empty manifest: `photos: []` is a pass with `reported.entries = 0`. A declared `bytes` field is the ledger; the PHP response is the runtime truth and stays in E-DLV. The no-original scan keeps B8's pattern and adds the resolved file and line to the message.
+Read `photos.json` from the repository root (not `dist/`, because `dist/photos` is refused by the deploy script). Accept the shipped empty manifest: `photos: []` is a pass with `reported.entries = 0`. For each `images` block, require all four rungs, both formats, `w`/`h` > 0, and a `size=` equal to the rung; a bare `photos/<file>` fails the entry. Do not invent a `bytes` field. The no-original scan keeps B8's pattern and adds the resolved file and line to the message.
 
 - [ ] **Step 4: Run and commit**
 
@@ -374,7 +412,7 @@ git commit -m "feat(#25): wire gate 9 and enforce the budget gate"
 - Test: a dispatched run on the branch
 
 **Interfaces:**
-- Produces: `.github/workflows/nightly.yml` with `schedule: cron "30 3 * * *"` and `workflow_dispatch`; job `e2e-matrix` over `project` in `[chromium, webkit, mobile-chrome, mobile-safari]` and `build` in `[bundled, chrome]`, excluding `build: chrome` for every non-Chromium project; job `pwa` running `npm run gate:pwa`; job `flake` downloading both reports and running `node scripts/flake-report.mjs --reports reports --runs 20`. `playwright.config.ts` sets `use.channel` from `process.env.PLAYWRIGHT_CHANNEL` for the Chromium projects only, so the second build is the runner's stable Chrome.
+- Produces: `.github/workflows/nightly.yml` with `schedule: cron "30 3 * * *"` and `workflow_dispatch`; job `e2e-matrix` over `project` in `[chromium, webkit, mobile-chrome, mobile-safari]` and `build` in `[bundled, chrome]`, excluding `build: chrome` for every non-Chromium project; job `pwa` running `npm run gate:pwa`; job `flake` downloading both reports with `gh run download` (no unpinned action) and running `node scripts/flake-report.mjs --reports reports --runs 20`. `playwright.config.ts` sets `use.channel` from `process.env.PLAYWRIGHT_CHANNEL` for the Chromium projects only, so the second build is the runner's stable Chrome.
 
 - [ ] **Step 1: Write the workflow**
 
@@ -418,7 +456,16 @@ jobs:
           path: reports/playwright.xml
 ```
 
-Add the `pwa` job with `npx playwright install --with-deps chromium` and `npm run gate:pwa`, and the `flake` job with `needs: [e2e-matrix, pwa]`, `actions/download-artifact@v8` and `node scripts/flake-report.mjs`.
+Add the `pwa` job with `npx playwright install --with-deps chromium` and `npm run gate:pwa`. Add the `flake` job with `needs: [e2e-matrix, pwa]`, `permissions: { contents: read, actions: read }`, and:
+
+```yaml
+      - run: gh run download "$GITHUB_RUN_ID" --dir reports --pattern 'nightly-*'
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: node scripts/flake-report.mjs --reports reports --runs 20
+```
+
+`gh run download` replaces `actions/download-artifact`; the workflow pins every third-party action it does use to a full SHA, and adding an unpinned action for one download would break that rule.
 
 - [ ] **Step 2: Prove the red path first**
 
