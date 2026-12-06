@@ -130,6 +130,543 @@ const IMAGE_TYPES = [
 const HEIC_TYPES = ['heic', 'heif'];
 
 /**
+ * ASCII fold applied to a manifest id before lowercasing (§14.1).
+ *
+ * `iconv()` is a shared extension on Debian/Ubuntu builds: `php -n` does not load
+ * it, so an id may not be derived through it (#114). This table is the NFKD fold
+ * the sharp generator applies (`scripts/photo-derivatives.mjs`), written out for
+ * the blocks photo names live in: Latin-1 Supplement, Latin Extended-A, Latin
+ * Extended-B (including the IJ, DŽ/LJ/NJ and DZ digraphs) and Latin Extended
+ * Additional. It is plain data: the same ids on Linux, macOS and Windows, with or
+ * without any ini.
+ *
+ * Generated, not hand-curated. `tests/unit/photo-derivatives.test.ts` enumerates
+ * every code point of those blocks through the generator and through this table
+ * and fails on one difference, so the parity this comment claims is measured.
+ * A character outside the listed blocks still becomes a separator, exactly like
+ * the combining marks NFKD leaves behind.
+ */
+const SLUG_FOLD = [
+    'ª' => 'a',
+    '²' => '2',
+    '³' => '3',
+    '¹' => '1',
+    'º' => 'o',
+    '¼' => '1-4',
+    '½' => '1-2',
+    '¾' => '3-4',
+    'À' => 'a',
+    'Á' => 'a',
+    'Â' => 'a',
+    'Ã' => 'a',
+    'Ä' => 'ae',
+    'Å' => 'a',
+    'Ç' => 'c',
+    'È' => 'e',
+    'É' => 'e',
+    'Ê' => 'e',
+    'Ë' => 'e',
+    'Ì' => 'i',
+    'Í' => 'i',
+    'Î' => 'i',
+    'Ï' => 'i',
+    'Ñ' => 'n',
+    'Ò' => 'o',
+    'Ó' => 'o',
+    'Ô' => 'o',
+    'Õ' => 'o',
+    'Ö' => 'oe',
+    'Ù' => 'u',
+    'Ú' => 'u',
+    'Û' => 'u',
+    'Ü' => 'ue',
+    'Ý' => 'y',
+    'ß' => 'ss',
+    'à' => 'a',
+    'á' => 'a',
+    'â' => 'a',
+    'ã' => 'a',
+    'ä' => 'ae',
+    'å' => 'a',
+    'ç' => 'c',
+    'è' => 'e',
+    'é' => 'e',
+    'ê' => 'e',
+    'ë' => 'e',
+    'ì' => 'i',
+    'í' => 'i',
+    'î' => 'i',
+    'ï' => 'i',
+    'ñ' => 'n',
+    'ò' => 'o',
+    'ó' => 'o',
+    'ô' => 'o',
+    'õ' => 'o',
+    'ö' => 'oe',
+    'ù' => 'u',
+    'ú' => 'u',
+    'û' => 'u',
+    'ü' => 'ue',
+    'ý' => 'y',
+    'ÿ' => 'y',
+    'Ā' => 'a',
+    'ā' => 'a',
+    'Ă' => 'a',
+    'ă' => 'a',
+    'Ą' => 'a',
+    'ą' => 'a',
+    'Ć' => 'c',
+    'ć' => 'c',
+    'Ĉ' => 'c',
+    'ĉ' => 'c',
+    'Ċ' => 'c',
+    'ċ' => 'c',
+    'Č' => 'c',
+    'č' => 'c',
+    'Ď' => 'd',
+    'ď' => 'd',
+    'Ē' => 'e',
+    'ē' => 'e',
+    'Ĕ' => 'e',
+    'ĕ' => 'e',
+    'Ė' => 'e',
+    'ė' => 'e',
+    'Ę' => 'e',
+    'ę' => 'e',
+    'Ě' => 'e',
+    'ě' => 'e',
+    'Ĝ' => 'g',
+    'ĝ' => 'g',
+    'Ğ' => 'g',
+    'ğ' => 'g',
+    'Ġ' => 'g',
+    'ġ' => 'g',
+    'Ģ' => 'g',
+    'ģ' => 'g',
+    'Ĥ' => 'h',
+    'ĥ' => 'h',
+    'Ĩ' => 'i',
+    'ĩ' => 'i',
+    'Ī' => 'i',
+    'ī' => 'i',
+    'Ĭ' => 'i',
+    'ĭ' => 'i',
+    'Į' => 'i',
+    'į' => 'i',
+    'İ' => 'i',
+    'Ĳ' => 'ij',
+    'ĳ' => 'ij',
+    'Ĵ' => 'j',
+    'ĵ' => 'j',
+    'Ķ' => 'k',
+    'ķ' => 'k',
+    'Ĺ' => 'l',
+    'ĺ' => 'l',
+    'Ļ' => 'l',
+    'ļ' => 'l',
+    'Ľ' => 'l',
+    'ľ' => 'l',
+    'Ŀ' => 'l',
+    'ŀ' => 'l',
+    'Ń' => 'n',
+    'ń' => 'n',
+    'Ņ' => 'n',
+    'ņ' => 'n',
+    'Ň' => 'n',
+    'ň' => 'n',
+    'ŉ' => 'n',
+    'Ō' => 'o',
+    'ō' => 'o',
+    'Ŏ' => 'o',
+    'ŏ' => 'o',
+    'Ő' => 'o',
+    'ő' => 'o',
+    'Ŕ' => 'r',
+    'ŕ' => 'r',
+    'Ŗ' => 'r',
+    'ŗ' => 'r',
+    'Ř' => 'r',
+    'ř' => 'r',
+    'Ś' => 's',
+    'ś' => 's',
+    'Ŝ' => 's',
+    'ŝ' => 's',
+    'Ş' => 's',
+    'ş' => 's',
+    'Š' => 's',
+    'š' => 's',
+    'Ţ' => 't',
+    'ţ' => 't',
+    'Ť' => 't',
+    'ť' => 't',
+    'Ũ' => 'u',
+    'ũ' => 'u',
+    'Ū' => 'u',
+    'ū' => 'u',
+    'Ŭ' => 'u',
+    'ŭ' => 'u',
+    'Ů' => 'u',
+    'ů' => 'u',
+    'Ű' => 'u',
+    'ű' => 'u',
+    'Ų' => 'u',
+    'ų' => 'u',
+    'Ŵ' => 'w',
+    'ŵ' => 'w',
+    'Ŷ' => 'y',
+    'ŷ' => 'y',
+    'Ÿ' => 'y',
+    'Ź' => 'z',
+    'ź' => 'z',
+    'Ż' => 'z',
+    'ż' => 'z',
+    'Ž' => 'z',
+    'ž' => 'z',
+    'ſ' => 's',
+    'Ơ' => 'o',
+    'ơ' => 'o',
+    'Ư' => 'u',
+    'ư' => 'u',
+    'Ǆ' => 'dz',
+    'ǅ' => 'dz',
+    'ǆ' => 'dz',
+    'Ǉ' => 'lj',
+    'ǈ' => 'lj',
+    'ǉ' => 'lj',
+    'Ǌ' => 'nj',
+    'ǋ' => 'nj',
+    'ǌ' => 'nj',
+    'Ǎ' => 'a',
+    'ǎ' => 'a',
+    'Ǐ' => 'i',
+    'ǐ' => 'i',
+    'Ǒ' => 'o',
+    'ǒ' => 'o',
+    'Ǔ' => 'u',
+    'ǔ' => 'u',
+    'Ǖ' => 'u',
+    'ǖ' => 'u',
+    'Ǘ' => 'u',
+    'ǘ' => 'u',
+    'Ǚ' => 'u',
+    'ǚ' => 'u',
+    'Ǜ' => 'u',
+    'ǜ' => 'u',
+    'Ǟ' => 'a',
+    'ǟ' => 'a',
+    'Ǡ' => 'a',
+    'ǡ' => 'a',
+    'Ǧ' => 'g',
+    'ǧ' => 'g',
+    'Ǩ' => 'k',
+    'ǩ' => 'k',
+    'Ǫ' => 'o',
+    'ǫ' => 'o',
+    'Ǭ' => 'o',
+    'ǭ' => 'o',
+    'ǰ' => 'j',
+    'Ǳ' => 'dz',
+    'ǲ' => 'dz',
+    'ǳ' => 'dz',
+    'Ǵ' => 'g',
+    'ǵ' => 'g',
+    'Ǹ' => 'n',
+    'ǹ' => 'n',
+    'Ǻ' => 'a',
+    'ǻ' => 'a',
+    'Ȁ' => 'a',
+    'ȁ' => 'a',
+    'Ȃ' => 'a',
+    'ȃ' => 'a',
+    'Ȅ' => 'e',
+    'ȅ' => 'e',
+    'Ȇ' => 'e',
+    'ȇ' => 'e',
+    'Ȉ' => 'i',
+    'ȉ' => 'i',
+    'Ȋ' => 'i',
+    'ȋ' => 'i',
+    'Ȍ' => 'o',
+    'ȍ' => 'o',
+    'Ȏ' => 'o',
+    'ȏ' => 'o',
+    'Ȑ' => 'r',
+    'ȑ' => 'r',
+    'Ȓ' => 'r',
+    'ȓ' => 'r',
+    'Ȕ' => 'u',
+    'ȕ' => 'u',
+    'Ȗ' => 'u',
+    'ȗ' => 'u',
+    'Ș' => 's',
+    'ș' => 's',
+    'Ț' => 't',
+    'ț' => 't',
+    'Ȟ' => 'h',
+    'ȟ' => 'h',
+    'Ȧ' => 'a',
+    'ȧ' => 'a',
+    'Ȩ' => 'e',
+    'ȩ' => 'e',
+    'Ȫ' => 'o',
+    'ȫ' => 'o',
+    'Ȭ' => 'o',
+    'ȭ' => 'o',
+    'Ȯ' => 'o',
+    'ȯ' => 'o',
+    'Ȱ' => 'o',
+    'ȱ' => 'o',
+    'Ȳ' => 'y',
+    'ȳ' => 'y',
+    'Ḁ' => 'a',
+    'ḁ' => 'a',
+    'Ḃ' => 'b',
+    'ḃ' => 'b',
+    'Ḅ' => 'b',
+    'ḅ' => 'b',
+    'Ḇ' => 'b',
+    'ḇ' => 'b',
+    'Ḉ' => 'c',
+    'ḉ' => 'c',
+    'Ḋ' => 'd',
+    'ḋ' => 'd',
+    'Ḍ' => 'd',
+    'ḍ' => 'd',
+    'Ḏ' => 'd',
+    'ḏ' => 'd',
+    'Ḑ' => 'd',
+    'ḑ' => 'd',
+    'Ḓ' => 'd',
+    'ḓ' => 'd',
+    'Ḕ' => 'e',
+    'ḕ' => 'e',
+    'Ḗ' => 'e',
+    'ḗ' => 'e',
+    'Ḙ' => 'e',
+    'ḙ' => 'e',
+    'Ḛ' => 'e',
+    'ḛ' => 'e',
+    'Ḝ' => 'e',
+    'ḝ' => 'e',
+    'Ḟ' => 'f',
+    'ḟ' => 'f',
+    'Ḡ' => 'g',
+    'ḡ' => 'g',
+    'Ḣ' => 'h',
+    'ḣ' => 'h',
+    'Ḥ' => 'h',
+    'ḥ' => 'h',
+    'Ḧ' => 'h',
+    'ḧ' => 'h',
+    'Ḩ' => 'h',
+    'ḩ' => 'h',
+    'Ḫ' => 'h',
+    'ḫ' => 'h',
+    'Ḭ' => 'i',
+    'ḭ' => 'i',
+    'Ḯ' => 'i',
+    'ḯ' => 'i',
+    'Ḱ' => 'k',
+    'ḱ' => 'k',
+    'Ḳ' => 'k',
+    'ḳ' => 'k',
+    'Ḵ' => 'k',
+    'ḵ' => 'k',
+    'Ḷ' => 'l',
+    'ḷ' => 'l',
+    'Ḹ' => 'l',
+    'ḹ' => 'l',
+    'Ḻ' => 'l',
+    'ḻ' => 'l',
+    'Ḽ' => 'l',
+    'ḽ' => 'l',
+    'Ḿ' => 'm',
+    'ḿ' => 'm',
+    'Ṁ' => 'm',
+    'ṁ' => 'm',
+    'Ṃ' => 'm',
+    'ṃ' => 'm',
+    'Ṅ' => 'n',
+    'ṅ' => 'n',
+    'Ṇ' => 'n',
+    'ṇ' => 'n',
+    'Ṉ' => 'n',
+    'ṉ' => 'n',
+    'Ṋ' => 'n',
+    'ṋ' => 'n',
+    'Ṍ' => 'o',
+    'ṍ' => 'o',
+    'Ṏ' => 'o',
+    'ṏ' => 'o',
+    'Ṑ' => 'o',
+    'ṑ' => 'o',
+    'Ṓ' => 'o',
+    'ṓ' => 'o',
+    'Ṕ' => 'p',
+    'ṕ' => 'p',
+    'Ṗ' => 'p',
+    'ṗ' => 'p',
+    'Ṙ' => 'r',
+    'ṙ' => 'r',
+    'Ṛ' => 'r',
+    'ṛ' => 'r',
+    'Ṝ' => 'r',
+    'ṝ' => 'r',
+    'Ṟ' => 'r',
+    'ṟ' => 'r',
+    'Ṡ' => 's',
+    'ṡ' => 's',
+    'Ṣ' => 's',
+    'ṣ' => 's',
+    'Ṥ' => 's',
+    'ṥ' => 's',
+    'Ṧ' => 's',
+    'ṧ' => 's',
+    'Ṩ' => 's',
+    'ṩ' => 's',
+    'Ṫ' => 't',
+    'ṫ' => 't',
+    'Ṭ' => 't',
+    'ṭ' => 't',
+    'Ṯ' => 't',
+    'ṯ' => 't',
+    'Ṱ' => 't',
+    'ṱ' => 't',
+    'Ṳ' => 'u',
+    'ṳ' => 'u',
+    'Ṵ' => 'u',
+    'ṵ' => 'u',
+    'Ṷ' => 'u',
+    'ṷ' => 'u',
+    'Ṹ' => 'u',
+    'ṹ' => 'u',
+    'Ṻ' => 'u',
+    'ṻ' => 'u',
+    'Ṽ' => 'v',
+    'ṽ' => 'v',
+    'Ṿ' => 'v',
+    'ṿ' => 'v',
+    'Ẁ' => 'w',
+    'ẁ' => 'w',
+    'Ẃ' => 'w',
+    'ẃ' => 'w',
+    'Ẅ' => 'w',
+    'ẅ' => 'w',
+    'Ẇ' => 'w',
+    'ẇ' => 'w',
+    'Ẉ' => 'w',
+    'ẉ' => 'w',
+    'Ẋ' => 'x',
+    'ẋ' => 'x',
+    'Ẍ' => 'x',
+    'ẍ' => 'x',
+    'Ẏ' => 'y',
+    'ẏ' => 'y',
+    'Ẑ' => 'z',
+    'ẑ' => 'z',
+    'Ẓ' => 'z',
+    'ẓ' => 'z',
+    'Ẕ' => 'z',
+    'ẕ' => 'z',
+    'ẖ' => 'h',
+    'ẗ' => 't',
+    'ẘ' => 'w',
+    'ẙ' => 'y',
+    'ẚ' => 'a',
+    'ẛ' => 's',
+    'Ạ' => 'a',
+    'ạ' => 'a',
+    'Ả' => 'a',
+    'ả' => 'a',
+    'Ấ' => 'a',
+    'ấ' => 'a',
+    'Ầ' => 'a',
+    'ầ' => 'a',
+    'Ẩ' => 'a',
+    'ẩ' => 'a',
+    'Ẫ' => 'a',
+    'ẫ' => 'a',
+    'Ậ' => 'a',
+    'ậ' => 'a',
+    'Ắ' => 'a',
+    'ắ' => 'a',
+    'Ằ' => 'a',
+    'ằ' => 'a',
+    'Ẳ' => 'a',
+    'ẳ' => 'a',
+    'Ẵ' => 'a',
+    'ẵ' => 'a',
+    'Ặ' => 'a',
+    'ặ' => 'a',
+    'Ẹ' => 'e',
+    'ẹ' => 'e',
+    'Ẻ' => 'e',
+    'ẻ' => 'e',
+    'Ẽ' => 'e',
+    'ẽ' => 'e',
+    'Ế' => 'e',
+    'ế' => 'e',
+    'Ề' => 'e',
+    'ề' => 'e',
+    'Ể' => 'e',
+    'ể' => 'e',
+    'Ễ' => 'e',
+    'ễ' => 'e',
+    'Ệ' => 'e',
+    'ệ' => 'e',
+    'Ỉ' => 'i',
+    'ỉ' => 'i',
+    'Ị' => 'i',
+    'ị' => 'i',
+    'Ọ' => 'o',
+    'ọ' => 'o',
+    'Ỏ' => 'o',
+    'ỏ' => 'o',
+    'Ố' => 'o',
+    'ố' => 'o',
+    'Ồ' => 'o',
+    'ồ' => 'o',
+    'Ổ' => 'o',
+    'ổ' => 'o',
+    'Ỗ' => 'o',
+    'ỗ' => 'o',
+    'Ộ' => 'o',
+    'ộ' => 'o',
+    'Ớ' => 'o',
+    'ớ' => 'o',
+    'Ờ' => 'o',
+    'ờ' => 'o',
+    'Ở' => 'o',
+    'ở' => 'o',
+    'Ỡ' => 'o',
+    'ỡ' => 'o',
+    'Ợ' => 'o',
+    'ợ' => 'o',
+    'Ụ' => 'u',
+    'ụ' => 'u',
+    'Ủ' => 'u',
+    'ủ' => 'u',
+    'Ứ' => 'u',
+    'ứ' => 'u',
+    'Ừ' => 'u',
+    'ừ' => 'u',
+    'Ử' => 'u',
+    'ử' => 'u',
+    'Ữ' => 'u',
+    'ữ' => 'u',
+    'Ự' => 'u',
+    'ự' => 'u',
+    'Ỳ' => 'y',
+    'ỳ' => 'y',
+    'Ỵ' => 'y',
+    'ỵ' => 'y',
+    'Ỷ' => 'y',
+    'ỷ' => 'y',
+    'Ỹ' => 'y',
+    'ỹ' => 'y',
+];
+
+/**
  * A typed pipeline failure. The status and code are the whole contract; the
  * message is never sent to a client and never contains a path (§11.3).
  */
@@ -149,13 +686,17 @@ final class PhotoError extends RuntimeException
 // Request dispatch (§3.1, §3.2)
 // ---------------------------------------------------------------------------
 
-try {
-    dispatch();
-} catch (PhotoError $error) {
-    errorResponse($error->status, $error->reason, $error->headers);
-} catch (Throwable $error) {
-    error_log('photo: code=internal');
-    errorResponse(500, 'internal');
+// `PHOTO_NO_DISPATCH` is the no-dispatch mode §13.5 names: a test harness includes
+// this file for its functions and answers no request. Production never defines it.
+if (!defined('PHOTO_NO_DISPATCH')) {
+    try {
+        dispatch();
+    } catch (PhotoError $error) {
+        errorResponse($error->status, $error->reason, $error->headers);
+    } catch (Throwable $error) {
+        error_log('photo: code=internal');
+        errorResponse(500, 'internal');
+    }
 }
 
 function dispatch(): never
@@ -538,18 +1079,145 @@ function listPhotoNames(): array
 
 function exifOrientation(string $path): int
 {
-    if (!function_exists('exif_read_data')) {
+    if (function_exists('exif_read_data')) {
+        $exif = @exif_read_data($path, 'IFD0');
+        if (is_array($exif) && isset($exif['Orientation'])) {
+            $orientation = (int) $exif['Orientation'];
+            if ($orientation >= 1 && $orientation <= 8) {
+                return $orientation;
+            }
+        }
+    }
+
+    // `exif` is a shared extension on Windows PHP builds and missing from a default
+    // ini. When it is present but yields no valid 1..8 answer (a truncated or
+    // non-EXIF APP1), this bounded parse answers instead. One path, one answer: it is
+    // the fallback, never a second opinion — and answering 1 without it would publish
+    // swapped dims and render sideways (D7). Both paths are pinned in the test (#113, A1).
+    return jpegExifOrientation($path);
+}
+
+/**
+ * Orientation from the JPEG APP1/Exif header, read by hand (§7.2, §7.1 step 3).
+ *
+ * Bounded on purpose: at most 64 segments, one APP1 payload of at most 64 KiB read
+ * into memory, no decode, no allocation proportional to the file. Every malformed
+ * shape answers 1 — "unknown" is the only safe value, and this file turns warnings
+ * into exceptions, so nothing here may warn.
+ */
+function jpegExifOrientation(string $path): int
+{
+    $handle = @fopen($path, 'rb');
+    if ($handle === false) {
         return 1;
     }
 
-    $exif = @exif_read_data($path, 'IFD0');
-    if (!is_array($exif) || !isset($exif['Orientation'])) {
+    try {
+        if (@fread($handle, 2) !== "\xFF\xD8") {
+            return 1;
+        }
+
+        // APP1 precedes the scan data in every camera file; 64 segments is far past that.
+        for ($segment = 0; $segment < 64; $segment++) {
+            $marker = @fread($handle, 2);
+            if (!is_string($marker) || strlen($marker) !== 2 || $marker[0] !== "\xFF") {
+                return 1;
+            }
+
+            $code = ord($marker[1]);
+            if ($code === 0xFF) {
+                // A fill byte, not a marker: step back one byte and read again.
+                fseek($handle, -1, SEEK_CUR);
+                continue;
+            }
+            if ($code === 0xD8 || $code === 0xD9 || $code === 0xDA) {
+                return 1; // scan data reached with no Exif APP1
+            }
+            if ($code === 0x01 || ($code >= 0xD0 && $code <= 0xD7)) {
+                continue; // standalone markers carry no length
+            }
+
+            $lengthBytes = @fread($handle, 2);
+            if (!is_string($lengthBytes) || strlen($lengthBytes) !== 2) {
+                return 1;
+            }
+            $length = unpack('n', $lengthBytes)[1];
+            if ($length < 2) {
+                return 1;
+            }
+            $payload = $length - 2;
+
+            if ($code !== 0xE1) {
+                fseek($handle, $payload, SEEK_CUR);
+                continue;
+            }
+
+            $segmentBytes = @fread($handle, $payload);
+            if (!is_string($segmentBytes) || strlen($segmentBytes) !== $payload) {
+                return 1;
+            }
+            if (strncmp($segmentBytes, "Exif\0\0", 6) === 0) {
+                return tiffOrientation(substr($segmentBytes, 6));
+            }
+            // APP1 is also XMP: keep walking to the Exif segment.
+        }
+    } finally {
+        fclose($handle);
+    }
+
+    return 1;
+}
+
+/**
+ * Orientation tag (0x0112) inside an Exif TIFF block: byte order, magic, IFD0.
+ * The block is already in memory (≤ 64 KiB); every read is bounds-checked.
+ */
+function tiffOrientation(string $tiff): int
+{
+    $size = strlen($tiff);
+    if ($size < 8) {
         return 1;
     }
 
-    $orientation = (int) $exif['Orientation'];
+    $order = substr($tiff, 0, 2);
+    if ($order === 'II') {
+        $short = 'v';
+        $long = 'V';
+    } elseif ($order === 'MM') {
+        $short = 'n';
+        $long = 'N';
+    } else {
+        return 1;
+    }
 
-    return ($orientation >= 1 && $orientation <= 8) ? $orientation : 1;
+    if (unpack($short, substr($tiff, 2, 2))[1] !== 42) {
+        return 1;
+    }
+
+    $ifd = unpack($long, substr($tiff, 4, 4))[1];
+    if ($ifd < 8 || $ifd + 2 > $size) {
+        return 1;
+    }
+
+    $count = unpack($short, substr($tiff, $ifd, 2))[1];
+    $entry = $ifd + 2;
+
+    for ($index = 0; $index < $count; $index++) {
+        if ($entry + 12 > $size) {
+            return 1;
+        }
+
+        $tag = unpack("{$short}tag/{$short}type/{$long}count", substr($tiff, $entry, 8));
+        if ($tag['tag'] === 0x0112 && $tag['type'] === 3 && $tag['count'] >= 1) {
+            $value = unpack($short, substr($tiff, $entry + 8, 2))[1];
+
+            return ($value >= 1 && $value <= 8) ? $value : 1;
+        }
+
+        $entry += 12;
+    }
+
+    return 1;
 }
 
 /**
@@ -2222,16 +2890,7 @@ function sendPhotoList(): never
 
 function slugify(string $value): string
 {
-    $value = strtr($value, [
-        'ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss',
-        'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue'
-    ]);
-
-    $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value);
-    if ($converted !== false) {
-        $value = $converted;
-    }
-
+    $value = strtr($value, SLUG_FOLD);
     $value = strtolower($value);
     $value = preg_replace('/[^a-z0-9]+/', '-', $value) ?? '';
     $value = trim($value, '-');

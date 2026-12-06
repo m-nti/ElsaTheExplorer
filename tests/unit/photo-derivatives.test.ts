@@ -15,11 +15,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import sharp, { type Sharp } from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { defaultUrlPrefix, isRepoRelativePrefix } from "../../scripts/photo-urls.mjs";
+import { slugify as generatorSlugify } from "../../scripts/photo-derivatives.mjs";
 
 /**
  * Static derivative ladder — manifest v2 + byte budgets (ticket #21).
@@ -356,9 +358,16 @@ describe("manifest v2", () => {
     expect(readFileSync(dirs.manifest, "utf8")).not.toContain("srcset");
   }, RENDER_TIMEOUT);
 
-  it("keeps width/height as the oriented source ratio and each rung's own w/h on that ratio", () => {
+  it("keeps width/height as the oriented source ratio and each rung's own w/h on that ratio", async () => {
     const dirs = runDir("orientation");
     expect(generate(dirs).status).toBe(0);
+
+    // The fixture must really be stored 900×1200 with orientation 6, or every
+    // assertion below tests nothing. Named explicitly, not left to a comment.
+    const stored = await sharp(fixtures.rotated).metadata();
+    expect(stored.orientation).toBe(6);
+    expect([stored.width, stored.height]).toEqual([900, 1200]);
+    expect(stored.autoOrient).toMatchObject({ width: 1200, height: 900 });
 
     const manifest = manifestOf(dirs.manifest);
     const rotated = photo(manifest, "rotated.jpg");
@@ -418,6 +427,57 @@ describe("manifest v2", () => {
     const ids = manifestOf(dirs.manifest).photos.map((entry) => entry.id);
     // "same name.jpg" sorts before "same-name.jpg" by code point; both slug to `same-name`.
     expect(ids).toEqual(["landscape", "same-name", "same-name-2", "ueber-elsa-ss"]);
+  }, RENDER_TIMEOUT);
+});
+
+// ---------------------------------------------------------------------------
+// Manifest URL prefix (#113) — a URL must be deployable from any host
+// ---------------------------------------------------------------------------
+
+/**
+ * ADR-0004 §3 / ADR-0008 §5: manifest URLs are repo-relative. The generator used
+ * `path.relative()`, which returns an **absolute** path when root and target sit on
+ * different volumes — `windows-latest` checks out on `D:` and temp lives on `C:`, so
+ * the manifest shipped `C:/Users/RUNNER~1/AppData/Local/Temp/…/derived/tile/a.jpg`.
+ * The in-repo case is pinned here; the cross-volume case uses `win32.relative` explicitly
+ * so the rule is exercised identically on Linux CI and on the owner's machine.
+ */
+describe("manifest URL prefix", () => {
+  it("keeps an in-repo output and a same-volume QA directory relative", () => {
+    expect(defaultUrlPrefix(ROOT, join(ROOT, "photos", "derived"))).toBe("photos/derived");
+    expect(defaultUrlPrefix(ROOT, join(tmpdir(), "elsa-out"))).toBe("elsa-out");
+  });
+
+  it("refuses the absolute path path.relative returns across volumes", () => {
+    const crossVolume = win32.relative("D:\\a\\repo\\repo", "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\elsa\\derived");
+
+    // The bug's input, spelled out: this is what the Windows runner produced.
+    expect(crossVolume).toBe("C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\elsa\\derived");
+    expect(isRepoRelativePrefix(crossVolume)).toBe(false);
+    // The emitted JSON form of the same path.
+    expect(isRepoRelativePrefix("C:/Users/RUNNER~1/AppData/Local/Temp/elsa/derived")).toBe(false);
+
+    // Escapes and absolute-rooted prefixes are not deployable either.
+    expect(isRepoRelativePrefix("..\\elsewhere")).toBe(false);
+    expect(isRepoRelativePrefix("../elsewhere")).toBe(false);
+    expect(isRepoRelativePrefix("/srv/photos")).toBe(false);
+    expect(isRepoRelativePrefix("")).toBe(false);
+
+    // What the manifest is allowed to carry.
+    expect(isRepoRelativePrefix("derived")).toBe(true);
+    expect(isRepoRelativePrefix("photos/derived")).toBe(true);
+    expect(isRepoRelativePrefix("photos\\derived")).toBe(true);
+  });
+
+  it("lets an explicit --url-prefix win, unchanged", () => {
+    const dirs = runDir("url-prefix", { fixtures: ["landscape"], captions: null });
+    const result = generate(dirs, ["--url-prefix", "https://cdn.example/photos"]);
+
+    expect(result.status, result.stderr).toBe(0);
+
+    const entry = photo(manifestOf(dirs.manifest), "landscape.jpg");
+    expect(entry.images?.tile.jpeg).toBe("https://cdn.example/photos/tile/landscape.jpg");
+    expect(entry.src).toBe("https://cdn.example/photos/detail/landscape.jpg");
   }, RENDER_TIMEOUT);
 });
 
@@ -803,6 +863,44 @@ describe("input rejection", () => {
 
 const phpAvailable = spawnSync("php", ["-v"], { encoding: "utf8" }).status === 0;
 
+const PHOTOS_PHP = join(ROOT, "photos.php");
+
+/**
+ * `?list=1` from a throwaway copy. `phpArgs` is how the suite reproduces a host
+ * whose PHP build lacks an extension: `-n` ignores every ini, so the optional
+ * `exif` module — a shared DLL on Windows — is not loaded (#113).
+ */
+function runtimeManifest(harness: string, phpArgs: readonly string[] = []): Manifest {
+  const php = spawnSync(
+    "php",
+    [...phpArgs, "-r", '$_GET=["list"=>"1"]; include $argv[1];', join(harness, "photos.php")],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+  expect(php.status, php.stderr).toBe(0);
+  if (php.stdout.trim() === "") {
+    // An empty body is the file's failure contract (§11.1), and a CLI fatal still
+    // exits 0 — say what happened instead of letting JSON.parse report only
+    // "Unexpected end of JSON input" (#114).
+    throw new Error(
+      `photos.php emitted no manifest (${phpArgs.join(" ") || "host ini"}); stderr: ${php.stderr.trim()}`,
+    );
+  }
+  return JSON.parse(php.stdout) as Manifest;
+}
+
+/** Insert an APP1/XMP segment after SOI: Exif is not always the first APP1 a file carries. */
+function withXmpFirst(jpeg: Buffer): Buffer {
+  const payload = Buffer.concat([
+    Buffer.from("http://ns.adobe.com/xap/1.0/\0", "latin1"),
+    Buffer.from('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>', "latin1"),
+  ]);
+  const header = Buffer.alloc(4);
+  header[0] = 0xff;
+  header[1] = 0xe1;
+  header.writeUInt16BE(payload.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), header, payload, jpeg.subarray(2)]);
+}
+
 describe.runIf(phpAvailable)("parity with photos.php", () => {
   it("emits the same per-photo field set, ids, source dims and rung dims as ?list=1", () => {
     const dirs = runDir("parity", { fixtures: ["rotated", "landscape", "alpha"], captions: CAPTIONS_PLAIN });
@@ -813,7 +911,7 @@ describe.runIf(phpAvailable)("parity with photos.php", () => {
     const harness = join(tempRoot(), "php");
     mkdirSync(join(harness, "photos"), { recursive: true });
     mkdirSync(join(harness, "scripts"), { recursive: true });
-    writeFileSync(join(harness, "photos.php"), readFileSync(join(ROOT, "photos.php")));
+    writeFileSync(join(harness, "photos.php"), readFileSync(PHOTOS_PHP));
     writeFileSync(join(harness, "scripts", "photo-ladder.json"), readFileSync(LADDER_FILE));
 
     const staticManifest = manifestOf(dirs.manifest);
@@ -822,36 +920,233 @@ describe.runIf(phpAvailable)("parity with photos.php", () => {
     }
     writeFileSync(join(harness, "photos", "captions.json"), readFileSync(join(dirs.source, "captions.json")));
 
-    const php = spawnSync("php", ["-r", '$_GET=["list"=>"1"]; include $argv[1];', join(harness, "photos.php")], {
-      encoding: "utf8",
-      timeout: 60_000,
-    });
+    // Orientation must not depend on which extensions the host's PHP loads. The
+    // windows-latest runner ships the official build with no `exif` ini entry, so the
+    // bare run is the case that failed (#113): 900×1200 (stored) against sharp's 1200×900.
+    for (const [label, phpArgs] of [
+      ["host ini", []],
+      ["no ini (-n)", ["-n"]],
+    ] as const) {
+      const runtime = runtimeManifest(harness, phpArgs);
 
-    expect(php.status, php.stderr).toBe(0);
+      expect(runtime.pipeline, label).toBe(staticManifest.pipeline);
+      expect(runtime.ladder, label).toEqual(staticManifest.ladder);
+      expect(
+        runtime.photos.map((entry) => entry.id).sort(),
+        label,
+      ).toEqual(staticManifest.photos.map((entry) => entry.id).sort());
 
-    const runtime = JSON.parse(php.stdout) as Manifest;
+      // The fixture's real orientation, named rather than inferred from "both agree".
+      const runtimeRotated = photo(runtime, "rotated.jpg");
+      expect([runtimeRotated.width, runtimeRotated.height], `${label}: rotated source dims`).toEqual([1200, 900]);
+      expect(runtimeRotated.aspect, `${label}: rotated aspect`).toBe(1.3333);
 
-    expect(runtime.pipeline).toBe(staticManifest.pipeline);
-    expect(runtime.ladder).toEqual(staticManifest.ladder);
-    expect(runtime.photos.map((entry) => entry.id).sort()).toEqual(staticManifest.photos.map((entry) => entry.id).sort());
+      for (const runtimeEntry of runtime.photos) {
+        const staticEntry = photo(staticManifest, runtimeEntry.filename);
 
-    for (const runtimeEntry of runtime.photos) {
-      const staticEntry = photo(staticManifest, runtimeEntry.filename);
+        // Same field set. `ver` differs by design (§13.4: runtime `mtime-size`, static sha256).
+        expect(Object.keys(staticEntry).sort(), label).toEqual(Object.keys(runtimeEntry).sort());
+        expect(typeof staticEntry.ver).toBe("string");
+        expect(staticEntry.ver.length).toBeLessThanOrEqual(32);
 
-      // Same field set. `ver` differs by design (§13.4: runtime `mtime-size`, static sha256).
-      expect(Object.keys(staticEntry).sort()).toEqual(Object.keys(runtimeEntry).sort());
-      expect(typeof staticEntry.ver).toBe("string");
-      expect(staticEntry.ver.length).toBeLessThanOrEqual(32);
+        expect([staticEntry.width, staticEntry.height], `${label}: ${runtimeEntry.filename}`).toEqual([
+          runtimeEntry.width,
+          runtimeEntry.height,
+        ]);
+        expect(staticEntry.aspect, `${label}: ${runtimeEntry.filename}`).toBe(runtimeEntry.aspect);
 
-      expect([staticEntry.width, staticEntry.height]).toEqual([runtimeEntry.width, runtimeEntry.height]);
-      expect(staticEntry.aspect).toBe(runtimeEntry.aspect);
-
-      for (const rung of RUNGS) {
-        expect(staticEntry.images?.[rung]).toMatchObject({
-          w: runtimeEntry.images?.[rung]?.w,
-          h: runtimeEntry.images?.[rung]?.h,
-        });
+        for (const rung of RUNGS) {
+          expect(staticEntry.images?.[rung], `${label}: ${runtimeEntry.filename} ${rung}`).toMatchObject({
+            w: runtimeEntry.images?.[rung]?.w,
+            h: runtimeEntry.images?.[rung]?.h,
+          });
+        }
       }
     }
   }, RENDER_TIMEOUT);
+
+  /**
+   * The reviewer's end-to-end counterexample (#114): a ligature and a horned vowel both
+   * NFKD-fold to ASCII letters, and the runtime dropped both. Compared as one map so a
+   * "close enough" static id cannot pass.
+   */
+  it("gives a ligature and a horned vowel the same id in both emitters", () => {
+    const dirs = runDir("fold-filenames", { fixtures: [], captions: null });
+    const names = ["Ĳsselmeer.jpg", "Ơ Saigon.jpg"] as const;
+    for (const name of names) writeFileSync(join(dirs.source, name), fixtures.landscape);
+    expect(generate(dirs).status).toBe(0);
+
+    const harness = join(tempRoot(), "php-ids");
+    mkdirSync(join(harness, "photos"), { recursive: true });
+    mkdirSync(join(harness, "scripts"), { recursive: true });
+    writeFileSync(join(harness, "photos.php"), readFileSync(PHOTOS_PHP));
+    writeFileSync(join(harness, "scripts", "photo-ladder.json"), readFileSync(LADDER_FILE));
+    for (const name of names) writeFileSync(join(harness, "photos", name), fixtures.landscape);
+
+    const pairs = (manifest: Manifest): string[] =>
+      manifest.photos.map((entry) => `${entry.filename}=${entry.id}`).sort();
+
+    const staticIds = pairs(manifestOf(dirs.manifest));
+    // No ini and iconv disabled: the id may not depend on an extension (#114).
+    const runtimeIds = pairs(runtimeManifest(harness, ["-n", "-d", "disable_functions=iconv"]));
+
+    expect(runtimeIds).toEqual(staticIds);
+    expect(staticIds).toContain("Ĳsselmeer.jpg=ijsselmeer");
+    expect(staticIds).toContain("Ơ Saigon.jpg=o-saigon");
+  }, RENDER_TIMEOUT);
+});
+
+/**
+ * The orientation read itself, with no PHP extension available at all (#113).
+ * `exif_read_data()` is optional; the manifest dims and the rendered pixels are not.
+ */
+describe.runIf(phpAvailable)("EXIF orientation header parser", () => {
+  const orientationOf = (file: string, phpArgs: readonly string[] = ["-n"]): number => {
+    const php = spawnSync(
+      "php",
+      [
+        ...phpArgs,
+        "-r",
+        "define('PHOTO_NO_DISPATCH', true); require $argv[1]; fwrite(STDOUT, (string) exifOrientation($argv[2]));",
+        PHOTOS_PHP,
+        file,
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    expect(php.status, php.stderr).toBe(0);
+    return Number(php.stdout.trim());
+  };
+
+  it("reads the tag with no shared extension loaded, and answers the same when one is", async () => {
+    const dir = join(tempRoot(), "orientation-parser");
+    mkdirSync(dir, { recursive: true });
+    const write = (name: string, bytes: Buffer): string => {
+      const file = join(dir, name);
+      writeFileSync(file, bytes);
+      return file;
+    };
+
+    const turned = await gradient(1200, 900).jpeg({ quality: 85 }).withMetadata({ orientation: 8 }).toBuffer();
+    const cases: Array<[string, Buffer, number]> = [
+      // Orientation 6 (stored 900×1200) and 8 (stored 1200×900): both are rotations.
+      ["orientation-6.jpg", fixtures.rotated, 6],
+      ["orientation-8.jpg", turned, 8],
+      // An XMP APP1 may precede the Exif APP1 — keep walking instead of giving up.
+      ["xmp-first.jpg", withXmpFirst(fixtures.rotated), 6],
+      // Unreadable or absent orientation is 1, never a warning (warnings are exceptions).
+      ["truncated.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 0x45, 0x78]), 1],
+      ["no-exif.jpg", fixtures.landscape, 1],
+      ["alpha.png", fixtures.alpha, 1],
+    ];
+
+    // `-n` is the host whose ini never loads `exif`; the bare run is the one where the
+    // extension may answer first. The header parse is a fallback, not a second opinion:
+    // it may only run when the extension path yields no valid 1..8 answer, and both
+    // paths must publish the same number (#113, A1).
+    for (const [label, phpArgs] of [
+      ["no ini (-n)", ["-n"]],
+      ["host ini", []],
+    ] as const) {
+      for (const [name, bytes, expected] of cases) {
+        expect(orientationOf(write(name, bytes), phpArgs), `${name} (${label})`).toBe(expected);
+      }
+    }
+  }, 60_000);
+});
+
+/**
+ * Manifest ids may not depend on which extensions the host's PHP loads (#114).
+ * `iconv` is a shared module on Debian/Ubuntu and absent under `-n`: the earlier
+ * iconv-based fold made the parity run above emit an empty body there, which
+ * surfaced only as "Unexpected end of JSON input". The expected ids are the sharp
+ * generator's own NFKD fold (`scripts/photo-derivatives.mjs`), written out here on
+ * purpose: this copy is the gate, not a mirror edited together with photos.php.
+ */
+describe.runIf(phpAvailable)("manifest id fold without optional extensions", () => {
+  const slug = (stem: string): string => {
+    const php = spawnSync(
+      "php",
+      [
+        "-n",
+        // No ini is not enough on every build (the Windows build bundles iconv);
+        // disabling the function makes the buggy code red on every host.
+        "-d",
+        "disable_functions=iconv",
+        "-r",
+        "define('PHOTO_NO_DISPATCH', true); require $argv[1]; fwrite(STDOUT, slugify($argv[2]));",
+        PHOTOS_PHP,
+        stem,
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    expect(php.status, php.stderr).toBe(0);
+    return php.stdout;
+  };
+
+  it("folds Latin names to the generator's ids with no ini and no shared module", () => {
+    // German digraphs are not single letters: they survive with or without any extension.
+    expect(slug("Grüße aus München")).toBe("gruesse-aus-muenchen");
+    expect(slug("Café Crème (1)")).toBe("cafe-creme-1");
+    // Latin Extended-A: NFKD strips the accents even though iconv is gone.
+    expect(slug("Žluťoučký kůň")).toBe("zlutoucky-kun");
+    expect(slug("Škoda 120 L")).toBe("skoda-120-l");
+    // A letter NFKD does not decompose stays a separator, as it does in the generator.
+    expect(slug("Łódź")).toBe("odz");
+    // No ASCII base at all: the caller's "photo" fallback owns that case.
+    expect(slug("Жук")).toBe("");
+  }, 60_000);
+
+  /**
+   * The comment over `SLUG_FOLD` claims parity with the generator. This is where the
+   * claim is checked, not asserted: every code point of the blocks the table declares
+   * goes through both emitters — the generator imported in-process, the runtime in one
+   * PHP call with no ini and `iconv` disabled. A single differing entry is an id that
+   * differs between dev and production.
+   */
+  it("folds every code point of the declared blocks exactly as the generator does", () => {
+    const blocks: Array<[number, number]> = [
+      [0x00a0, 0x024f], // Latin-1 Supplement, Latin Extended-A, Latin Extended-B
+      [0x1e00, 0x1eff], // Latin Extended Additional
+    ];
+    const codePoints: number[] = [];
+    for (const [from, to] of blocks) for (let cp = from; cp <= to; cp += 1) codePoints.push(cp);
+
+    const php = spawnSync(
+      "php",
+      [
+        "-n",
+        "-d",
+        "disable_functions=iconv",
+        "-r",
+        'define("PHOTO_NO_DISPATCH", true); require $argv[1];' +
+          " $out = [];" +
+          " foreach (json_decode($argv[2], true) as $cp) {" +
+          ' $char = html_entity_decode("&#x" . dechex((int) $cp) . ";", ENT_QUOTES, "UTF-8");' +
+          " $out[(string) $cp] = slugify($char);" +
+          " }" +
+          " fwrite(STDOUT, json_encode($out));",
+        PHOTOS_PHP,
+        JSON.stringify(codePoints),
+      ],
+      { encoding: "utf8", timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
+    );
+    expect(php.status, php.stderr).toBe(0);
+
+    const runtime = JSON.parse(php.stdout) as Record<string, string>;
+    const diverged: string[] = [];
+    for (const cp of codePoints) {
+      const char = String.fromCodePoint(cp);
+      const generator = generatorSlugify(char);
+      const photo = runtime[String(cp)];
+      if (generator !== photo) {
+        const label = `U+${cp.toString(16).toUpperCase().padStart(4, "0")} ${char}`;
+        diverged.push(`${label}: generator ${JSON.stringify(generator)} vs photos.php ${JSON.stringify(photo)}`);
+      }
+    }
+
+    // The block list above is the contract; a silent shrink is a broken gate.
+    expect(codePoints).toHaveLength(688);
+    expect(diverged.slice(0, 40), `${diverged.length} of ${codePoints.length} code points fold differently`).toEqual([]);
+    expect(diverged).toHaveLength(0);
+  }, 60_000);
 });
