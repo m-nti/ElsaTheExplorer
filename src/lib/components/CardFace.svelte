@@ -229,6 +229,83 @@
   );
 </script>
 
+{#snippet plateBody()}
+  <div class="plate">
+    <header class="zone header">
+      <h2 class="name" id={titleId}>{rows.name}</h2>
+      <div class="plate-meta">
+        <span class="number">{rows.meta[0]}</span>
+        <span class="mood">{rows.meta[1]}</span>
+        <span class="chip">
+          <span class="chip-label">{rows.meta[2]}</span>
+          <span class="foil-chip" aria-hidden="true"></span>
+        </span>
+      </div>
+    </header>
+
+    <div class="zone photo-zone">
+      <figure class="window">
+        {#if mode === "printed" || failedPhotoId === model.id}
+          <!--
+            Printed frame (renderable:false or a failed detail image): the archive
+            holds no readable photograph. No image element, no CSS image
+            reference, no request - E-IMG-09. The crest is decoration; the caption
+            is the photo alt, so the band still has a text carrier.
+          -->
+          <span class="printed-plate" aria-hidden="true">
+            <span class="printed-mark"><span class="printed-mark-text">ELSA</span></span>
+          </span>
+          <figcaption class="printed-caption">
+            <span class="printed-caption-text">{model.photo.alt}</span>
+          </figcaption>
+        {:else}
+          <img
+            class="photo"
+            src={model.photo.src}
+            alt={model.photo.alt}
+            width={model.photo.width}
+            height={model.photo.height}
+            loading="eager"
+            fetchpriority="high"
+            style:object-position={focusToObjectPosition(model.photo.focus)}
+            decoding="async"
+            onerror={handleImageError}
+          />
+          <span class="foil-photo" aria-hidden="true"></span>
+        {/if}
+      </figure>
+    </div>
+
+    <div class="zone strip">
+      <span class="edition">{model.edition}</span>
+      <span class="stars" role="img" aria-label={starsLabel}>
+        {#each starSlots as filled, index (index)}
+          <span class={filled ? "star star-filled" : "star star-empty"} aria-hidden="true">★</span>
+        {/each}
+      </span>
+    </div>
+
+    <div class="zone story">
+      <p class="copy">{model.story}</p>
+      <p class="print-line">{model.printLine}</p>
+    </div>
+
+    <div class="zone stats">
+      {#each model.stats as stat (stat.label)}
+        <div class="stat">
+          <span class="stat-key">{stat.label}</span>
+          <span class="stat-value">{stat.value}</span>
+        </div>
+      {/each}
+    </div>
+
+    <footer class="zone foot">
+      <span class="serial">{model.serial}</span>
+      <span class="credit">{model.credit}</span>
+    </footer>
+  </div>
+{/snippet}
+
 <div class="card-shell">
   <div
     class="card-face {rarityClass}"
@@ -246,88 +323,18 @@
     onpointercancel={cancelPress}
     onfocusout={restTilt}
   >
-    <div class="card-flip" class:flipped={face === "back"}>
-      <div class="side side--front" aria-hidden={face === "back"}>
-        <div class="plate">
-        <header class="zone header">
-          <h2 class="name" id={titleId}>{rows.name}</h2>
-          <div class="plate-meta">
-            <span class="number">{rows.meta[0]}</span>
-            <span class="mood">{rows.meta[1]}</span>
-            <span class="chip">
-              <span class="chip-label">{rows.meta[2]}</span>
-              <span class="foil-chip" aria-hidden="true"></span>
-            </span>
-          </div>
-        </header>
-
-        <div class="zone photo-zone">
-          <figure class="window">
-            {#if mode === "printed" || failedPhotoId === model.id}
-              <!--
-                Printed frame (renderable:false or a failed detail image): the
-                archive holds no readable photograph. No image element, no CSS
-                image reference, no request - E-IMG-09. The crest is decoration;
-                the caption is the photo alt, so the band still has a text carrier.
-              -->
-              <span class="printed-plate" aria-hidden="true">
-                <span class="printed-mark"><span class="printed-mark-text">ELSA</span></span>
-              </span>
-              <figcaption class="printed-caption">
-                <span class="printed-caption-text">{model.photo.alt}</span>
-              </figcaption>
-            {:else}
-              <img
-                class="photo"
-                src={model.photo.src}
-                alt={model.photo.alt}
-                width={model.photo.width}
-                height={model.photo.height}
-                loading="eager"
-                fetchpriority="high"
-                style:object-position={focusToObjectPosition(model.photo.focus)}
-                decoding="async"
-                onerror={handleImageError}
-              />
-              <span class="foil-photo" aria-hidden="true"></span>
-            {/if}
-          </figure>
+    {#if flippable}
+      <div class="card-flip" class:flipped={face === "back"}>
+        <div class="side side--front" aria-hidden={face === "back"}>
+          {@render plateBody()}
         </div>
-
-        <div class="zone strip">
-          <span class="edition">{model.edition}</span>
-          <span class="stars" role="img" aria-label={starsLabel}>
-            {#each starSlots as filled, index (index)}
-              <span class={filled ? "star star-filled" : "star star-empty"} aria-hidden="true">★</span>
-            {/each}
-          </span>
-        </div>
-
-        <div class="zone story">
-          <p class="copy">{model.story}</p>
-          <p class="print-line">{model.printLine}</p>
-        </div>
-
-        <div class="zone stats">
-          {#each model.stats as stat (stat.label)}
-            <div class="stat">
-              <span class="stat-key">{stat.label}</span>
-              <span class="stat-value">{stat.value}</span>
-            </div>
-          {/each}
-        </div>
-
-        <footer class="zone foot">
-          <span class="serial">{model.serial}</span>
-          <span class="credit">{model.credit}</span>
-        </footer>
+        <div class="side side--back" aria-hidden={face === "front"}>
+          <CardBack edition={model.edition} />
         </div>
       </div>
-
-      <div class="side side--back" aria-hidden={face === "front"}>
-        <CardBack edition={model.edition} />
-      </div>
-    </div>
+    {:else}
+      {@render plateBody()}
+    {/if}
 
       <span class="foil-rim" aria-hidden="true"></span>
       <span class="foil-etch" aria-hidden="true"></span>
@@ -385,7 +392,6 @@
       perspective(var(--elsa-tilt-perspective))
       rotateX(var(--elsa-tilt-x))
       rotateY(var(--elsa-tilt-y));
-    transform-style: preserve-3d;
     transition: transform var(--elsa-dur-settle) var(--elsa-ease-soft);
   }
 
