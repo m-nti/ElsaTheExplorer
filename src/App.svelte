@@ -1,12 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import BinderShelf from "$lib/components/BinderShelf.svelte";
   import CardDialog from "$lib/components/CardDialog.svelte";
-  import CardTile from "$lib/components/CardTile.svelte";
   import EntranceHall from "$lib/components/EntranceHall.svelte";
   import Masthead from "$lib/components/Masthead.svelte";
-  import ResetConfirmDialog from "$lib/components/ResetConfirmDialog.svelte";
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
-  import type { CardFaceModel } from "$lib/domain/card";
+  import type { BinderCard } from "$lib/domain/collection-progress";
   import { cardStars } from "$lib/domain/card-stars";
   import { newArrivalCount } from "$lib/domain/manifest";
   import { zuwachsKey } from "$lib/domain/entrance";
@@ -18,8 +17,10 @@
   } from "$lib/a11y/deep-link";
   import { announcer } from "$lib/a11y/announcer.svelte";
   import { focusReturn } from "$lib/a11y/focus.svelte";
-  import { persistence } from "$lib/io/persistence.svelte";
+  import { persistence, parseSeenIds } from "$lib/io/persistence.svelte";
+  import { parseFlags, parseSets } from "$lib/domain/collection-state";
   import { audio } from "$lib/stores/audio.svelte";
+  import { binder } from "$lib/stores/binder.svelte";
   import { catalogue } from "$lib/stores/catalogue.svelte";
   import { collection } from "$lib/stores/collection.svelte";
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
@@ -30,7 +31,7 @@
    * catalogue phase; until then the binder renders four sample cards so the
    * tile contract (alt, state word, focus identity) is real and measurable.
    */
-  const fixtures: readonly CardFaceModel[] = [
+  const fixtures: readonly BinderCard[] = [
     {
       id: "elsa-01",
       number: "No. 01",
@@ -58,6 +59,8 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      set: "portrait-room",
+      chase: true,
     },
     {
       id: "elsa-02",
@@ -86,6 +89,7 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      set: "nap-wing",
     },
     {
       id: "elsa-03",
@@ -142,6 +146,7 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      set: "departure-hall",
     },
   ];
 
@@ -213,18 +218,32 @@
    * the flag. B3 replaces it with the manifest loader.
    */
   const slice = new URLSearchParams(window.location.search).get("slice") === "1";
+  const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture";
 
   onMount(() => {
     // The QA matrix is not a collection: no total, no deep link, no dialog.
     if (slice) return;
-    collection.setTotal(fixtures.length);
-    void startCatalogue();
+
+    // B5 boots the binder from the fixture cards; #14 replaces both the fixture
+    // array and this read with its manifest and pruned seen set.
+    const seenIds = persistence.read("seen", parseSeenIds) ?? [];
+    collection.hydrate(seenIds, fixtures.length);
+    binder.hydrate(fixtures, collection.seen, {
+      sets: persistence.readEvent("sets", parseSets),
+      flags: persistence.readEvent("flags", parseFlags),
+    });
+
+    // The fixture route is the binder's QA surface: it skips the hall's
+    // catalogue load so the two fixture sets cannot race. The real route keeps
+    // B3's entrance-hall loader.
+    if (!binderOnly) void startCatalogue();
 
     const linked = resolveDeepLink(readPhotoParam(window.location.search), fixtures);
     if (!linked) return;
     // A deep link has no invoker: the ladder falls back to the CTA on close.
     focusReturn.capture("card", null);
     collection.markSeen(linked.id);
+    binder.settle(fixtures, collection.seen);
     selectedId = linked.id;
   });
 
@@ -300,6 +319,8 @@
     focusReturn.capture("card", origin);
     const isNew = collection.markSeen(id);
     if (isNew) catalogue.clearZuwachs();
+    // One settle per collection transaction, right after the single seen write.
+    binder.settle(fixtures, collection.seen);
     selectedId = id;
     history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
   }
@@ -345,43 +366,27 @@
   <CardFaceSlice />
 {:else}
   <div class="reading-room">
-    <a class="skip-link" href="#open-pack" onclick={focusPack}>{i18n.t("nav.skip")}</a>
+    {#if !binderOnly}
+      <a class="skip-link" href="#open-pack" onclick={focusPack}>{i18n.t("nav.skip")}</a>
+    {/if}
 
     <Masthead phase={catalogue.phase} seen={stageSeen} total={stageTotal} />
 
     <main class="reading-room__main">
-      <EntranceHall
-        phase={catalogue.phase}
-        seen={stageSeen}
-        total={stageTotal}
-        newCount={catalogue.newCount}
-        cover={catalogue.cover}
-        onopen={() => openPack("button")}
-        onseal={() => openPack("seal")}
-        onbrowse={enterCollection}
-      />
+      {#if !binderOnly}
+        <EntranceHall
+          phase={catalogue.phase}
+          seen={stageSeen}
+          total={stageTotal}
+          newCount={catalogue.newCount}
+          cover={catalogue.cover}
+          onopen={() => openPack("button")}
+          onseal={() => openPack("seal")}
+          onbrowse={enterCollection}
+        />
+      {/if}
 
-      <section class="collection" id="katalog" aria-labelledby="collection-title">
-        <div class="collection__head">
-          <h2 class="collection__title" id="collection-title">{i18n.t("catalogue.title")}</h2>
-          <p class="collection__lede">{i18n.t("catalogue.lede")}</p>
-          <div class="collection__tools">
-            <ResetConfirmDialog />
-          </div>
-          {#if catalogue.phase === "empty"}
-            <p class="collection__empty">{i18n.t("state.empty.owner")}</p>
-          {/if}
-        </div>
-        {#if catalogue.phase === "ready"}
-          <ul class="collection__grid">
-            {#each fixtures as model (model.id)}
-              <li class="collection__item">
-                <CardTile {model} collected={collection.has(model.id)} onactivate={activateCard} />
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
+      <BinderShelf cards={fixtures} seen={collection.seen} onopen={activateCard} />
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
     </main>
@@ -439,56 +444,5 @@
 
   .skip-link:focus {
     transform: none;
-  }
-
-  .collection__tools {
-    display: grid;
-    justify-items: start;
-    padding-block-start: var(--elsa-spacing-2);
-  }
-
-  .collection {
-    display: grid;
-    gap: var(--elsa-spacing-4);
-    width: 100%;
-    max-width: var(--elsa-sizes-content);
-  }
-
-  .collection__head {
-    display: grid;
-    gap: var(--elsa-spacing-2);
-  }
-
-  .collection__title {
-    color: var(--elsa-colors-ink);
-    font-family: var(--elsa-fonts-print);
-    font-size: var(--elsa-font-sizes-xl);
-    font-weight: var(--elsa-font-weights-regular);
-    letter-spacing: var(--elsa-letter-spacings-display);
-  }
-
-  .collection__lede {
-    color: var(--elsa-colors-muted);
-    font-size: var(--elsa-font-sizes-md);
-    max-width: var(--elsa-sizes-content);
-  }
-
-  .collection__empty {
-    max-width: var(--elsa-sizes-content);
-    color: var(--elsa-colors-muted);
-    font-family: var(--elsa-fonts-body);
-    font-size: var(--elsa-font-sizes-md);
-    line-height: var(--elsa-line-heights-ui);
-  }
-
-  .collection__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--elsa-sizes-card-min), 1fr));
-    gap: var(--elsa-spacing-3);
-  }
-
-  .collection__item {
-    display: block;
-    min-width: 0;
   }
 </style>
