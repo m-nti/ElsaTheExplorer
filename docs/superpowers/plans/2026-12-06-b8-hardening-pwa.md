@@ -137,7 +137,7 @@ it("accepts only a current snapshot with a parseable body", () => {
 ### Task 3: Web app manifest from the palette token
 
 **Files:**
-- Create: `src/lib/pwa/manifest.ts`
+- Create: `src/lib/pwa/app-manifest.ts`
 - Test: `tests/unit/pwa.manifest.test.ts`
 
 **Interfaces:**
