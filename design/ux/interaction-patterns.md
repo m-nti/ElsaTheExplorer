@@ -467,7 +467,7 @@ implementation change.
 
 **Animation spec**: status line fades in 200 ms ease-out, out 200 ms ease-in; reduced motion: instant set/clear.
 
-**Implementation Notes** (Svelte 5): Keep the three-layer fallback (`navigator.share` → `clipboard.writeText` → hidden-textarea `execCommand`) exactly as proven in v1; it is the correct vanilla stack. One shared `setShareStatus()` in the exhibit store with its clear timer — never two competing status writers.
+**Implementation Notes** (Svelte 5): Keep the three-layer fallback (`navigator.share` → `clipboard.writeText` → hidden-textarea `execCommand`) exactly as proven in v1; it is the correct vanilla stack. One status writer per owning surface: the detail store writes the card dialog's visible `#share-status` and its announcement; the exhibition view writes its own `#exhibition-share-status` and announces once. Never two competing status writers for one event, and never a second clipboard module.
 
 ---
 
