@@ -19,46 +19,6 @@ export const RESET_DIALOG = "dialog.reset-sheet[open]";
 export const TILE_WEBP_CEILING = 36_000;
 export const TILE_JPEG_CEILING = 55_000;
 
-export interface CardFixture {
-  readonly id: string;
-  readonly name: string;
-  readonly rarity: "common" | "rare" | "holo";
-  readonly alt: string;
-}
-
-/** Mirrors the fixture set in `src/App.svelte`; the DOM is authoritative at run time. */
-export const CARD_ONE: CardFixture = {
-  id: "elsa-01",
-  name: "Blickkontakt-Expertin",
-  rarity: "holo",
-  alt: "Elsa schläft zusammengerollt auf einer grünen Decke.",
-};
-export const CARD_TWO: CardFixture = {
-  id: "elsa-02",
-  name: "Deckenhöhlen-Späherin",
-  rarity: "rare",
-  alt: "Elsa blickt unter einer Decke hervor.",
-};
-export const CARD_THREE: CardFixture = {
-  id: "elsa-03",
-  name: "Fensterbank-Strategin",
-  rarity: "common",
-  alt: "Elsa sitzt auf der Fensterbank und schaut hinaus.",
-};
-export const CARD_FOUR: CardFixture = {
-  id: "elsa-04",
-  name: "Abfahrtsaal-Kundschafterin",
-  rarity: "rare",
-  alt: "Elsa sitzt im Auto und legt die Nase an die Scheibe.",
-};
-
-export const CARDS: readonly [CardFixture, CardFixture, CardFixture, CardFixture] = [
-  CARD_ONE,
-  CARD_TWO,
-  CARD_THREE,
-  CARD_FOUR,
-];
-
 export const tile = (page: Page, id: string) => page.locator(`[data-focus-id="${id}"]`);
 export const cardDialog = (page: Page) => page.locator(CARD_DIALOG);
 export const resetDialog = (page: Page) => page.locator(RESET_DIALOG);
@@ -136,7 +96,8 @@ export function watchImageResponses(page: Page): ImageResponseLog {
   return log;
 }
 
-/** Every rendered picture decoded, then every recorded response inside its rung. */export async function expectImagesWithinTileBudget(
+/** Every rendered picture decoded, then every recorded response inside its rung. */
+export async function expectImagesWithinTileBudget(
   page: Page,
   log: ImageResponseLog,
 ): Promise<void> {

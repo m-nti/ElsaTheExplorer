@@ -32,6 +32,18 @@ export const READY_MANIFEST = {
 
 export const EMPTY_MANIFEST = { ...READY_MANIFEST, photos: [] } as const;
 
+/**
+ * Eight catalogue cards with Elsa ids, so a test can seed a real seen id and
+ * prove the hall and Die Sammlung read the same catalogue.
+ */
+export const EIGHT_CARD_MANIFEST = {
+  ...READY_MANIFEST,
+  photos: READY_MANIFEST.photos.map((photo, index) => ({
+    ...photo,
+    id: `elsa-0${index + 1}`,
+  })),
+} as const;
+
 export async function mockCatalogue(page: Page, body: unknown = READY_MANIFEST): Promise<void> {
   await page.route("**/photos.php**", (route) => route.fulfill({ json: body }));
   await page.route("**/photos.json**", (route) => route.fulfill({ json: body }));

@@ -24,18 +24,23 @@
     readonly cards: readonly BinderCard[];
     readonly seen: ReadonlySet<string>;
     readonly newIds: ReadonlySet<string>;
+    readonly loading: boolean;
     readonly empty: boolean;
     readonly onopen: (id: string, origin: HTMLElement) => void;
   }
 
-  let { cards, seen, newIds, empty, onopen }: Props = $props();
+  let { cards, seen, newIds, loading, empty, onopen }: Props = $props();
 
   /** Flat is the default view (binder §5.1/§6); the choice is session-only. */
   let view = $state<"flat" | "rooms">("flat");
 
   const rooms = $derived(roomProgress(cards, seen));
   const overall = $derived(overallProgress(cards, seen));
-  const count = $derived(overallLine(overall.collected, overall.total, i18n.locale));
+  const count = $derived(
+    loading
+      ? i18n.t("state.loading.grid")
+      : overallLine(overall.collected, overall.total, i18n.locale),
+  );
   const lede = $derived(i18n.t(view === "rooms" ? "catalogue.lede.rooms" : "catalogue.lede"));
   const milestones = $derived(
     MILESTONE_IDS.filter((id) => binder.flags.milestones.includes(id)).map((id) => ({

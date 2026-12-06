@@ -161,9 +161,85 @@ it("the shelf completes and announces but earns no frame", () => {
 
 it("lists pending completions in canonical order", () => {
   const rooms = roomProgress(cards, new Set(["a", "b", "c", "d", "e"]));
-  expect(completionsPending(rooms, EMPTY_SETS, "s").map((room) => room.id)).toEqual([
+  expect(completionsPending(rooms, EMPTY_SETS).map((room) => room.id)).toEqual([
     "nap-wing",
     "garden-annex",
     "new-acquisitions",
   ]);
+});
+
+it("keeps a still-complete room silent when only the global stamp moves", () => {
+  const three = [
+    { id: "a", set: "nap-wing" },
+    { id: "b", set: "nap-wing" },
+    { id: "c", set: "guard-room" },
+  ];
+  const completedAt = "2026-01-01T00:00:00.000Z";
+  const sets = {
+    "nap-wing": { completedAt, memberCount: 2, manifestStamp: "old" },
+  };
+  const flags = { ...EMPTY_FLAGS, milestones: ["25", "50"] as const };
+  const out = advance({
+    cards: three,
+    seen: new Set(["a", "b"]),
+    sets,
+    flags,
+    now: NOW,
+  });
+
+  expect(out.completed).toEqual([]);
+  expect(out.sets).toBe(sets);
+  expect(out.sets["nap-wing"]?.completedAt).toBe(completedAt);
+  expect(out.flags).toBe(flags);
+});
+
+it("re-completes a room that gained a member, then stays silent", () => {
+  const two = [
+    { id: "a", set: "nap-wing" },
+    { id: "b", set: "nap-wing" },
+  ];
+  const sets = {
+    "nap-wing": { completedAt: "2026-01-01T00:00:00.000Z", memberCount: 1, manifestStamp: "old" },
+  };
+  const flags = { ...EMPTY_FLAGS, milestones: ["25", "50", "75"] as const };
+  const first = advance({ cards: two, seen: new Set(["a", "b"]), sets, flags, now: NOW });
+
+  expect(first.completed).toEqual(["nap-wing"]);
+  expect(first.sets["nap-wing"]).toEqual({
+    completedAt: NOW,
+    memberCount: 2,
+    manifestStamp: manifestStamp(two),
+  });
+
+  const second = advance({
+    cards: two,
+    seen: new Set(["a", "b"]),
+    sets: first.sets,
+    flags: first.flags,
+    now: NOW,
+  });
+  expect(second.completed).toEqual([]);
+  expect(second.sets).toBe(first.sets);
+});
+
+it("re-completes once after a reset cycle starts from empty sets", () => {
+  const one = [{ id: "c", set: "guard-room" }];
+  const flags = { ...EMPTY_FLAGS, milestones: ["25", "50", "75"] as const };
+  const first = advance({
+    cards: one,
+    seen: new Set(["c"]),
+    sets: EMPTY_SETS,
+    flags,
+    now: NOW,
+  });
+  expect(first.completed).toEqual(["guard-room"]);
+
+  const second = advance({
+    cards: one,
+    seen: new Set(["c"]),
+    sets: first.sets,
+    flags: first.flags,
+    now: NOW,
+  });
+  expect(second.completed).toEqual([]);
 });

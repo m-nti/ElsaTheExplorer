@@ -79,7 +79,7 @@ test.describe("axe", () => {
 
   test("E-AXE-03: the card dialog has no blocking violation", async ({ page }) => {
     await page.goto("/");
-    await page.locator('[data-focus-id="elsa-01"]').click();
+    await page.locator("#katalog .tile").first().click();
     await expect(cardDialog(page)).toBeVisible();
     await settleFiniteAnimations(page);
 
@@ -111,7 +111,7 @@ test.describe("axe", () => {
       await expectFocusInsideViewport(page);
     }
 
-    await page.locator('[data-focus-id="elsa-01"]').click();
+    await page.locator("#katalog .tile").first().click();
     await expect(cardDialog(page)).toBeVisible();
     await settleFiniteAnimations(page);
     for (const target of await cardDialog(page).getByRole("button").evaluateAll((buttons) =>

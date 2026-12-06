@@ -111,8 +111,10 @@ export class PersistenceStore {
 
   /**
    * Read a registered `.v1` event key. The payload is bare and self-describing,
-   * so this never unwraps an envelope: malformed JSON, a throwing parser and
-   * storage exceptions all yield `null`.
+   * so this never unwraps an envelope: a `{v,data}` payload written into an
+   * event key is treated as its own object, not as a versioned wrapper. The bare
+   * shape wins for both `sets.v1` and `flags.v1` (ADR-0003 §1); malformed JSON,
+   * a throwing parser and storage exceptions all yield `null`.
    */
   readEvent<T>(key: EventKey, parse: (raw: unknown) => T | null): T | null {
     const backend = this.#storage();
@@ -138,20 +140,6 @@ export class PersistenceStore {
     } catch {
       return null;
     }
-  }
-
-  /**
-   * Read the registered `flags.v1` payload. Kept for B3's Zuwachs read, which
-   * tolerates a legacy wrapped payload; new B5 reads use `readEvent`.
-   */
-  readFlags<T>(parse: (raw: unknown) => T | null): T | null {
-    return this.readEvent("flags", (decoded) => {
-      const payload =
-        typeof decoded === "object" && decoded !== null && !Array.isArray(decoded) && "data" in decoded
-          ? (decoded as { readonly data: unknown }).data
-          : decoded;
-      return parse(payload);
-    });
   }
 
   /**

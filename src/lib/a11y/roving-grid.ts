@@ -5,12 +5,12 @@
  * tile is `-1`, and arrows move focus by geometry. The action registers its
  * `move()` only while focus is inside the grid — arrows pressed on the toggle
  * must not move the grid — and the single window listener in `App.svelte` calls
- * `activeGrid()?.move(key)`.
+ * `activeGrid()?.move(key, reduce)`.
  */
 import { nextTileIndex, type GridKey, type TileRect } from "$lib/domain/grid-nav";
 
 export interface RovingGridHandle {
-  move(key: GridKey): void;
+  move(key: GridKey, reduce?: boolean): void;
 }
 
 let active: RovingGridHandle | null = null;
@@ -42,7 +42,7 @@ export function rovingGrid(node: HTMLElement): { destroy(): void } {
   }
 
   const handle: RovingGridHandle = {
-    move(key: GridKey): void {
+    move(key: GridKey, reduce = false): void {
       const all = tiles();
       if (all.length === 0) return;
 
@@ -58,6 +58,7 @@ export function rovingGrid(node: HTMLElement): { destroy(): void } {
       if (next === undefined) return;
       setRoving(next);
       next.focus();
+      next.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
     },
   };
 
@@ -82,8 +83,27 @@ export function rovingGrid(node: HTMLElement): { destroy(): void } {
   node.addEventListener("focusout", onFocusOut);
   setRoving(null);
 
+  // The real catalogue arrives after this action mounts, and a view switch
+  // replaces every tile. Re-apply the roving index when children change, or the
+  // "one Tab stop" property breaks the moment the cards land.
+  const observer = new MutationObserver(() => {
+    const all = tiles();
+    if (all.length === 0) {
+      current = null;
+      return;
+    }
+    const focused =
+      document.activeElement instanceof HTMLElement && all.includes(document.activeElement)
+        ? document.activeElement
+        : null;
+    const keep = current !== null && all.includes(current) ? current : (focused ?? all[0] ?? null);
+    setRoving(keep);
+  });
+  observer.observe(node, { childList: true, subtree: true });
+
   return {
     destroy(): void {
+      observer.disconnect();
       node.removeEventListener("focusin", onFocusIn);
       node.removeEventListener("focusout", onFocusOut);
       if (active === handle) active = null;

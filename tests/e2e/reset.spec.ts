@@ -193,7 +193,7 @@ test("E-RST-07: a reload after the reset stays reset", async ({ page }) => {
 test("E-RST-05/E-RST-11: reset clears room snapshots, milestones and the frames they unlocked", async ({
   page,
 }) => {
-  await seed(page);
+  await page.goto("/?binder=fixture");
   await page.evaluate(() => {
     localStorage.setItem("lucky-elsa.lang.v2", '{"v":2,"data":"de"}');
     localStorage.setItem("lucky-elsa.seen.v2", '{"v":2,"data":["elsa-02"]}');

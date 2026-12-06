@@ -152,16 +152,19 @@ export function frameUnlocked(room: string, sets: SetsV1): boolean {
   return isRoomId(room) && ROOM_SPECS[room].earnsFrame && sets[room] !== undefined;
 }
 
-/** Complete rooms whose snapshot is absent or belongs to an older manifest. */
+/** Complete rooms whose snapshot is absent or predates a member they gained. */
 export function completionsPending(
   rooms: readonly RoomProgress[],
   sets: SetsV1,
-  stamp: string,
 ): readonly RoomProgress[] {
   return rooms.filter((room) => {
     if (!room.complete) return false;
     const snapshot = sets[room.id];
-    return snapshot === undefined || snapshot.manifestStamp !== stamp;
+    if (snapshot === undefined) return true;
+    // A newer global stamp alone is not a completion: an already-complete room
+    // stays silent and keeps its completedAt (GDD E1). Only a room that gained
+    // members since its snapshot has genuinely re-opened and re-completed.
+    return room.total > snapshot.memberCount;
   });
 }
 
@@ -187,7 +190,7 @@ export interface AdvanceResult {
 export function advance({ cards, seen, sets, flags, now }: AdvanceInput): AdvanceResult {
   const stamp = manifestStamp(cards);
   const rooms = roomProgress(cards, seen);
-  const pending = completionsPending(rooms, sets, stamp);
+  const pending = completionsPending(rooms, sets);
 
   let nextSets = sets;
   for (const room of pending) {

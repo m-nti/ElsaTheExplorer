@@ -33,10 +33,14 @@ export type MessageKey =
   | "zuwachs.line"
   | "zuwachs.line.one"
   | "state.loading.stage"
+  | "state.loading.grid"
   | "state.empty.count"
   | "state.empty.owner"
   | "card.serial"
   | "card.image.alt"
+  | "card.rarity.common"
+  | "card.rarity.rare"
+  | "card.rarity.holo"
   | "catalogue.title"
   | "catalogue.lede"
   | "catalogue.lede.rooms"
@@ -124,11 +128,15 @@ const DE: Dictionary = {
   "zuwachs.line": "{n} neue Schmuckstücke sind da!",
   "zuwachs.line.one": "1 neues Schmuckstück ist da!",
   "state.loading.stage": "Karten werden gesucht",
+  "state.loading.grid": "Karten werden geladen.",
   "state.empty.count": "Leer, aber bereit",
   "state.empty.owner":
     "Noch keine Karten. Leg Elsa-Fotos in den Ordner photos und führe dann npm run photos aus.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
+  "card.rarity.common": "Häufig",
+  "card.rarity.rare": "Selten",
+  "card.rarity.holo": "Holo-Pracht",
   "catalogue.title": "Die Sammlung",
   "catalogue.lede": "Jedes Schmuckstück, das es gibt — öffne eines für die ganze Geschichte.",
   "catalogue.lede.rooms": "Die Sammlung nach Räumen. Jeder Raum wächst für sich, in Ruhe.",
@@ -216,11 +224,15 @@ const EN: Dictionary = {
   "zuwachs.line": "{n} new treasures have arrived!",
   "zuwachs.line.one": "1 new treasure has arrived!",
   "state.loading.stage": "Finding the cards",
+  "state.loading.grid": "Loading cards.",
   "state.empty.count": "Empty, but ready",
   "state.empty.owner":
     "No cards yet. Put Elsa's photos in the photos folder, then run npm run photos.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
+  "card.rarity.common": "Common",
+  "card.rarity.rare": "Rare",
+  "card.rarity.holo": "Holo glory",
   "catalogue.title": "The Collection",
   "catalogue.lede": "Every treasure there is — open one for the whole story.",
   "catalogue.lede.rooms":

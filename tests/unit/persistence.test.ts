@@ -358,27 +358,27 @@ describe("PersistenceStore forward safety and pruning (U-PST-07…12)", () => {
   });
 });
 
-describe("PersistenceStore.readFlags (B3 Zuwachs)", () => {
+describe("PersistenceStore.readEvent flags (B3 Zuwachs)", () => {
   const asFlags = (raw: unknown): { lastManifestStamp?: string } | null =>
     typeof raw === "object" && raw !== null && !Array.isArray(raw)
       ? (raw as { lastManifestStamp?: string })
       : null;
 
-  it("reads the bare .v1 flags payload and a wrapped one", () => {
+  it("reads the bare .v1 flags payload and never unwraps an envelope", () => {
     const backend = new FakeStorage();
     backend.seed({
       "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "2026-11-01T00:00:00.000Z" }),
     });
     const store = new PersistenceStore(backend);
-    expect(store.readFlags(asFlags)?.lastManifestStamp).toBe("2026-11-01T00:00:00.000Z");
+    expect(store.readEvent("flags", asFlags)?.lastManifestStamp).toBe(
+      "2026-11-01T00:00:00.000Z",
+    );
 
-    backend.seed({
-      "lucky-elsa.flags.v1": JSON.stringify({
-        v: 1,
-        data: { lastManifestStamp: "2026-10-01T00:00:00.000Z" },
-      }),
-    });
-    expect(store.readFlags(asFlags)?.lastManifestStamp).toBe("2026-10-01T00:00:00.000Z");
+    // The bare shape wins: an envelope is returned as written, not unwrapped.
+    const wrapped = { v: 1, data: { lastManifestStamp: "2026-10-01T00:00:00.000Z" } };
+    backend.seed({ "lucky-elsa.flags.v1": JSON.stringify(wrapped) });
+    expect(store.readEvent("flags", (raw) => raw)).toEqual(wrapped);
+    expect(store.readEvent("flags", asFlags)?.lastManifestStamp).toBeUndefined();
   });
 
   it("returns null for malformed JSON, a throwing parser or no storage", () => {
@@ -386,13 +386,13 @@ describe("PersistenceStore.readFlags (B3 Zuwachs)", () => {
     backend.seed({ "lucky-elsa.flags.v1": "not-json" });
     const store = new PersistenceStore(backend);
 
-    expect(store.readFlags(asFlags)).toBeNull();
+    expect(store.readEvent("flags", asFlags)).toBeNull();
     backend.seed({ "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "x" }) });
     expect(
-      store.readFlags(() => {
+      store.readEvent("flags", () => {
         throw new Error("parser");
       }),
     ).toBeNull();
-    expect(new PersistenceStore(null).readFlags(asFlags)).toBeNull();
+    expect(new PersistenceStore(null).readEvent("flags", asFlags)).toBeNull();
   });
 });

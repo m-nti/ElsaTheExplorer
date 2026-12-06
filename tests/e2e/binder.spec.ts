@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { seedCollection } from "./support/app";
+import { EIGHT_CARD_MANIFEST, mockCatalogue } from "./support/manifest";
 
 /** The section opens flat (binder §5.1/§6); room rows are one toggle away. */
 async function showRooms(page: Page): Promise<void> {
@@ -164,6 +165,39 @@ test("arrows pressed on the toggle do not move grid focus", async ({ page }) => 
   await rooms.focus();
   await page.keyboard.press("ArrowRight");
   await expect(rooms).toBeFocused();
+});
+
+test("the real route binds the catalogue, not the fixture four", async ({ page }) => {
+  await mockCatalogue(page, EIGHT_CARD_MANIFEST);
+  await page.addInitScript(() => {
+    localStorage.setItem("lucky-elsa.seen.v2", JSON.stringify({ v: 2, data: ["elsa-01"] }));
+  });
+  await page.goto("/");
+
+  await expect(page.locator("#catalogue-label")).toHaveText("Du hast 1 von 8 gesammelt.");
+  await expect(page.locator("#katalog .collection__count")).toHaveText(
+    "Du hast 1 von 8 gesammelt.",
+  );
+  await expect(page.locator("#katalog .tile")).toHaveCount(8);
+  await expect(page.locator('[data-focus-id="elsa-01"] .tile__badge')).toHaveText(
+    "In der Sammlung",
+  );
+  await expect(page.locator('[data-focus-id="elsa-01"]')).not.toHaveClass(/tile--unseen/);
+  // The catalogue arrived after `rovingGrid` mounted; the one-Tab-stop index
+  // must have been re-applied.
+  await expect(page.locator('#katalog [data-tile][tabindex="0"]')).toHaveCount(1);
+});
+
+test("the rooms view is one Tab stop", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  await showRooms(page);
+  const rooms = page.getByRole("button", { name: "Nach Räumen", exact: true });
+  await rooms.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#katalog section.shelf [data-tile]").first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Von vorn", exact: true })).toBeFocused();
+  await expect(page.locator('#katalog [data-tile][tabindex="0"]')).toHaveCount(1);
 });
 
 test("collecting a room's last card fires the completion once and survives a reload", async ({

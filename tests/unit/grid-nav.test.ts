@@ -46,8 +46,19 @@ const gridInput: ShortcutInput = {
 };
 
 it("resolves grid keys only in the grid scope, with focus inside it, and nothing typed", () => {
-  expect(resolveShortcut(gridInput)).toEqual({ kind: "grid", key: "ArrowRight" });
-  expect(resolveShortcut({ ...gridInput, key: "End" })).toEqual({ kind: "grid", key: "End" });
+  expect(resolveShortcut(gridInput)).toEqual({ kind: "grid", key: "ArrowRight", reduce: false });
+  expect(resolveShortcut({ ...gridInput, key: "End" })).toEqual({
+    kind: "grid",
+    key: "End",
+    reduce: false,
+  });
+  expect(resolveShortcut({ ...gridInput, reduce: true })).toEqual({
+    kind: "grid",
+    key: "ArrowRight",
+    reduce: true,
+  });
+  expect(resolveShortcut({ ...gridInput, hasPhotos: false })).toBeNull();
+  expect(resolveShortcut({ ...gridInput, opening: true })).toBeNull();
   expect(resolveShortcut({ ...gridInput, modifiers: true })).toBeNull();
   expect(resolveShortcut({ ...gridInput, typing: true })).toBeNull();
   expect(resolveShortcut({ ...gridInput, inGrid: false })).toBeNull();

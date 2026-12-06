@@ -6,6 +6,7 @@
   import Masthead from "$lib/components/Masthead.svelte";
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
   import type { BinderCard } from "$lib/domain/collection-progress";
+  import { binderCardFromCatalogue } from "$lib/domain/collection-cards";
   import { cardStars } from "$lib/domain/card-stars";
   import { newArrivalCount } from "$lib/domain/manifest";
   import { zuwachsKey } from "$lib/domain/entrance";
@@ -30,9 +31,9 @@
   import { applyLocale } from "$lib/stores/locale";
 
   /**
-   * B1/B3 fixture cards. The manifest → CardView pipeline arrives with the
-   * catalogue phase; until then the binder renders four sample cards so the
-   * tile contract (alt, state word, focus identity) is real and measurable.
+   * Fixture cards for `?binder=fixture` and the B5 E2E surface. The real route
+   * maps the resolved catalogue through `binderCardFromCatalogue`; the fixtures
+   * are never the live catalogue (see `activeCards`).
    */
   const fixtures: readonly BinderCard[] = [
     {
@@ -169,18 +170,12 @@
   }
 
   function storedSeen(): readonly string[] {
-    return (
-      persistence.read("seen", (value) =>
-        Array.isArray(value) && value.every((entry) => typeof entry === "string")
-          ? (value as string[])
-          : null,
-      ) ?? []
-    );
+    return persistence.read("seen", parseSeenIds) ?? [];
   }
 
   function storedManifestStamp(): string | null {
     return (
-      persistence.readFlags( (value) => {
+      persistence.readEvent("flags", (value) => {
         if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
         const stamp = (value as { lastManifestStamp?: unknown }).lastManifestStamp;
         return typeof stamp === "string" ? { lastManifestStamp: stamp } : {};
@@ -201,7 +196,6 @@
   const lastManifestStamp = storedManifestStamp();
 
   let selectedId = $state<string | null>(null);
-  const selected = $derived(fixtures.find((model) => model.id === selectedId) ?? null);
 
   /** Count only ids the current catalogue knows; stale storage is not progress. */
   const seenInCatalogue = $derived(
@@ -227,31 +221,38 @@
     (new URLSearchParams(window.location.search).get("new") ?? "").split(",").filter(Boolean),
   );
 
+  /** The real catalogue is the binder's card source; fixtures are QA-only. */
+  function mapCatalogueCards(): readonly BinderCard[] {
+    return catalogue.photos.map((photo, index) =>
+      binderCardFromCatalogue(photo, index, i18n.locale),
+    );
+  }
+  const catalogueCards = $derived(mapCatalogueCards());
+  const activeCards = $derived(binderOnly ? fixtures : catalogueCards);
+  const selected = $derived(activeCards.find((model) => model.id === selectedId) ?? null);
+
+  function storedProgress() {
+    return {
+      sets: persistence.readEvent("sets", parseSets),
+      flags: persistence.readEvent("flags", parseFlags),
+    };
+  }
+
   onMount(() => {
     // The QA matrix is not a collection: no total, no deep link, no dialog.
     if (slice) return;
 
-    // B5 boots the binder from the fixture cards; #14 replaces both the fixture
-    // array and this read with its manifest and pruned seen set.
-    const seenIds = persistence.read("seen", parseSeenIds) ?? [];
-    collection.hydrate(seenIds, fixtures.length);
-    binder.hydrate(fixtures, collection.seen, {
-      sets: persistence.readEvent("sets", parseSets),
-      flags: persistence.readEvent("flags", parseFlags),
-    });
+    // The fixture route is the binder's QA surface. The real route waits for the
+    // catalogue (B3 seam): `startCatalogue` hydrates the same binder from the
+    // resolved cards, so the hall and Die Sammlung never disagree.
+    if (binderOnly) {
+      collection.hydrate(previouslySeen, fixtures.length);
+      binder.hydrate(fixtures, collection.seen, storedProgress());
+      openDeepLink(fixtures);
+      return;
+    }
 
-    // The fixture route is the binder's QA surface: it skips the hall's
-    // catalogue load so the two fixture sets cannot race. The real route keeps
-    // B3's entrance-hall loader.
-    if (!binderOnly) void startCatalogue();
-
-    const linked = resolveDeepLink(readPhotoParam(window.location.search), fixtures);
-    if (!linked) return;
-    // A deep link has no invoker: the ladder falls back to the CTA on close.
-    focusReturn.capture("card", null);
-    collection.markSeen(linked.id);
-    binder.settle(fixtures, collection.seen);
-    selectedId = linked.id;
+    void startCatalogue();
   });
 
   async function startCatalogue(): Promise<void> {
@@ -260,18 +261,34 @@
     if (catalogue.phase === "ready") {
       const ids = new Set(catalogue.photos.map((photo) => photo.id));
       const seen = new Set([...previouslySeen, ...collection.seen].filter((id) => ids.has(id)));
+      const cards = mapCatalogueCards();
       collection.hydrate(seen, catalogue.total);
+      // The plan's B3 seam: hydrate after the catalogue resolves, then settle
+      // once against the same cards the shelf renders.
+      binder.hydrate(cards, collection.seen, storedProgress());
       catalogue.setArrivals(
         newArrivalCount(catalogue.photos, seen, lastManifestStamp, catalogue.generated),
       );
       announceReady();
+      openDeepLink(cards);
       return;
     }
 
     collection.reset();
+    binder.reset();
     announcer.say(
       catalogue.phase === "empty" ? i18n.t("stage.cta.empty") : i18n.t("state.error.catalogue"),
     );
+  }
+
+  function openDeepLink(cards: readonly BinderCard[]): void {
+    const linked = resolveDeepLink(readPhotoParam(window.location.search), cards);
+    if (!linked) return;
+    // A deep link has no invoker: the ladder falls back to the CTA on close.
+    focusReturn.capture("card", null);
+    collection.markSeen(linked.id);
+    binder.settle(cards, collection.seen);
+    selectedId = linked.id;
   }
 
   /** One write, at most two sentences: count, then the arrivals line. */
@@ -317,14 +334,14 @@
       scope,
       inGrid,
       typing,
-      hasPhotos: fixtures.length > 0,
+      hasPhotos: activeCards.length > 0,
       opening: false,
       reduce: motion.reduce,
     });
 
     if (action?.kind === "grid") {
       event.preventDefault();
-      activeGrid()?.move(action.key);
+      activeGrid()?.move(action.key, action.reduce);
       return;
     }
 
@@ -354,7 +371,7 @@
     const isNew = collection.markSeen(id);
     if (isNew) catalogue.clearZuwachs();
     // One settle per collection transaction, right after the single seen write.
-    binder.settle(fixtures, collection.seen);
+    binder.settle(activeCards, collection.seen);
     selectedId = id;
     history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
   }
@@ -424,9 +441,10 @@
       {/if}
 
       <BinderShelf
-        cards={fixtures}
+        cards={activeCards}
         seen={collection.seen}
         {newIds}
+        loading={!binderOnly && catalogue.phase === "loading"}
         empty={catalogue.phase === "empty"}
         onopen={activateCard}
       />

@@ -19,8 +19,6 @@
  */
 import { expect, test } from "@playwright/test";
 import {
-  CARD_ONE,
-  CARDS,
   CARD_TILES,
   CTA_ID,
   activeTag,
@@ -33,7 +31,7 @@ import {
   tile,
   tilesReadInDomOrder,
 } from "./support/app";
-import { mockCatalogue } from "./support/manifest";
+import { mockCatalogue, READY_MANIFEST } from "./support/manifest";
 import { focusAppearance, type FocusAppearance } from "./support/a11y";
 
 test.beforeEach(async ({ page }) => {
@@ -68,7 +66,7 @@ test.describe("keyboard-only", () => {
       "Ein Pack Elsa-Karten öffnen — Elsa the Explorer, 1. Auflage",
       "Alle Karten",
       "Nach Räumen",
-      "Karte 01 öffnen: Blickkontakt-Expertin, aus: Porträtsaal, noch nicht gesammelt",
+      "Karte 01 öffnen: Karte 1, noch nicht gesammelt",
       "Von vorn",
     ]);
     expect(stops[6]?.id).toBe(CTA_ID);
@@ -94,7 +92,7 @@ test.describe("keyboard-only", () => {
 
     // The tenth stop is the reset trigger; open the first tile directly so the
     // dialog's close control is the next stop this pass must also style.
-    await tile(page, CARD_ONE.id).focus();
+    await tile(page, "fx-01").focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
     await page.keyboard.press("Tab");
@@ -112,7 +110,7 @@ test.describe("keyboard-only", () => {
     expect(await activeTag(page)).not.toBe("BODY");
     await page.keyboard.press("Escape");
     await expect(cardDialog(page)).toHaveCount(0);
-    expect(await focusId(page)).toBe(CARD_ONE.id);
+    expect(await focusId(page)).toBe("fx-01");
   });
 
   test("E-KBD-07: each dialog keeps every stop inside the dialog or the document", async ({
@@ -120,7 +118,7 @@ test.describe("keyboard-only", () => {
   }) => {
     await page.goto("/");
 
-    await tile(page, "elsa-02").focus();
+    await tile(page, "fx-02").focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
 
@@ -174,13 +172,13 @@ test.describe("keyboard-only", () => {
     // CTA → hall "Zur Sammlung" link; Enter focuses the first tile.
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
+    await expect.poll(() => focusId(page)).toBe("fx-01");
 
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(cardDialog(page)).toHaveCount(0);
-    await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
+    await expect.poll(() => focusId(page)).toBe("fx-01");
 
     // Walk the tab cycle to the reset control with a bounded condition, not a
     // fixed number of presses: engine tab cycles differ around the document.
@@ -197,6 +195,6 @@ test.describe("keyboard-only", () => {
     await expect(resetDialog(page)).toBeHidden();
     await expect(resetTrigger(page)).toBeFocused();
 
-    expect(await page.locator(CARD_TILES).count()).toBe(CARDS.length);
+    expect(await page.locator(CARD_TILES).count()).toBe(READY_MANIFEST.photos.length);
   });
 });

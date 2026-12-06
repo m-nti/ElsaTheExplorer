@@ -21,7 +21,7 @@ export interface ShortcutInput {
   readonly reduce: boolean;
 }
 
-export type Action = { readonly kind: "grid"; readonly key: GridKey };
+export type Action = { readonly kind: "grid"; readonly key: GridKey; readonly reduce: boolean };
 
 const GRID_KEYS: readonly GridKey[] = [
   "ArrowLeft",
@@ -39,7 +39,8 @@ function isGridKey(value: string): value is GridKey {
 export function resolveShortcut(input: ShortcutInput): Action | null {
   if (input.modifiers) return null;
   if (input.typing) return null;
+  if (!input.hasPhotos || input.opening) return null;
   if (input.scope !== "grid" || !input.inGrid) return null;
   if (!isGridKey(input.key)) return null;
-  return { kind: "grid", key: input.key };
+  return { kind: "grid", key: input.key, reduce: input.reduce };
 }

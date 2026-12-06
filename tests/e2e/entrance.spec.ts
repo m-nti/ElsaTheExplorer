@@ -55,12 +55,12 @@ test("loading: the shell paints first and both triggers stay disabled", async ({
   await expect(LINE(page)).toHaveText("Du hast 0 von 8 gesammelt.");
 });
 
-test("loading: the collection link lands on the first card, not a missing tile", async ({ page }) => {
+test("loading: the collection link lands on the section, not a missing tile", async ({ page }) => {
   await mockCatalogueDelay(page, READY_MANIFEST, 1_200);
   await page.goto("/");
 
   await page.locator("#stage").getByRole("link", { name: "Zur Sammlung" }).click();
-  await expect(page.locator("#katalog [data-focus-id]").first()).toBeFocused();
+  await expect(page.locator("#katalog")).toBeFocused();
 });
 
 test("empty: the CTA changes label and Empty is not Error", async ({ page }) => {
@@ -135,7 +135,7 @@ test("collecting a new card clears the Zuwachs line", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.locator(".line__zuwachs")).toBeVisible();
-  await page.locator('[data-focus-id="elsa-01"]').click();
+  await page.locator('[data-focus-id="fx-03"]').click();
   await expect(page.locator("dialog[open]")).toBeVisible();
   // The line stays in the flow to reserve its height (CLS 0) and hides its text.
   await expect(page.locator(".line__zuwachs")).toBeHidden();
