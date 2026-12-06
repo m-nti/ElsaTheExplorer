@@ -992,11 +992,13 @@ bytes.
 
 ### 8.3 Branch protection
 
-Required checks: every gate `.github/gates.json` declares **enforced** — eighteen today
+Required checks: every gate `.github/gates.json` declares **enforced** — nineteen today
 (canon, canon self-tests, table integrity, art bible token parity, internal paths, plan
 status, typecheck,
 svelte-check, stylelint, selector diff, unused CSS, ESLint, knip, jscpd, Vitest, build,
-font byte budget). `npm run ci:gates` fails when that
+font byte budget, axe). Gate 7 (`e2e`, four projects) stays **pending** on #127 until the
+Linux Chivo fallback is metric-compatible; it is declared pending, never reported green.
+`npm run ci:gates` fails when that
 list, the `npm run` scripts and the `ci.yml` steps disagree, so the count cannot drift
 again. No `continue-on-error`, no `|| true`, no `--passWithNoTests`. Gate 10 runs on every
 PR (the `pwa` project plus two byte checks —

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { findPosixShell, gitEnv, makeRepo, runGit, type GitOutput } from "./support/git-fixture";
+import { HOOK_TEST_TIMEOUT_MS, findPosixShell, gitEnv, makeRepo, runGit, type GitOutput } from "./support/git-fixture";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 /** MSYS `sh` takes a forward-slash path; a POSIX host sees no change. */
@@ -16,11 +16,13 @@ const shell = findPosixShell();
 const shellReason = shell === null ? "no POSIX shell (sh or bash) on this host" : null;
 if (shellReason !== null) console.warn(`[pre-commit-lint] six hook tests skipped — ${shellReason}`);
 /** Skip with a named reason instead of spawning a command that cannot exist here. */
-const hookIt: typeof it =
-  shell === null
-    ? ((title: string, _fn: () => void, _timeout?: number) =>
-        it.skip(`${title} — skipped: ${shellReason}`, () => {})) as typeof it
-    : it;
+const hookIt = (title: string, fn: () => void, timeout = HOOK_TEST_TIMEOUT_MS): void => {
+  if (shell === null) {
+    it.skip(`${title} — skipped: ${shellReason}`, () => {});
+    return;
+  }
+  it(title, fn, timeout);
+};
 
 /**
  * A fixture repository that runs the repository's *real* ESLint config.
@@ -92,7 +94,7 @@ describe("pre-commit lint hook (#103)", () => {
     expect(output).toMatch(/1:\d+\s+error/);
     expect(output).toContain("@typescript-eslint/no-unused-vars");
     expect(output).toContain("commit blocked");
-  }, 60_000);
+  });
 
   hookIt("commits a clean staged change", () => {
     const { dir, git } = fixture();
@@ -103,7 +105,7 @@ describe("pre-commit lint hook (#103)", () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("ESLint on 1 staged file");
-  }, 60_000);
+  });
 
   hookIt("passes an empty lintable stage without starting ESLint", () => {
     const { dir, git, passed } = recorder();
@@ -128,7 +130,7 @@ describe("pre-commit lint hook (#103)", () => {
 
     expect(result.status).toBe(0);
     expect(`${result.stdout}${result.stderr}`).not.toContain("no-unused-vars");
-  }, 60_000);
+  });
 
   hookIt("hands ESLint every staged source extension and nothing else", () => {
     const { dir, git, passed } = recorder();

@@ -171,7 +171,13 @@
 
   function handleClosed(): void {
     selectedId = null;
-    history.replaceState({}, "", withPhotoParam(window.location.search, null));
+    // An empty string does not clear the query: `replaceState` resolves "" to
+    // the current URL, `?photo=` included. Fall back to the pathname.
+    history.replaceState(
+      {},
+      "",
+      withPhotoParam(window.location.search, null) || window.location.pathname,
+    );
     // After the native close reset (ADR-0010 §3, E-FOC-15).
     queueMicrotask(() => focusReturn.restore("card"));
   }
