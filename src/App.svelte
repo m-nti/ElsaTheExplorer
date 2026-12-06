@@ -4,9 +4,12 @@
   import CardTile from "$lib/components/CardTile.svelte";
   import EntranceHall from "$lib/components/EntranceHall.svelte";
   import Masthead from "$lib/components/Masthead.svelte";
+  import PackTheatre from "$lib/components/PackTheatre.svelte";
   import ResetConfirmDialog from "$lib/components/ResetConfirmDialog.svelte";
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
   import { COLLECTION_FIXTURE as fixtures } from "$lib/fixtures/collection";
+  import { PACK_FIXTURE } from "$lib/fixtures/collection";
+  import type { PackSkipResult } from "$lib/domain/pack-reveal";
   import { newArrivalCount } from "$lib/domain/manifest";
   import { zuwachsKey } from "$lib/domain/entrance";
   import {
@@ -21,6 +24,7 @@
   import { audio } from "$lib/stores/audio.svelte";
   import { catalogue } from "$lib/stores/catalogue.svelte";
   import { collection } from "$lib/stores/collection.svelte";
+  import { pack } from "$lib/stores/pack.svelte";
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
 
@@ -92,20 +96,40 @@
    * the flag. B3 replaces it with the manifest loader.
    */
   const slice = new URLSearchParams(window.location.search).get("slice") === "1";
+  /** B4's deep link: the four-card fixture without the catalogue. */
+  const packRoute = new URLSearchParams(window.location.search).get("pack") === "1";
 
   onMount(() => {
-    // The QA matrix is not a collection: no total, no deep link, no dialog.
+    // The QA matrix and the pack fixture are not a collection: no total, no
+    // catalogue fetch, no dialog deep link.
     if (slice) return;
+    if (packRoute) {
+      pack.request(PACK_FIXTURE, null);
+      return;
+    }
     collection.setTotal(fixtures.length);
     void startCatalogue();
 
+    // B3 owns the trigger and fires `pack:open-request`; B4 owns the surface.
+    const handlePackRequest = (): void => requestPack();
+    window.addEventListener("pack:open-request", handlePackRequest);
+
     const linked = resolveDeepLink(readPhotoParam(window.location.search), fixtures);
-    if (!linked) return;
-    // A deep link has no invoker: the ladder falls back to the CTA on close.
-    focusReturn.capture("card", null);
-    collection.markSeen(linked.id);
-    selectedId = linked.id;
+    if (linked) {
+      // A deep link has no invoker: the ladder falls back to the CTA on close.
+      focusReturn.capture("card", null);
+      collection.markSeen(linked.id);
+      selectedId = linked.id;
+    }
+
+    return () => window.removeEventListener("pack:open-request", handlePackRequest);
   });
+
+  /** The opener is the control that asked, so close returns the visitor there. */
+  function requestPack(): void {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pack.request(PACK_FIXTURE, opener);
+  }
 
   async function startCatalogue(): Promise<void> {
     await catalogue.load();
@@ -144,7 +168,8 @@
 
   function openPack(source: OpenSource): void {
     if (catalogue.ctaDisabled) return;
-    announcer.say(i18n.t("live.pack.open"));
+    // The opening line is written by PackTheatre before `showModal()`
+    // (ADR-0010 §1); this trigger only states the intent.
     window.dispatchEvent(new CustomEvent("pack:open-request", { detail: { source } }));
   }
 
@@ -194,6 +219,20 @@
     );
     // After the native close reset (ADR-0010 §3, E-FOC-15).
     queueMicrotask(() => focusReturn.restore("card"));
+  }
+
+  /** The pack's close result is already in the collection; restore the opener. */
+  function handlePackClosed(_result: PackSkipResult): void {
+    queueMicrotask(() => focusReturn.restore("pack"));
+  }
+
+  function anotherPack(): void {
+    pack.restart();
+  }
+
+  function packToCollection(): void {
+    pack.finish();
+    enterCollection();
   }
 
   /** Back while a card is open is a route change: close and restore. */
@@ -260,6 +299,14 @@
       </section>
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
+      <PackTheatre
+        cards={pack.cards}
+        open={pack.open}
+        run={pack.run}
+        onclose={handlePackClosed}
+        onanother={anotherPack}
+        oncollection={packToCollection}
+      />
     </main>
   </div>
 {/if}
