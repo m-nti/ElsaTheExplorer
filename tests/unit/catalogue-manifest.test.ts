@@ -64,6 +64,49 @@ describe("normalizeCatalogue", () => {
     });
   });
 
+  it("carries mood and description as Localized and falls back en to de", () => {
+    const catalogue = normalizeCatalogue(
+      manifest([
+        photo({
+          id: "editorial",
+          mood: { de: "aufmerksam bis zur Nasenspitze" },
+          description: { de: "Sie wartet.", en: "She waits." },
+        }),
+      ]),
+    );
+    const entry = catalogue.photos[0];
+
+    expect(entry?.mood).toEqual({ de: "aufmerksam bis zur Nasenspitze" });
+    expect(entry?.description).toEqual({ de: "Sie wartet.", en: "She waits." });
+    expect(localized(entry?.mood, "en")).toBe("aufmerksam bis zur Nasenspitze");
+    expect(catalogue.dropped).toBe(0);
+  });
+
+  it("keeps an entry when an optional editorial field is malformed", () => {
+    const catalogue = normalizeCatalogue(
+      manifest([
+        photo({ id: "bad-mood", mood: 42, description: { de: "Gültig" } }),
+        photo({ id: "bad-story", description: ["nope"] }),
+      ]),
+    );
+
+    expect(catalogue.photos.map((entry) => entry.id)).toEqual(["bad-mood", "bad-story"]);
+    expect(catalogue.photos[0]?.mood).toBeUndefined();
+    expect(catalogue.photos[0]?.description).toEqual({ de: "Gültig" });
+    expect(catalogue.photos[1]?.description).toBeUndefined();
+    expect(catalogue.dropped).toBe(2);
+  });
+
+  it("treats empty editorial values as absent, not malformed", () => {
+    const catalogue = normalizeCatalogue(
+      manifest([photo({ id: "empty", mood: "", description: { de: "", en: "" } })]),
+    );
+
+    expect(catalogue.photos[0]?.mood).toBeUndefined();
+    expect(catalogue.photos[0]?.description).toBeUndefined();
+    expect(catalogue.dropped).toBe(0);
+  });
+
   it("drops missing ids, duplicate ids, bad dimensions and a wrongly typed focus", () => {
     const catalogue = normalizeCatalogue(
       manifest([
