@@ -234,6 +234,49 @@ describe("canon-check: compound naming (D12)", () => {
   });
 });
 
+describe("canon-check: quoted copy that wraps across lines (#79)", () => {
+  const wrapped = () => fixture("quoted-wrap");
+
+  it("flags a banned term in a quote opened on one line and closed on the next", () => {
+    // design/player-journey.md:514-515 was read as prose because the closing
+    // quote sat on the next line, so the entity rules never saw the string.
+    const { code, report } = wrapped();
+    expect(code).toBe(1);
+    const hit = report.violations.find(
+      (violation) => violation.file === "design/journey.md" && violation.line === 3,
+    );
+    expect(hit?.rule).toBe("entity-en");
+    expect(hit?.term).toBe("Catalogue");
+  });
+
+  it("flags a banned term on the continuation line of a wrapped quote", () => {
+    const { report } = wrapped();
+    const hit = report.violations.find(
+      (violation) => violation.file === "design/journey.md" && violation.line === 10,
+    );
+    expect(hit?.rule).toBe("entity-en");
+    expect(hit?.term).toBe("Catalogue");
+  });
+
+  it("reads a wrapped German quote the same way", () => {
+    const { report } = wrapped();
+    const hit = report.violations.find(
+      (violation) => violation.file === "design/journey.md" && violation.line === 12,
+    );
+    expect(hit?.rule).toBe("entity-de");
+    expect(hit?.term).toBe("Katalog");
+  });
+
+  it("leaves the same words in unquoted prose alone", () => {
+    // Non-goal of #79: the scope decision (visitor copy vs archival prose) is
+    // unchanged. Only what counts as a quote moves.
+    const { report } = wrapped();
+    expect(
+      report.violations.filter((violation) => violation.line === 6),
+    ).toEqual([]);
+  });
+});
+
 describe("canon-check: allowlist discipline", () => {
   it("excuses exactly one reasoned line", () => {
     const { code, report } = fixture("allowlisted");
