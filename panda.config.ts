@@ -66,6 +66,27 @@ export default defineConfig({
       lineGapOverride: "0%",
     },
     /**
+     * The same interim face for hosts without Georgia (#127). `local()` does not
+     * go through fontconfig aliases: on ubuntu-latest `local("Georgia")` and
+     * `local("Times New Roman")` both reject even though `fc-match Georgia`
+     * prints DejaVu Serif, so `Ultra Fallback` was dropped and the wordmark
+     * first painted 361 px wide against Ultra's 558 px (CLS 0.044 in CI).
+     * Liberation Serif is the face Linux ships; it is 154.24 % narrower than
+     * Ultra at 100 px (1070.75 / 694.2), and one @font-face carries one
+     * `size-adjust`, so it needs its own declaration rather than a third
+     * `local()` in the Georgia face. 101 % / 27 % of the adjusted em, as above.
+     */
+    "Ultra Fallback Linux": {
+      src: 'local("Liberation Serif")',
+      fontStyle: "normal",
+      fontWeight: "400",
+      fontDisplay: "swap",
+      sizeAdjust: "154.24%",
+      ascentOverride: "65.48%",
+      descentOverride: "17.5%",
+      lineGapOverride: "0%",
+    },
+    /**
      * The metric-matched interim face for Chivo (#81). `swap` is the art-bible
      * rule, so body text changes face after first paint; without a face whose
      * advances and vertical metrics already match Chivo, that swap moves the
@@ -74,10 +95,12 @@ export default defineConfig({
      * 3095.654 = 105.57 %. Chivo's hhea is 940 / -250 at 1000 upem with no line
      * gap (94 % / 25 %); the overrides are relative to the adjusted em, so both
      * are divided by 1.0557. Arial is metric-compatible with Liberation Sans,
-     * which is what the same `local()` resolves to on Linux.
+     * which is what the same `local()` resolves to on Linux. The Linux face is
+     * listed first because Chromium's `local()` rejects the alias `Arial` on
+     * Linux (measured #127); Windows/macOS fall through to Arial in one lookup.
      */
     "Chivo Fallback": {
-      src: 'local("Arial"), local("Liberation Sans")',
+      src: 'local("Liberation Sans"), local("Arial")',
       fontStyle: "normal",
       fontWeight: "400 700",
       fontDisplay: "swap",
@@ -96,7 +119,7 @@ export default defineConfig({
      * division as the body face.
      */
     "Chivo Label Fallback": {
-      src: 'local("Arial"), local("Liberation Sans")',
+      src: 'local("Liberation Sans"), local("Arial")',
       fontStyle: "normal",
       fontWeight: "400 700",
       fontDisplay: "swap",
