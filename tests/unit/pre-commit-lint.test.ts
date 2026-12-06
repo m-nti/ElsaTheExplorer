@@ -32,6 +32,22 @@ const hookIt: typeof it =
     : it;
 
 /**
+ * The teardown lock is a Windows behavior: a process whose cwd is a directory blocks
+ * `rmSync` with EPERM. POSIX may unlink a cwd, so `killStepTree` is a win32-only path
+ * (see `support/git-fixture.ts`); asserting a dead grandchild there would test a
+ * behavior the fixture deliberately does not implement.
+ */
+const teardownIt: typeof it =
+  process.platform === "win32"
+    ? hookIt
+    : ((title: string, _fn: () => void, timeout?: number) =>
+        it.skip(
+          `${title} — skipped: Windows-only teardown lock (POSIX has no EPERM)`,
+          () => {},
+          timeout,
+        )) as typeof it;
+
+/**
  * A fixture repository that runs the repository's *real* ESLint config.
  *
  * The junction is what makes that honest: the hook resolves `node_modules/eslint/bin/eslint.js`
@@ -204,7 +220,7 @@ describe("fixture teardown (#111 B2)", () => {
   // Regression: at 8-way contention the step deadline fired on `sh` and left its `node`
   // descendant running with the fixture as cwd, so `afterEach`'s rmSync failed EPERM.
   // `sh` -> `node` reproduces the hook's shape: the descendant holds the directory handle.
-  hookIt("kills a timed-out step's whole tree, so teardown never sees EPERM", () => {
+  teardownIt("kills a timed-out step's whole tree, so teardown never sees EPERM", () => {
     const { dir } = makeRepo("treekill-");
     dirs.push(dir);
     write(
