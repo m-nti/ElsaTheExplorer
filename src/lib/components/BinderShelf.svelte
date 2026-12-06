@@ -16,6 +16,7 @@
   } from "$lib/domain/collection-progress";
   import { MILESTONE_IDS } from "$lib/domain/collection-state";
   import { announcer } from "$lib/a11y/announcer.svelte";
+  import { rovingGrid } from "$lib/a11y/roving-grid";
   import { binder } from "$lib/stores/binder.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
@@ -92,7 +93,7 @@
   </div>
 
   {#if view === "flat"}
-    <ul class="collection__grid" aria-label={i18n.t("grid.aria")}>
+    <ul class="collection__grid" aria-label={i18n.t("grid.aria")} use:rovingGrid>
       {#each cards as card (card.id)}
         <li class="collection__item">
           <CardTile
@@ -111,7 +112,12 @@
       {/each}
     </ul>
   {:else}
-    <div class="collection__rooms" role="group" aria-label={i18n.t("grid.aria.rooms")}>
+    <div
+      class="collection__rooms"
+      role="group"
+      aria-label={i18n.t("grid.aria.rooms")}
+      use:rovingGrid
+    >
       {#each rooms as room (room.id)}
         <ShelfRow
           {room}

@@ -138,3 +138,26 @@ test("each view carries its own lede", async ({ page }) => {
     "Die Sammlung nach Räumen. Jeder Raum wächst für sich, in Ruhe.",
   );
 });
+
+test("Tab enters the grid once, arrows move inside it, Tab leaves", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  await page.getByRole("button", { name: "Nach Räumen", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator('[data-focus-id="elsa-01"]')).toBeFocused(); // flat is the default
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('[data-focus-id="elsa-02"]')).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(page.locator('[data-focus-id="elsa-04"]')).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(page.locator('[data-focus-id="elsa-01"]')).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Von vorn", exact: true })).toBeFocused();
+});
+
+test("arrows pressed on the toggle do not move grid focus", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  const rooms = page.getByRole("button", { name: "Nach Räumen", exact: true });
+  await rooms.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(rooms).toBeFocused();
+});

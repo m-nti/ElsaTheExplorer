@@ -17,6 +17,9 @@
   } from "$lib/a11y/deep-link";
   import { announcer } from "$lib/a11y/announcer.svelte";
   import { focusReturn } from "$lib/a11y/focus.svelte";
+  import { resolveShortcut, type Scope } from "$lib/a11y/keys";
+  import { motion } from "$lib/a11y/motion.svelte";
+  import { activeGrid } from "$lib/a11y/roving-grid";
   import { persistence, parseSeenIds } from "$lib/io/persistence.svelte";
   import { parseFlags, parseSets } from "$lib/domain/collection-state";
   import { audio } from "$lib/stores/audio.svelte";
@@ -293,14 +296,41 @@
   }
 
   function handleKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key.toLowerCase() !== "p") return;
+    if (event.defaultPrevented) return;
 
     const target = event.target;
-    if (target instanceof HTMLElement) {
-      if (target.isContentEditable) return;
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+    const element = target instanceof HTMLElement ? target : null;
+    const typing =
+      element !== null &&
+      (element.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName));
+    const inGrid = element !== null && element.closest("[data-tile]") !== null;
+    const scope: Scope =
+      document.querySelector("dialog[open]") !== null
+        ? "dialog"
+        : inGrid
+          ? "grid"
+          : "page";
+    const action = resolveShortcut({
+      key: event.key,
+      modifiers: event.metaKey || event.ctrlKey || event.altKey,
+      scope,
+      inGrid,
+      typing,
+      hasPhotos: fixtures.length > 0,
+      opening: false,
+      reduce: motion.reduce,
+    });
+
+    if (action?.kind === "grid") {
+      event.preventDefault();
+      activeGrid()?.move(action.key);
+      return;
     }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key.toLowerCase() !== "p") return;
+    if (typing) return;
     if (document.querySelector("dialog[open]") !== null) return;
     if (catalogue.ctaDisabled) return;
 

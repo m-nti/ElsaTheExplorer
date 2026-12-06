@@ -46,16 +46,16 @@ test.describe("keyboard-only", () => {
   // axe Tab walk is Chromium-only. The ring/dialog cases still run everywhere.
   const safariTabOrder = "WebKit omits links from the Tab order by default";
 
-  test("E-KBD-05: the skip link is first, then the masthead, CTA, hall link, seal and reset", async ({
+  test("E-KBD-05: the skip link is first, then the masthead, CTA, hall link, seal, view toggle, grid and reset", async ({
     page,
     browserName,
   }) => {
     test.skip(browserName === "webkit", safariTabOrder);
     await page.goto("/");
 
-    // B3 tab order (stage-landing §12): skip link → wordmark → nav → DE → EN →
-    // sound → CTA → catalogue link → seal → reset → tiles.
-    const stops = await tabStops(page, 10);
+    // B5 tab order (binder §12): skip link → wordmark → nav → DE → EN → sound →
+    // CTA → catalogue link → seal → view toggle → the grid (one stop) → reset.
+    const stops = await tabStops(page, 13);
     expect(stops.map((stop) => stop.label)).toEqual([
       "Direkt zum Pack",
       "Elsa the Explorer — zum Eingang",
@@ -66,10 +66,14 @@ test.describe("keyboard-only", () => {
       "Pack öffnen",
       "Zur Sammlung",
       "Ein Pack Elsa-Karten öffnen — Elsa the Explorer, 1. Auflage",
+      "Alle Karten",
+      "Nach Räumen",
+      "Karte 01 öffnen: Blickkontakt-Expertin, noch nicht gesammelt",
       "Von vorn",
     ]);
     expect(stops[6]?.id).toBe(CTA_ID);
-    expect(stops[9]?.label).toBe("Von vorn");
+    expect(stops[9]?.label).toBe("Alle Karten");
+    expect(stops[12]?.label).toBe("Von vorn");
     expect(stops.every((stop) => stop.tag !== "BODY")).toBe(true);
     expect(await tilesReadInDomOrder(page)).toBe(true);
   });
