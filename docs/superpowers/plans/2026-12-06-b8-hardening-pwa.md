@@ -31,7 +31,7 @@
 Five failure modes the ADR implies, most likely first. Each names the task and the test that pins it.
 
 1. **An original, or a body over its ceiling, is stored because the URL shape slipped past the allowlist.** `?thumb=`, a numeric or `orig` size, `photos/derived/original/…`, `photos/derived/download/…`, a path without `&v=`, or a `Content-Length` that lies. A stored 4 MB source is silent: the page still looks fine. Pinned by the rejection tables in Task 4 and by E-PWA-06 in Task 14 (an original-shaped response absent from every cache; a 4 MB body behind a **valid** derivative URL served but not stored; every stored body ≤ ceiling + 8 192 B).
-2. **A forced reload interrupts a pack.** An unconditional `controllerchange` reload, `skipWaiting()` at install, or `registerType: "autoUpdate"`. The pack is the product's one ritual. Pinned by E-PWA-04 in Task 17 (no reload on offer, one navigation entry, `skipWaiting` posted only after a gesture), by the pack row in Task 20 (open pack, DOM node identity unchanged, reveal completes), and by the source scan in Task 20 that counts `skipWaiting(` call sites.
+2. **A forced reload interrupts a pack.** An unconditional `controllerchange` reload, `skipWaiting()` at install, or `registerType: "autoUpdate"`. The pack is the product's one ritual, and the first visit must never reload itself on `clients.claim()`. Pinned by E-PWA-04 in Task 17 (no reload on offer, a documents-identity check via `timeOrigin`, `skipWaiting` posted only after a gesture), by the `timeOrigin` row in Task 15 (a claim-driven `controllerchange` replaces nothing), by the pack row in Task 20 (open pack, DOM node identity unchanged, reveal completes), and by the source scan in Task 20 that counts `skipWaiting(` call sites.
 3. **The owner's FTP drop goes stale.** Cache-first on `?list=1`, or a snapshot served while the network is healthy, breaks the one workflow the product depends on. Pinned by E-PWA-12 in Task 13 (the live body wins and refreshes the snapshot; a 3 s route paints the snapshot by 2.5 s and the late body lands for the next load; `online` revalidates in place with no reload).
 4. **A cache bound is exceeded silently.** An off-by-one on insert, a lost IndexedDB index entry, or one pool starving the other while the other is nominally fine. Pinned by U-PWA-06 in Task 6 (exact surviving key set, self-healing unindexed entry, per-pool isolation) and E-PWA-05 in Task 14 (400 / 20 MiB, 200 / 32 MiB, device total, and `elsa-cat-v1` never evicted).
 5. **The install affordance nags.** It appears on visit 1, returns after dismissal, opens a dialog unprompted, or shifts the layout when it appears. Pinned by E-PWA-07 in Task 17 (nothing on visit 1, one reserved row on visit 2, permanent dismissal, no shift attributable to the row, no auto-open dialog) and by the U-PWA install table in Task 7.
@@ -216,9 +216,11 @@ it.each([
 ])("%s is rejected with %s", (_name, request, response, reason) => {
   expect(shouldCache(request, response, "jpeg")).toEqual({ kind: "reject", reason });
 });
-it("maps each rendition to its pool and admits exactly at the ceiling", () => {
+it("maps each rendition to its pool and admits exactly at its own ceiling", () => {
+  // tileRes/packRes/detailRes are 200, image/*, non-opaque; only the byte count varies.
   expect(shouldCache(tileReq, { ...tileRes, measuredBytes: 63_192 }, "jpeg")).toEqual({ kind: "store", pool: "tile", bytes: 63_192 });
-  expect(shouldCache(packReq, { ...packRes, measuredBytes: 158_192 }, "webp")).toEqual({ kind: "store", pool: "large", bytes: 158_192 });
+  expect(shouldCache(packReq, { ...packRes, measuredBytes: 88_192 }, "webp")).toEqual({ kind: "store", pool: "large", bytes: 88_192 });
+  expect(shouldCache(detailReq, { ...detailRes, measuredBytes: 158_192 }, "webp")).toEqual({ kind: "store", pool: "large", bytes: 158_192 });
 });
 it.each([
   ["/photos.php?image=a.jpg&size=tile&format=webp&v=1", "tile"],
@@ -332,9 +334,24 @@ it("evicts an entry the index does not know first", () => {
   const entries = [at("/indexed", 1), at("/ghost", 9, 1_000, false), at("/new", 10)];
   expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 }).evict).toEqual(["/ghost"]);
 });
-it("never plans an eviction in the other pool", () => {
-  const entries = [at("/tile", 1), { ...at("/large", 2), pool: "large" as const }, at("/new", 3)];
-  expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 }).evict).toEqual(["/tile"]);
+it("never plans an eviction in the other pool, even when that entry is the oldest", () => {
+  // Three tile entries over a two-entry cap; the large entry is globally oldest.
+  // A pool-blind implementation evicts /large first and fails the exact set.
+  const entries = [
+    { ...at("/large", 1), pool: "large" as const },
+    at("/tile-a", 2),
+    at("/tile-b", 3),
+    at("/tile-new", 4),
+  ];
+  expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 })).toEqual({ evict: ["/tile-a", "/tile-b"], admit: true });
+});
+it("holds the byte bound per pool too", () => {
+  const entries = [
+    { ...at("/large", 1, 900), pool: "large" as const },
+    at("/tile-a", 2, 600),
+    at("/tile-new", 3, 600),
+  ];
+  expect(planEvictions(entries, { pool: "tile", entries: 10, bytes: 1_000 }).evict).toEqual(["/tile-a"]);
 });
 ```
 
@@ -401,7 +418,7 @@ it("writes the three namespaced keys and keeps dismissal across a locale change"
 - Test: `tests/unit/pwa.update.test.ts`
 
 **Interfaces:**
-- Produces: `const SKIP_WAITING = "SKIP_WAITING"`; `interface WaitingState { waiting: boolean; dismissedBuild: string | null }`; `shouldOfferUpdate(state: WaitingState, buildHash: string): boolean`; `dismissKeyFor(buildHash: string): string`; `shouldReloadNow(buildHash: string, session: KeyValueStore): boolean` (marks and returns true exactly once per hash); `reloadGuardKey(buildHash: string): string`; `dismissBuild(storage: KeyValueStore, buildHash: string): void`; `type CheckKind = "boot" | "visible"`; `updateCheckDue(kind: CheckKind, now: number, lastCheckAt: number): boolean` (boot always due; visible once per 60 min).
+- Produces: `const SKIP_WAITING = "SKIP_WAITING"`; `interface WaitingState { waiting: boolean; dismissedBuild: string | null }`; `shouldOfferUpdate(state: WaitingState, buildHash: string): boolean`; `dismissKeyFor(buildHash: string): string`; `markConfirmed(buildHash: string, session: KeyValueStore): void`; `isConfirmed(buildHash: string, session: KeyValueStore): boolean`; `shouldReloadNow(buildHash: string, session: KeyValueStore): boolean` — true only when the build was **confirmed by a gesture** and this hash has not reloaded yet, then marks it; `reloadGuardKey(buildHash: string): string`; `dismissBuild(storage: KeyValueStore, buildHash: string): void`; `type CheckKind = "boot" | "visible"`; `updateCheckDue(kind: CheckKind, now: number, lastCheckAt: number): boolean` (boot always due; visible once per 60 min).
 - Consumes: Task 7's `KeyValueStore`, `readEnvelope`, `writeEnvelope`.
 
 - [ ] **Step 1 — RED.**
@@ -413,10 +430,17 @@ it("offers a waiting build once and never again after dismissal", () => {
   expect(shouldOfferUpdate({ waiting: true, dismissedBuild: "b8b8" }, "c9c9")).toBe(true);
   expect(shouldOfferUpdate({ waiting: false, dismissedBuild: null }, "b8b8")).toBe(false);
 });
-it("reloads exactly once per build hash per session", () => {
+it("never reloads an unconfirmed build — the first-visit claim() fires no reload", () => {
   const session = memoryStore();
+  expect(shouldReloadNow("b8b8", session)).toBe(false);
+  expect(shouldReloadNow("b8b8", session)).toBe(false);
+});
+it("reloads exactly once after a gesture confirms that build", () => {
+  const session = memoryStore();
+  markConfirmed("b8b8", session);
   expect(shouldReloadNow("b8b8", session)).toBe(true);
   expect(shouldReloadNow("b8b8", session)).toBe(false);
+  markConfirmed("c9c9", session);
   expect(shouldReloadNow("c9c9", session)).toBe(true);
 });
 it("checks at boot and at most once per hour on visibility", () => {
@@ -432,11 +456,11 @@ it("names the dismissal key under the app prefix", () => {
 
 - [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.update.test.ts` → FAIL.
 
-- [ ] **Step 3 — GREEN.** Implement the four decisions only; the browser wiring (`register`, `message`, `controllerchange`) belongs to Task 15 and must call `shouldReloadNow` before any `location.reload()`.
+- [ ] **Step 3 — GREEN.** Implement the decisions only; the browser wiring (`register`, `message`, `controllerchange`) belongs to Task 15. Two markers, both under `lucky-elsa.`, both in `sessionStorage`: `confirmKey(buildHash)` written by `markConfirmed` **before** the page posts `SKIP_WAITING`, and `reloadGuardKey(buildHash)` written by `shouldReloadNow`. A reload is therefore impossible without a prior gesture, which is what makes the first-visit `clients.claim()` harmless.
 
 - [ ] **Step 4 — Verify green.** Same command → PASS, 100 % branches.
 
-- [ ] **Step 5 — Commit.** `feat(#19): offer a waiting build once and reload only once`
+- [ ] **Step 5 — Commit.** `feat(#19): reload only after a confirmed build, and only once`
 
 ---
 
@@ -578,7 +602,7 @@ it.each([
 
 - [ ] **Step 3 — GREEN the project.** The four existing projects keep `testDir: "tests/e2e"` and gain `testIgnore: ["**/pwa/**"]` — without it, `tests/e2e/pwa/*` is collected under `serviceWorkers: "block"` and every PWA row fails for the wrong reason. Add the `pwa` project with `testDir: "tests/e2e/pwa"`, `testIgnore: []`, `workers: 1`, `retries: 0`, `serviceWorkers: "allow"`, `baseURL` from `ELSA_PWA_PORT`, and a second `webServer` entry with `reuseExistingServer: false`. Validate the port the way `playwright.config.ts` already validates `ELSA_E2E_PORT`.
 
-- [ ] **Step 4 — RED then GREEN E-PWA-01.** In `offline.spec.ts`: fresh context → `goto("/")` → register the worker from the spec → `waitForController` → assert `elsa-precache-fixture-a` holds `index.html` and one hashed asset → `goOffline` → `reload()` → assert `/` renders with a non-empty `#app`, `performance.getEntriesByType("navigation").length === 1`, and zero console errors. Run: `$env:ELSA_PWA_PORT=4191; npx playwright test --project=pwa tests/e2e/pwa/offline.spec.ts` (POSIX: `ELSA_PWA_PORT=4191 npx playwright test …`) → FAIL: the worker exists but has no `fetch` handler, so the offline reload rejects. GREEN is `handleShell`. The copy row (`state.offline.nocache`) is Task 19.
+- [ ] **Step 4 — RED then GREEN E-PWA-01.** In `offline.spec.ts`: fresh context → `goto("/")` → register the worker from the spec → `waitForController` → assert `elsa-precache-fixture-a` holds `index.html` and one hashed asset → `goOffline` → record `performance.timeOrigin` → `reload()` → assert `/` renders with a non-empty `#app`, `timeOrigin` is **different** (a real reload happened, not a cached document reused in place), and zero console errors. Run: `$env:ELSA_PWA_PORT=4191; npx playwright test --project=pwa tests/e2e/pwa/offline.spec.ts` (POSIX: `ELSA_PWA_PORT=4191 npx playwright test …`) → FAIL: the worker exists but has no `fetch` handler, so the offline reload rejects. GREEN is `handleShell`. The copy row (`state.offline.nocache`) is Task 19.
 
 - [ ] **Step 5 — Commit.** `test(#19): two-build fixture origin, its own port, and the offline shell row`
 
@@ -655,18 +679,18 @@ expect(await cachedKeys(page)).not.toContain("/photos.php?image=huge.jpg&size=de
 - Create: `tests/e2e/pwa/registration.spec.ts`
 
 **Interfaces:**
-- Produces: `bootPwa(win?: Window): void` — attaches the two `beforeinstallprompt`/`appinstalled` listeners immediately, then `requestIdleCallback` (2 s fallback) imports `register.ts` and registers with `{ scope: "/", updateViaCache: "none" }`; `startUpdateLoop(reg, { buildHash, session, now })` (boot plus `visibilitychange` → visible, gated by `updateCheckDue`), `confirmUpdate(reg)` posting `{ type: SKIP_WAITING }`, and `onControllerChange` calling `shouldReloadNow` before the one `location.reload()`.
-- Consumes: Task 8's decisions.
+- Produces: `bootPwa(win?: Window): void` — attaches the two `beforeinstallprompt`/`appinstalled` listeners immediately, then `requestIdleCallback` (2 s fallback) imports `register.ts` and registers with `{ scope: "/", updateViaCache: "none" }`; `startUpdateLoop(reg, { buildHash, session, now })` (boot plus `visibilitychange` → visible, gated by `updateCheckDue`); `confirmUpdate(reg, { buildHash, session })` — calls `markConfirmed` (Task 8) **first**, then posts `{ type: SKIP_WAITING }`; and `onControllerChange` → `shouldReloadNow(buildHash, session)` → `location.reload()` only when it returns true.
+- Consumes: Task 8's `markConfirmed`, `shouldReloadNow`, `updateCheckDue`.
 
-- [ ] **Step 1 — RED.** E-PWA-04 (page half) in `registration.spec.ts`: after a full load, `await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.active?.scriptURL ?? null))` equals the origin's `/sw.js` — before this task the app never registers, so the assertion fails on `null` (no timeout). A second row asserts no `sw.js` entry appears in `performance.getEntriesByType("resource")` before the LCP entry's `startTime`. Run: `npx playwright test --project=pwa tests/e2e/pwa/registration.spec.ts` → FAIL, `null`.
+- [ ] **Step 1 — RED.** E-PWA-04 (page half) in `registration.spec.ts`: after a full load, `await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.active?.scriptURL ?? null))` equals the origin's `/sw.js` — before this task the app never registers, so the assertion fails on `null` (no timeout). A second row asserts no `sw.js` entry appears in `performance.getEntriesByType("resource")` before the LCP entry's `startTime`. A third row is the ADR-0009 §6 invariant: capture `performance.timeOrigin` after the first `clients.claim()` has landed, wait for the worker to be `active`, and assert `timeOrigin` is **unchanged** — a first visit must not reload itself. Run: `npx playwright test --project=pwa tests/e2e/pwa/registration.spec.ts` → FAIL, `null`.
 
-- [ ] **Step 2 — GREEN.** Register only after idle; the message is posted from `confirmUpdate` only. The offline row from Task 12 must stay green (the spec registers itself, so it is unaffected).
+- [ ] **Step 2 — GREEN.** Register only after idle. `confirmUpdate` writes the confirm marker before it posts the message, and `onControllerChange` reloads only when `shouldReloadNow` says so — so a `controllerchange` from `clients.claim()` (or from a build nobody confirmed) cannot replace the document. The offline row from Task 12 must stay green (the spec registers itself, so it is unaffected).
 
-- [ ] **Step 3 — Verify.** Same command → PASS, 2 tests. Then `npx playwright test --project=pwa tests/e2e/pwa/offline.spec.ts` → still PASS.
+- [ ] **Step 3 — Verify.** Same command → PASS, 3 tests. Then `npx playwright test --project=pwa tests/e2e/pwa/offline.spec.ts` → still PASS, and assert there that the explicit `reload()` **does** change `timeOrigin` (a vacuous reload assertion is what hid the defect).
 
-- [ ] **Step 4 — Seed the failure.** Register at module top level (no idle) for one run; the resource-timing row must fail. Revert.
+- [ ] **Step 4 — Seed the failure.** Remove the confirm-marker check (`if (true)` at `shouldReloadNow`'s first line) and reload on every `controllerchange`: the `timeOrigin` row must fail on the first visit. Revert.
 
-- [ ] **Step 5 — Commit.** `feat(#19): register after first paint and reload only on confirmation`
+- [ ] **Step 5 — Commit.** `feat(#19): register after first paint and reload only a confirmed build`
 
 ---
 
@@ -745,7 +769,7 @@ it("stays inside its character cap", () => { /* caps table above */ });
 
 - [ ] **Step 1 — RED (install).** E-PWA-07: visit 1 → all three rows render with empty text, no `dialog[open]`, `#live-status` empty; dispatch a synthetic `beforeinstallprompt` (a `new Event` with `prompt` and `userChoice` attached) and reload → visit 2 shows exactly one install row, `prompt()` fires only on the row's click (instrumented), dismissal removes it permanently across reloads and a locale switch; standalone via `addInitScript` on `matchMedia("(display-mode: standalone)")` shows nothing; iOS `addInitScript` shows the sheet once, `Escape` closes it and focus returns to the row's control. Plus `tests/unit/pwa-surfaces.test.ts`: the stylesheet declares no `animation`/`transition` on `[data-pwa-row]`. Run: `npx playwright test --project=pwa tests/e2e/pwa/install.spec.ts` → FAIL.
 
-- [ ] **Step 2 — RED (update).** E-PWA-04 UI rows in `update.spec.ts`: after `deployBuildB`, the update row appears with `update.ready` and its two controls; **no reload** — `data-version` still A, `performance.getEntriesByType("navigation").length === 1`; a spy on `registration.waiting.postMessage` sees zero calls before the row's reload; dismiss → the row is gone, stays gone for that build across reloads, returns once for build C; confirm → exactly one reload, `data-version` is B, and a second `controllerchange` does not reload again. Run: `npx playwright test --project=pwa tests/e2e/pwa/update.spec.ts` → FAIL.
+- [ ] **Step 2 — RED (update).** E-PWA-04 UI rows in `update.spec.ts`: record `performance.timeOrigin` and a `window` marker before the deploy; after `deployBuildB`, the update row appears with `update.ready` and its two controls; **no reload** — `data-version` still A and `timeOrigin` unchanged (a per-document entry count would be 1 again after any reload, so it proves nothing); a spy on `registration.waiting.postMessage` sees zero calls before the row's reload; dismiss → the row is gone, stays gone for that build across reloads, returns once for build C; confirm → exactly one reload (`timeOrigin` changes), `data-version` is B, and a second `controllerchange` does not reload again (`timeOrigin` stays at the new value). Run: `npx playwright test --project=pwa tests/e2e/pwa/update.spec.ts` → FAIL.
 
 - [ ] **Step 3 — GREEN.** The store boots `bootPwa` on mount, increments the visit once per tab session, exposes facts, and starts the update loop. The component renders rows from state and calls the handlers. Reserved heights come from the token spacing scale, `font-size` from `--elsa-font-sizes-md`, colour `--elsa-colors-muted` (not `quiet`) so contrast stays above 4.5:1.
 
@@ -810,9 +834,9 @@ it("stays inside its character cap", () => { /* caps table above */ });
 **Interfaces:**
 - Consumes: Task 15's registration; #15's pack surface (a stable marker on the open pack, the reveal completion announcement).
 
-- [ ] **Step 1 — Write the two rows.** (Green on a correct tree — this task is the regression net, not a TDD cycle. Its evidence is the two seeded failures in Step 2.) The pack row: open a pack, leave it mid-reveal, `deployBuildB`, wait for `waiting` → the pack's DOM node identity is unchanged (a marker attribute set before deploy is still there), the reveal completes, `data-version` is still A, navigation count is 1, and the update row is visible but not activated. The source scan, `tests/unit/pwa-no-forced-reload.test.ts`, asserts over the tracked tree: exactly one `skipWaiting(` call site and it sits in `src/sw/sw.ts` inside the `SKIP_WAITING` message branch; no `location.reload()` outside `src/lib/pwa/register.ts`; no `registerType: "autoUpdate"` (either quote style) in `vite.config.ts`; no `controllerchange` listener outside `register.ts`.
+- [ ] **Step 1 — Write the two rows.** (Green on a correct tree — this task is the regression net, not a TDD cycle. Its evidence is the two seeded failures in Step 2.) The pack row: record `performance.timeOrigin` and a marker on the open pack, then open a pack, leave it mid-reveal, `deployBuildB`, wait for `waiting` → the pack's DOM node identity is unchanged (the marker is still there), the reveal completes, `data-version` is still A, `timeOrigin` is unchanged (the document was not replaced), and the update row is visible but not activated. The source scan, `tests/unit/pwa-no-forced-reload.test.ts`, asserts over the tracked tree: exactly one `skipWaiting(` call site and it sits in `src/sw/sw.ts` inside the `SKIP_WAITING` message branch; no `location.reload()` outside `src/lib/pwa/register.ts`; no `registerType: "autoUpdate"` (either quote style) in `vite.config.ts`; no `controllerchange` listener outside `register.ts`.
 
-- [ ] **Step 2 — Prove both can fail (mutation, then revert).** (a) Add `window.location.reload()` to `App.svelte` for one run → the scan fails naming the file and line; revert. (b) Call `skipWaiting()` inside the worker's `install` handler → the pack row fails on `data-version` and the scan fails on the call-site count; revert. Paste both failure outputs into the commit body. Until these two mutations are shown, the task has not proved anything.
+- [ ] **Step 2 — Prove both can fail (mutation, then revert).** (a) Add `window.location.reload()` to `App.svelte` for one run → the scan fails naming the file and line; revert. (b) Call `skipWaiting()` inside the worker's `install` handler → the pack row fails on `data-version` and `timeOrigin`, and the scan fails on the call-site count; revert. Paste both failure outputs into the commit body. Until these two mutations are shown, the task has not proved anything.
 
 - [ ] **Step 3 — Verify.** `npx vitest run --project unit tests/unit/pwa-no-forced-reload.test.ts` and `npx playwright test --project=pwa tests/e2e/pwa/update.spec.ts` → PASS on the restored tree. If a row fails without a mutation, the defect is in the reload path (Task 15) or the pack's stability (#15), not the test.
 
@@ -831,9 +855,9 @@ it("stays inside its character cap", () => { /* caps table above */ });
 - Produces: the script refuses a stage that lacks `sw.js`, `manifest.webmanifest` or `icons/`; asserts every `"url":"…"` in the staged `sw.js` exists in the stage; keeps `index.html` last and `sw.js` after all asset and metadata files; prints the rank order it will use.
 - Consumes: Task 11's build shape.
 
-- [ ] **Step 1 — RED.** New describe in `tests/unit/deploy-ionos.test.ts`: a fixture build without `sw.js` → `deploy-ionos: sw.js is missing from the stage`; a `sw.js` naming `assets/missing.js` → `precaches a file that is not in the stage`; a clean fixture → the printed plan lists `assets/*`, `fonts/*`, `icons/*`, `manifest.webmanifest`, then `sw.js`, then `index.html`, and no other order. Run: `npx vitest run --project unit tests/unit/deploy-ionos.test.ts` → FAIL (the script has no such check; the fixture also needs the three new paths).
+- [ ] **Step 1 — RED.** New describe in `tests/unit/deploy-ionos.test.ts`: a fixture whose `sw.js` names `assets/missing.js` → `precaches a file that is not in the stage`; a fixture build that omits `sw.js` → `deploy-ionos: sw.js is missing from the stage`; the clean fixture → the printed plan lists `assets/*`, `fonts/*`, `icons/*`, `manifest.webmanifest`, then `sw.js`, then `index.html`, and no other order. The fixture already emits `dist/sw.js`, `dist/manifest.webmanifest` and `dist/icons/icon-192.png`, and already asserts `assets < sw.js < index.html`; what is missing is a precache manifest literal inside its `sw.js` and the script's completeness check. Run: `npx vitest run --project unit tests/unit/deploy-ionos.test.ts` → FAIL (the script has no such check yet).
 
-- [ ] **Step 2 — GREEN.** Extend the fixture's build emitter with `sw.js` (a literal manifest), `manifest.webmanifest` and one icon; add the three checks to the script after the existing manifest checks and before `write_plan`; keep the no-delete assertions untouched.
+- [ ] **Step 2 — GREEN.** Extend the fixture through the existing `FIXTURE_BUILD` switch (the one that already emits `dist/photos/`): `sw-dangling` writes `sw.js` with `"url":"assets/missing.js"`, `sw-missing` omits `sw.js`, and the normal build gives `sw.js` a one-entry manifest literal naming `assets/app-abc123.js`. Add the three checks to the script after the existing manifest checks and before `write_plan`; keep the no-delete assertions untouched.
 
 - [ ] **Step 3 — Verify green.** Same command → PASS. Then run `sh scripts/deploy-ionos.sh --dry-run` on the real tree and paste the order.
 
@@ -893,7 +917,7 @@ it("stays inside its character cap", () => { /* caps table above */ });
 **Interfaces:**
 - Consumes: Task 11's identity, Task 12's helpers, Task 15's deferral, `docs/audits/perf-baseline.md`'s method.
 
-- [ ] **Step 1 — RED.** Three measurements: (a) `performance.getEntriesByType("resource")` contains no `sw.js` whose `startTime` is earlier than the buffered LCP entry's `startTime`; (b) a repeat visit offline issues zero shell requests and one navigation entry; (c) precache and worker bytes read from `node scripts/pwa-gate.mjs` output. Record the measured values.
+- [ ] **Step 1 — RED.** Three measurements: (a) `performance.getEntriesByType("resource")` contains no `sw.js` whose `startTime` is earlier than the buffered LCP entry's `startTime`; (b) a repeat visit with the context offline renders the shell from the precache with **zero** shell network requests (counted from Playwright's request log; no navigation-entry claim, which would be 1 either way); (c) precache and worker bytes read from `node scripts/pwa-gate.mjs` output. Record the measured values.
 
 - [ ] **Step 2 — Verify red.** Temporarily import `register.ts` statically in `main.ts`: row (a) must fail. Restore.
 
@@ -964,7 +988,7 @@ it("stays inside its character cap", () => { /* caps table above */ });
 
 - [ ] **Step 1 — Write the spec.** `const cdp = await context.newCDPSession(page)`, `await cdp.send("Page.enable")`, `const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors")` → `expect(installabilityErrors).toEqual([])`; then `Page.getAppManifest` → `expect(manifest.errors).toEqual([])` and `expect(manifest.url).toContain("/manifest.webmanifest")`.
 
-- [ ] **Step 2 — RED (seeded, mandatory).** Remove the `512x512` `maskable` entry from `dist/manifest.webmanifest` (a one-line edit to the built artefact; `npm run build` restores it) and run `npx playwright test --project=pwa tests/e2e/pwa/installability.spec.ts`. Expected: FAIL, with the browser's own reason string naming the maskable icon — the same shape Task 24 Step 2 and Task 20 Step 2 use. Without this step the spec's first run proves nothing.
+- [ ] **Step 2 — RED (seeded, mandatory).** Remove the `192x192` `any` entry from `dist/manifest.webmanifest` (a one-line edit to the built artefact; `npm run build` restores it) and run `npx playwright test --project=pwa tests/e2e/pwa/installability.spec.ts`. Expected: FAIL, with the browser's own reason naming the missing 192 icon. The seed must be a **required** icon: Chrome's installability criteria are a 192 and a 512 icon — `maskable` is a Lighthouse audit, not an installability error, so deleting the maskable entry leaves `installabilityErrors` at `[]` and proves nothing. A 404 target for the 192 entry is the second acceptable seed. Without this step the spec's first run proves nothing.
 
 - [ ] **Step 3 — Restore and verify green.** `npm run build && npx playwright test --project=pwa tests/e2e/pwa/installability.spec.ts` → PASS. If the array is non-empty, the defect is in the manifest or an icon (Tasks 3, 10, 11) — fix there, never by relaxing the assertion to "not more than N errors".
 
@@ -997,7 +1021,8 @@ it("stays inside its character cap", () => { /* caps table above */ });
 ## Self-Review
 
 - **Spec coverage.** ADR-0009 §1 scope: installable (3, 10, 11, 27), offline shell (11, 12), offline collection snapshot (2, 13, 19), offline derivatives (14), update prompt (8, 15, 17, 20), install offer (7, 17). §4 cache schema and §9 admission: 1, 2, 4, 6, 14, 26. §5 strategies: 5. §6 lifecycle: 11, 15. §7 taxonomy: 19 (cold/warm/stale/image-miss) plus `update-waiting` (17) and `online-restored` (19). §8 install: 7, 17. §9 privacy: 4, 14, 18, 26. §10 degradation: 18 (quota path is the evictive insert in 6/14) and 19 (shell-cold). Performance rows: 9, 11, 22, 24. Deploy: 21. Gate 10 and #25: 23, 28. A11y Standard audit: 25. Test-plan §6.12 IDs E-PWA-01..12 all have an owning task: 12 (01 shell), 19 (01 copy, 02, 03), 17 (04 UI, 07), 13 (12), 14 (05, 06), 18 (09), 10 + 11 (10), 26 (08), 27 (11), 20 (04 pack). Two spec paths deviate from §6.12 and say so in their tasks: E-PWA-10 is a script plus a Vitest case over a fixture directory (Task 10), E-PWA-11 is `installability.spec.ts` because it is a CDP probe (Task 27).
-- **Every RED is reachable.** Task 23's RED is a new `ci-gates.mjs` rule, because the old one only inspected `enforced` gates. Task 12's RED is a missing `fetch` handler (the spec registers the worker itself). Task 15's RED is `getRegistration()` returning `null`. Three tasks prove an assertion that is green on a correct tree by **mutation**, and say so in the step: Task 20 (add `location.reload()`, call `skipWaiting()` at install), Task 24 (register statically), Task 27 (delete the maskable icon from the built manifest). No step claims a failure the code path cannot produce, and no task calls a green run a RED.
+- **Every RED is reachable.** Task 23's RED is a new `ci-gates.mjs` rule, because the old one only inspected `enforced` gates. Task 12's RED is a missing `fetch` handler (the spec registers the worker itself). Task 15's RED is `getRegistration()` returning `null` plus a `timeOrigin` row that fails if `clients.claim()` can reload the first visit. Three tasks prove an assertion that is green on a correct tree by **mutation**, and say so in the step: Task 20 (add `location.reload()`, call `skipWaiting()` at install), Task 24 (register statically), Task 27 (remove the **192 `any`** entry from the built manifest — a required icon; the maskable entry is a Lighthouse audit and would leave `installabilityErrors` empty). No step claims a failure the code path cannot produce, and no task calls a green run a RED.
+- **No vacuous document-identity assertion.** A per-document `getEntriesByType("navigation").length` is 1 before and after any reload, so it cannot detect one. Tasks 12, 15, 17 and 20 assert `performance.timeOrigin` (changed after an explicit reload, unchanged when no reload may happen), which is the only in-page signal that the document was replaced.
 - **Interfaces named once.** `LIMITS`/`ceilingFor` (1) feed 4, 6, 14, 22; `dataCacheNames` and `CatalogueSnapshot` (2) feed 11, 13, 14, 18; `MANIFEST`/`MANIFEST_ICONS`/`APPLE_TOUCH_ICON` (3) feed 10, 11; `shouldCache`/`isDerivativeUrl` (4), `pickStrategy`/`cacheKey` (5), `planEvictions` (6) feed 14, 26; `updateCheckDue`/`shouldReloadNow` (8) feed 15; `KeyValueStore` (7) feeds 8. No later task re-declares an earlier name.
 - **Project isolation.** The four existing Playwright projects gain `testIgnore: ["**/pwa/**"]` in Task 12, so no PWA row is ever collected under `serviceWorkers: "block"`; the `pwa` project owns the directory.
 - **Review Focus.** Each of the five lines names its task and test; none is left to a reviewer's memory.
