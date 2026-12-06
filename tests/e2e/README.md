@@ -12,11 +12,13 @@ ELSA_E2E_PORT=4199 npm run e2e  # per-worktree port
 npm run axe                     # Chromium only, a11y.axe.spec.ts
 ```
 
-- **CI status:** `axe` is an enforced gate (green). `e2e` is **pending** (#127):
-  the #81 metric-matched Chivo fallback measures 11 px wider and CLS 0.044 on
-  ubuntu-latest, so the four-project suite is green on Windows but not yet
-  red-free in CI. The suite is not skipped or narrowed to hide that; #127 owns
-  the platform measurement and the fix.
+- **CI status:** both browser gates are **enforced**. `axe` (Chromium) and `e2e`
+  (all four projects) run in CI on `ubuntu-latest`; #127 measured the Linux platform
+  rather than arguing about it (see `docs/audits/m1-lcp-fetch.md` §127) and fixed the
+  two defects it found: the Ultra fallback was dead there (`local("Georgia")` does not
+  resolve through fontconfig aliases) and FreeType hinting, not the face, produced the
+  11 px Chivo residual. Chromium runs unhinted so the metric assertion measures
+  advances rather than the pixel grid; the CLS rows are unchanged.
 - **Port**: `ELSA_E2E_PORT` overrides 4173.
 - **Server reuse is off** unless `PLAYWRIGHT_REUSE_SERVER=1`. A foreign listener
   therefore fails the run instead of answering with another worktree's `dist/` —

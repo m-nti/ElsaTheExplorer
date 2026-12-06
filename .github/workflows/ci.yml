@@ -123,9 +123,8 @@ jobs:
         run: npm run gate:fonts
 
   # Gate 8 (docs/test-plan.md §8.1) needs a built app and a browser, so it gets
-  # its own job. Gate 7 (`e2e`) stays **pending** (#127): the #81 metric-matched
-  # Chivo fallback measures 11 px wider and CLS 0.044 on ubuntu-latest, so the
-  # four-project suite is not red-free in CI yet even though it is green locally.
+  # its own job, separate from gate 7 (`e2e`) so an a11y regression is
+  # attributable in the run UI without reading traces.
   axe:
     name: axe
     runs-on: ubuntu-latest
@@ -156,6 +155,62 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-axe-report
+          path: |
+            reports/playwright-html
+            reports/playwright.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Gate 7 (docs/test-plan.md §8.1): the four-project suite on the platform that
+  # found the fallback contract's holes. #127 measured ubuntu-latest instead of
+  # arguing about it: Chromium's `local()` does not honour fontconfig aliases, so
+  # `local("Georgia")` rejected and the wordmark first painted in DejaVu Serif
+  # (CLS 0.044); `local("Liberation Sans")` does resolve, and the residual 11 px
+  # was FreeType hinting, not the face. Both are fixed in the token layer and the
+  # Chromium launch options; this job is the measurement that keeps them fixed.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+          cache: npm
+
+      # ~320 MB of Chromium + WebKit that only changes when Playwright does. The
+      # `--with-deps` apt packages are not cached: they are seconds of work, and a
+      # stale package cache is a worse failure than a fresh `apt-get`.
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: playwright-${{ runner.os }}-
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      # `npm run e2e` builds first (`pree2e`), then runs all four projects. The
+      # webServer is `vite preview` on a per-run port, so a leftover listener can
+      # never answer with another build.
+      - name: Playwright suite (four projects)
+        run: npm run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-e2e-report
           path: |
             reports/playwright-html
             reports/playwright.xml

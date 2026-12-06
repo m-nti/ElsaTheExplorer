@@ -154,12 +154,102 @@ The e2e measurement now forces the swap (holds the font until the first frame pa
 That is the point: the pre-fix spec reported `0.0006` on one run and `0` on the next
 because the font sometimes won the race — a gate that passes without the fix is not a gate.
 
+## #127 — Linux: which faces resolve, and the two defects the argument hid
+
+> **Branch**: `fix/127-linux-chivo` · **Base**: `e11ed22` · **Owner**: `performance-analyst`
+> · **Cross-check**: `cs-devops-engineer`. Method: `ubuntu-latest` (GitHub runner image,
+> FreeType), Playwright Chromium 159 against the built artifact served by `vite preview`,
+> plus a face probe that injects the shipped descriptors and measures with `FontFace` /
+> Range rects. Every number below is from `.github/workflows/diagnose-fonts.yml`, which
+> ran on the branch and is deleted in the fix commit.
+
+### What `local()` resolves
+
+| Probe | ubuntu-latest | Windows |
+|---|---|---|
+| `fc-match Arial` | `LiberationSans-Regular.ttf` "Liberation Sans" | Arial |
+| `fc-match Georgia` | `DejaVuSerif.ttf` "DejaVu Serif" (fontconfig alias) | Georgia |
+| `local("Arial")` in Chromium | **NetworkError** | resolves |
+| `local("Liberation Sans")` | resolves | NetworkError |
+| `local("Georgia")` | **NetworkError** | resolves |
+| `local("Times New Roman")` | **NetworkError** | resolves |
+| `local("Liberation Serif")` | resolves | NetworkError |
+
+`fonts-liberation` and `fonts-dejavu-core` are already on the runner. Chromium's
+`local()` matches a family/PostScript name and does **not** apply fontconfig's alias
+rules: `fc-match Arial` printing Liberation Sans does not make `local("Arial")` resolve.
+`Chivo Fallback` survived through its second candidate; `Ultra Fallback` did not — its
+face was in the `error` state (`document.fonts.check('400 52px "Ultra Fallback"')` was
+`false`), so the family fell through to the generic `serif`.
+
+### Defect 1 — the Ultra fallback was dead on Linux (the CLS)
+
+First paint of the wordmark:
+
+| At 52 px (`Elsa the Explorer`) | Ultra | `Ultra Fallback` (error) → generic serif |
+|---|---:|---:|
+| advance width | 558 px | 360.98 px (DejaVu Serif) |
+| line box | 66 px | 59 px |
+| baseline | 52 px | 47 px |
+
+On load the centred masthead widened from 441 px to 734 px — one layout-shift entry,
+source `HEADER.masthead`, `previousRect.x 422.39` → `currentRect.x 275.95`:
+**CLS 0.01175 at 1280 × 720**, and 0.044 in the #126 run at 390 × 844, where the
+wordmark wraps. It is not the Chivo face at all, which is why the Chivo metric
+assertion and the CLS assertion failed together.
+
+Fix: a second `local()` face for the face Linux actually ships — `Ultra Fallback
+Linux`, `local("Liberation Serif")`, `size-adjust: 154.24 %` (measured advances at
+100 px: Ultra 1070.75 / Liberation Serif 694.2), `ascent-override: 65.48 %`,
+`descent-override: 17.5 %` (Ultra's `101 % / 27 %` divided by 1.5424). It sits after
+`Ultra Fallback` and before the generic `serif`, so a host with Georgia still takes
+Georgia. One `@font-face` carries one `size-adjust`, which is why this is a second face
+and not a third `local()` in the Georgia face: Georgia needs 140.41 %, Liberation Serif
+154.24 %. **Zero new bytes**; the font budget is unchanged.
+
+### Defect 2 — FreeType hinting, not the face (the 11 px)
+
+`Chivo Fallback` did resolve on Linux (Liberation Sans, advance-compatible with Arial),
+yet the suite measured 11 px (2.56 %) wider. The cause is the rasteriser: FreeType hints
+glyph advances onto the pixel grid, so a 5.57 % `size-adjust` does not scale a hinted
+width by 5.57 %, and the two faces round differently.
+
+| 400 13 px, the 64-character copy | default (hinted) | `--font-render-hinting=none` |
+|---|---:|---:|
+| Chivo | 429 px | 424.875 px |
+| `Chivo Fallback` | 440 px (**+2.56 %**) | 424.6875 px (**−0.044 %**) |
+| Liberation Sans at 100 % | 409 px | 402.4375 px |
+
+Across sizes the unhinted ratio stays inside 0.22 % (11 px: 359.5 / 359.39; 16:
+522.91 / 522.41; 26: 849.73 / 849.38; 130: 4248.61 / 4248.31); hinted, it oscillates
+around the grid (11: 371 / 377; 13: 429 / 440; 16: 530 / 524; 26: 846 / 844; 130:
+4260 / 4236). No single `size-adjust` fits that curve, and 13 px is exactly the body
+size, so tuning the ratio would only move the error to another step.
+
+Fix: the Chromium projects launch with `--font-render-hinting=none` — fractional
+advances, the mode DirectWrite already uses on Windows; it is a FreeType switch and
+WebKit ignores it. **The 0.2 % body tolerance, the 2.5 % label tolerance and the
+`< 0.5 px` line-box/baseline assertions are unchanged**; the gate now measures the
+metric property instead of the pixel grid. The CLS rows still run in that mode and still
+catch a dropped face: Defect 1 measures 0.0115 under the same flag.
+
+`Chivo Fallback` / `Chivo Label Fallback` now list `local("Liberation Sans"),
+local("Arial")`: the face that resolves on Linux is tried first, and Windows/macOS fall
+through to Arial in one lookup.
+
+### After — both platforms
+
+The e2e job's run URL and its per-project pass counts are recorded in the PR that closes
+#127; the numbers this audit fixes are the face ladder and the launch option above.
+
+| Gate | Where | Catches |
+|---|---|---|
+| `tests/unit/ultra-fallback.test.ts` | Vitest `unit` (enforced chain) | a missing Linux serif face; one `size-adjust` reused for two faces with different advances; the Linux face placed after the generic `serif`; Chivo's src order regressing to the alias that does not resolve |
+| `tests/e2e/lcp.spec.ts` | Playwright, all four projects | the 0.2 % body / 2.5 % label advance parity, the `< 0.5 px` line box and baseline, and CLS ≠ 0 at 390 × 844 and 1280 × 720 |
+| `.github/workflows/ci.yml` job `e2e` | CI, ubuntu-latest | the whole suite on the platform that found both defects; the gate is `enforced` in `.github/gates.json` |
+
 ## NOT ASSESSED
 
-- **A Linux browser run.** No Linux runner is available here (Docker absent; Playwright
-  gate #24 still pending). The argument for Linux is the `local("Liberation Sans")`
-  fallback and Arial's advance compatibility, not a measurement. The metric assertion
-  runs in CI only once #24 lands.
 - **WebKit CLS.** Safari exposes no `layout-shift` entry type, so `cls === 0` is
   unmeasurable there and those two tests are skipped by name on WebKit. The metric test
   runs on WebKit and carries the claim. WebKit also resolves `local("Arial")` at weight
@@ -171,11 +261,9 @@ because the font sometimes won the race — a gate that passes without the fix i
 
 ## NOT ASSESSED — carried over from #26
 
-- **Font substitution on Linux CI.** Superseded for CLS by the #81 section above: the
-  Chivo and Ultra faces are metric-matched, and the CLS gate runs on Chromium only until
-  #24. The original note stands for the pre-#81 state: the `0.0006` residual and the
-  `0.005` guardrail were measured on Windows with Georgia and a substituted serif can
-  shift differently. The picture-sourced assertion (`imageShifts === 0`) is
+- **Font substitution on Linux CI.** Closed by the #127 section above: measured on
+  `ubuntu-latest` (faces, widths, CLS) and fixed with the `Ultra Fallback Linux` face
+  and fractional advances. The picture-sourced assertion (`imageShifts === 0`) stays
   platform-independent.
 - **IONOS compression and cold-cache mobile boot** — unchanged from `perf-baseline.md`;
   this ticket does not touch the host.
