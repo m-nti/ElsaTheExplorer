@@ -1,6 +1,6 @@
 # ADR-0010: Accessibility runtime — two live regions, one announcer, one focus-return map, one motion gate
 
-- **Status**: **Accepted (owner decision, 2026-11-22 — the owner delegated the remaining decisions: `docs/decisions.md` intro and D-08)**
+- **Status**: **Accepted (owner decision, 2026-11-22 — the owner delegated the remaining decisions: `docs/decisions.md` intro and D-08)** — amended **A-1** (2026-12-06, ticket #17): the `role="button"` exhibit is the one `Enter`/`Space` carve-out (§5)
 - **Deciders**: owner (final), technical-director (author), accessibility-specialist (owner: assistive behaviour, screen-reader support matrix), ux-designer (owner: interaction patterns)
 - **Review**: accessibility-specialist (domain review), `cs-accessibility-engineer` (cross-check), `cs-architecture-reviewer` (cross-document consistency)
 - **Amends**: `docs/architecture.md` — the "Accessibility Architecture" table and the `a11y/announcer.svelte.ts` / `a11y/motion.svelte.ts` sketch under "Stores"; `design/accessibility-requirements.md` — the "Keyboard completeness" skip-link target (superseded by `design/copy/copy-deck.md` §11 D17) and the share-status row's carrier; `design/copy/copy-deck.md` §8 — the region count and the share-status owner; `design/ux/interaction-patterns.md` — the share-status carrier (Share Button, "Live Region Announcement") and the tilt module's motion source; `design/ux/card-detail.md` — the status line is plain text; `design/ux/stage-landing.md` — `#stage` gains `tabindex="-1"` and the empty CTA becomes genuinely `disabled`; `docs/test-plan.md` — E-KBD-01's skip-link wording and E-FOC-13's re-render paths
@@ -286,6 +286,14 @@ never a listener per element).
 path on the focused `<button>`, and the resolver returns `null` for them instead of binding a second
 time. A runtime that re-implements activation is a runtime that can break it.
 
+**A-1 — the `role="button"` exhibit carve-out (2026-12-06, ticket #17).** The reading room's exhibit
+is a `role="button"` container, not a native `<button>`: it must contain the card's heading and
+paragraph content, which a `<button>` may not. It therefore has no browser click path for `Enter` or
+`Space`. The resolver gains exactly one row for that shape — `Enter`/`Space` → flip **only when the
+event target is the exhibit** (`onExhibit`) — and nothing else: every real `<button>` still activates
+natively and the resolver returns `null` for it. This is a carve-out for one non-native control, not
+a licence to re-implement activation; the verification row is U-KEYS-04.
+
 - **The grid registers a move handler; it does not bind keys.** It is a composite widget
   (`interaction-patterns`, roving grid) and it is the only thing that knows its geometry, so
   `use:rovingGrid` exposes `move()` and the resolver calls it. The *binding* still exists in one
@@ -399,6 +407,7 @@ their source until then.
 | §5 | Every binding resolves through one table; no `on:keydown` outside `App.svelte` except the grid's `move()` registration | Vitest table test + grep gate | U-KEYS-01 **(new)** |
 | §5 | `↑`/`↓` over the open exhibit returns no tilt action when `reduce === true` | Vitest resolver table, reduced state | U-KEYS-02 **(new)** |
 | §5 | `↑`/`↓` over the open exhibit returns the tilt action (7°, clamped) when `reduce === false` | Vitest resolver table, full-motion state | U-KEYS-03 **(new)** |
+| §5 | On the `role="button"` exhibit, `Enter`/`Space` return the flip action; on any native `<button>` they return `null` | Vitest resolver table, `onExhibit` guard | U-KEYS-04 **(new)** |
 | §5 | The skip link is the first Tab stop, its label equals its destination, activating it focuses `#open-pack` | `tests/e2e/keyboard.spec.ts` §6.2 | E-KBD-01 |
 | §5 | The whole journey is completable without a pointer | keyboard suite | E-KBD-10 |
 | §5 | No type-ahead: letter keys over the grid move nothing (regression guard for §7's non-goal) | keyboard suite, grid focused | E-KBD-11 **(new)** |
