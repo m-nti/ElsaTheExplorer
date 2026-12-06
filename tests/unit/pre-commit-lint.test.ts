@@ -1,9 +1,18 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
-import { HOOK_TEST_TIMEOUT_MS, findPosixShell, gitEnv, makeRepo, runGit, type GitOutput } from "./support/git-fixture";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  FIXTURE_TEST_BUDGET_MS,
+  beginTestBudget,
+  findPosixShell,
+  gitEnv,
+  makeRepo,
+  removeFixture,
+  runGit,
+  runStep,
+  type GitOutput,
+} from "./support/git-fixture";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 /** MSYS `sh` takes a forward-slash path; a POSIX host sees no change. */
@@ -16,12 +25,26 @@ const shell = findPosixShell();
 const shellReason = shell === null ? "no POSIX shell (sh or bash) on this host" : null;
 if (shellReason !== null) console.warn(`[pre-commit-lint] six hook tests skipped — ${shellReason}`);
 /** Skip with a named reason instead of spawning a command that cannot exist here. */
-const hookIt = (title: string, fn: () => void, timeout = HOOK_TEST_TIMEOUT_MS): void => {
+const hookIt = (title: string, fn: () => void, timeout = FIXTURE_TEST_BUDGET_MS): void => {
   if (shell === null) {
     it.skip(`${title} — skipped: ${shellReason}`, () => {});
     return;
   }
   it(title, fn, timeout);
+};
+
+/**
+ * The teardown lock is a Windows behavior: a process whose cwd is a directory blocks
+ * `rmSync` with EPERM. POSIX may unlink a cwd, so `killStepTree` is a win32-only path
+ * (see `support/git-fixture.ts`); asserting a dead grandchild there would test a
+ * behavior the fixture deliberately does not implement.
+ */
+const teardownIt = (title: string, fn: () => void, timeout = FIXTURE_TEST_BUDGET_MS): void => {
+  if (process.platform !== "win32") {
+    it.skip(`${title} — skipped: Windows-only teardown lock (POSIX has no EPERM)`, () => {});
+    return;
+  }
+  hookIt(title, fn, timeout);
 };
 
 /**
@@ -67,7 +90,7 @@ function write(dir: string, relative: string, contents: string): void {
 
 function runHook(dir: string) {
   if (shell === null) throw new Error(`no POSIX shell to run the hook: ${shellReason}`);
-  return spawnSync(shell, [hook], { cwd: dir, env: gitEnv(), encoding: "utf8" });
+  return runStep(shell, [hook], { cwd: dir, env: gitEnv() });
 }
 
 /** The hook may spell a path `./src/a.ts`; compare the path it was given, not its prefix. */
@@ -75,9 +98,30 @@ function paths(passed: string[]): string[] {
   return passed.filter((argument) => !argument.startsWith("--")).map((path) => path.replace(/^\.\//, ""));
 }
 
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Synchronous poll: `runStep` blocks, so the test cannot yield to the event loop. */
+function waitForDead(pid: number, timeoutMs = 10_000): boolean {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isAlive(pid)) return true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  return false;
+}
+
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeFixture(dir);
 });
+
+beforeEach(() => beginTestBudget());
 
 describe("pre-commit lint hook (#103)", () => {
   hookIt("rejects a staged unused import and names the file and line", () => {
@@ -94,7 +138,7 @@ describe("pre-commit lint hook (#103)", () => {
     expect(output).toMatch(/1:\d+\s+error/);
     expect(output).toContain("@typescript-eslint/no-unused-vars");
     expect(output).toContain("commit blocked");
-  });
+  }, FIXTURE_TEST_BUDGET_MS);
 
   hookIt("commits a clean staged change", () => {
     const { dir, git } = fixture();
@@ -105,7 +149,7 @@ describe("pre-commit lint hook (#103)", () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("ESLint on 1 staged file");
-  });
+  }, FIXTURE_TEST_BUDGET_MS);
 
   hookIt("passes an empty lintable stage without starting ESLint", () => {
     const { dir, git, passed } = recorder();
@@ -118,7 +162,7 @@ describe("pre-commit lint hook (#103)", () => {
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
     expect(passed()).toEqual([]);
-  });
+  }, FIXTURE_TEST_BUDGET_MS);
 
   hookIt("ignores an unstaged file that holds an unused variable", () => {
     const { dir, git } = fixture();
@@ -130,7 +174,7 @@ describe("pre-commit lint hook (#103)", () => {
 
     expect(result.status).toBe(0);
     expect(`${result.stdout}${result.stderr}`).not.toContain("no-unused-vars");
-  });
+  }, FIXTURE_TEST_BUDGET_MS);
 
   hookIt("hands ESLint every staged source extension and nothing else", () => {
     const { dir, git, passed } = recorder();
@@ -149,24 +193,55 @@ describe("pre-commit lint hook (#103)", () => {
 
     expect(result.status).toBe(0);
     expect(paths(passed()).sort()).toEqual([...staged, "src/mein hund.ts"].sort());
-  });
+  }, FIXTURE_TEST_BUDGET_MS);
 
   it("is committed executable, so a Linux checkout can run it", () => {
     const listing = runGit(repoRoot, ["ls-files", "-s", ".githooks/pre-commit"]).stdout.trim();
     expect(listing.split(/\s+/)[0]).toBe("100755");
-  });
+  }, FIXTURE_TEST_BUDGET_MS);
 
   it("is installed by the hook-path step of `npm run prepare`", () => {
     const { dir } = makeRepo("precommit-");
     dirs.push(dir);
 
-    const result = spawnSync(process.execPath, [join(repoRoot, "scripts/git-hooks.mjs")], {
+    // `runStep`, not a bare `spawnSync`: a blocked worker cannot be preempted by the test
+    // budget, so every child in this suite carries its own named deadline (#111 review).
+    const result = runStep(process.execPath, [join(repoRoot, "scripts/git-hooks.mjs")], {
       cwd: dir,
       env: gitEnv(),
-      encoding: "utf8",
     });
 
     expect(result.status).toBe(0);
     expect(runGit(dir, ["config", "core.hooksPath"]).stdout.trim()).toBe(".githooks");
-  });
+  }, FIXTURE_TEST_BUDGET_MS);
+});
+
+describe("fixture teardown (#111 B2)", () => {
+  // Regression: at 8-way contention the step deadline fired on `sh` and left its `node`
+  // descendant running with the fixture as cwd, so `afterEach`'s rmSync failed EPERM.
+  // `sh` -> `node` reproduces the hook's shape: the descendant holds the directory handle.
+  teardownIt("kills a timed-out step's whole tree, so teardown never sees EPERM", () => {
+    const { dir } = makeRepo("treekill-");
+    dirs.push(dir);
+    write(
+      dir,
+      "grandchild.mjs",
+      [
+        'import { writeFileSync } from "node:fs";',
+        'writeFileSync("grandchild.pid", String(process.pid));',
+        "setInterval(() => {}, 1000);",
+        "",
+      ].join("\n"),
+    );
+    write(dir, "run.sh", "node grandchild.mjs\n");
+
+    expect(() => runStep(shell as string, [join(dir, "run.sh")], { cwd: dir, timeoutMs: 5_000 })).toThrow(
+      /git-fixture: step `.*run\.sh.*` timed out after 5000 ms/,
+    );
+
+    const pid = Number(readFileSync(join(dir, "grandchild.pid"), "utf8"));
+    expect(Number.isInteger(pid), "the grandchild wrote its pid before the timeout").toBe(true);
+    expect(waitForDead(pid), `grandchild ${pid} survived the timed-out step`).toBe(true);
+    expect(() => removeFixture(dir)).not.toThrow();
+  }, FIXTURE_TEST_BUDGET_MS);
 });
