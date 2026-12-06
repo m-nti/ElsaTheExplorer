@@ -53,6 +53,17 @@ export class PwaStore {
     this.#install.visit();
     this.#refreshInstall();
 
+    // QA seam, like `?slice=1` and `?binder=fixture`: seed the offline badge for
+    // the accessibility and offline-copy suites before the manifest loader runs.
+    const seeded = /[?&]pwa=([^&]*)/.exec(window.location.search)?.[1] ?? null;
+    if (seeded === "offline" || seeded === "offline-stale") {
+      this.noteManifest({
+        source: "snapshot",
+        generatedAt: "2026-12-06T10:00:00.000Z",
+        ageHours: seeded === "offline-stale" ? 30 : 2,
+      });
+    }
+
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
       this.#prompt = event as BeforeInstallPromptEvent;
