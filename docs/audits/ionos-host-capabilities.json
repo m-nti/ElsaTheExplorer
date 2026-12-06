@@ -1,0 +1,30 @@
+{
+    "php": "8.4.28",
+    "sapi": "cgi-fcgi",
+    "memory_limit": "-1",
+    "memory_limit_bytes": -1,
+    "max_execution_time": "50000",
+    "display_errors": "",
+    "extensions": {
+        "gd": true,
+        "imagick": false,
+        "exif": true
+    },
+    "gd": {
+        "version": "2.3.3",
+        "jpeg": true,
+        "png": true,
+        "webp": true,
+        "avif": true
+    },
+    "imagick": null,
+    "docroot": "/homepages/41/d858061651/htdocs/kunden/homepages/41/d858061651/htdocs/ehren-elsa",
+    "writable_docroot": true,
+    "write_test_docroot": true,
+    "writable_above_webroot": true,
+    "gd_24mp": {
+        "allocated": true,
+        "jpeg_bytes": 383393,
+        "error": null
+    }
+}

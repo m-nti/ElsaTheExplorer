@@ -47,13 +47,13 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/lib/domain/**", "src/lib/stores/**", "design/tokens/**"],
-      // Ratchet floor measured at B1 (the v2 targets are 90/90/95/90 in
-      // docs/test-plan.md §5). Raise with #23; never lower.
+      // Ratchet floor measured on #23, merged tree (main @ 5c2a431). The v2
+      // domain targets are 90/90/95/90 in docs/test-plan.md §5. Raise, never lower.
       thresholds: {
-        lines: 61,
-        functions: 50,
-        branches: 44,
-        statements: 58,
+        lines: 80,
+        functions: 73,
+        branches: 67,
+        statements: 78,
       },
     },
   },

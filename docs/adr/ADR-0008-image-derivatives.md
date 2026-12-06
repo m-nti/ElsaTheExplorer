@@ -90,13 +90,16 @@ non-ladder `size`/`format`, numeric `size=`, ambiguous alias, unknown action), `
 configured byte/pixel limits, `503` temporary (encoder/cache/lock/pool) with `Retry-After`,
 `405` for anything but `GET`/`HEAD`; `no-store` on all errors; no server paths, exception text
 or source dimensions in any body. Direct `/photos/<file>` access is denied via `.htaccess`
-and/or a store above the webroot (HOST-VERIFIED-PENDING).
+and/or a store above the webroot. **This is not live on the v1 site:** on 2026-12-06
+`/photos/<file>` returned 200, so the repo root `.htaccess` must be deployed — see #129
+and `docs/audits/ionos-host-verification.md`.
 
 ### 4. Pre-decode safety limits (caps — not delivery budgets)
 
 Compressed ≤ 20 MiB; **≤ 32 MP acceptance** and either edge ≤ 8000 px; decode-memory guard
-(`w × h × 4 × (3.2 oriented worst case | 2.2 unrotated)`, against a **512 MiB** host
-`memory_limit` at a 70 % fraction) → `413` before any bitmap exists, and above the computed
+(`w × h × 4 × (3.2 oriented worst case | 2.2 unrotated)`, against a **fixed 512 MiB
+working budget** — not a runtime fraction of `memory_limit`, which measures `-1` on IONOS —
+at a 70 % fraction) → `413` before any bitmap exists, and above the computed
 **28.5 MP GD rendering ceiling** the request takes the Imagick path or `503 memory_ceiling`. `GET`/`HEAD` only; EXIF
 orientation normalized; EXIF/GPS stripped by re-encode; extension **and** signature allowlist;
 `basename` + `realpath` inside the store only. A 60 MP fixture (above the 32 MP acceptance cap)
@@ -143,9 +146,17 @@ mutable FTP drop folder.
 - First hit per photo+rendition costs CPU (up to four renders per new photo); steadied by the
   persistent cache and the lock.
 - Cache pruning is opportunistic, so disk use is bounded in expectation, not exactly.
-- Host capabilities are unknown until deploy (HOST-VERIFIED-PENDING): GD `imagewebp`/`imageavif`,
-  `memory_limit`, writable directory above the webroot, `.htaccess` deny. Each has a fallback
-  (JPEG only; lower pixel ceiling; `photos/.cache/`; documented residual exposure).
+- Host capabilities are verified (2026-12-06, `docs/audits/ionos-host-verification.md`):
+  PHP 8.4.28, GD 2.3.3 with JPEG/PNG/WebP/AVIF, `memory_limit = -1`, EXIF present,
+  Imagick absent, docroot and above-webroot writable, 24.47 MP GD encode 383,393 B.
+  Consequences: WebP default with JPEG fallback; HEIC server-side unavailable (client
+  fallback or `415`); `photos/.cache/` with the root `.htaccess` deny. **The deny is not
+  live on the v1 site:** `/photos/<file>` returned 200, so the repo root `.htaccess` must
+  be deployed before the domain is attached.
+- The host reports `memory_limit = -1` and `max_execution_time = 50000`. The derivative layer
+  must enforce the fixed 512 MiB working budget and call `set_time_limit()`; without them,
+  concurrent cold renders are a worker/memory-exhaustion DoS (§4's 3.2× factor on a 32 MP
+  source is ≈ 409 MB per request).
 - If `.htaccess` deny is unsupported **and** the store cannot move above the webroot,
   `/photos/<file>` remains reachable by a determined visitor. Documented exposure, not a
   solved one — the UI never requests it, but the URL exists.
@@ -212,5 +223,5 @@ Before this ADR moves to Accepted:
 - [ ] Manifest validates: `images` optional, `ver` optional, legacy `photos/<file>` `src`
       normalized but never rendered.
 - [ ] Playwright request log shows **zero** requests to `photos/<file>` in every flow.
-- [ ] Host probe results (GD/WebP/AVIF, `memory_limit`, cache placement, `.htaccess` deny)
-      recorded in this ADR's Consequences.
+- [x] Host probe results (GD/WebP/AVIF, `memory_limit`, cache placement, `.htaccess` deny)
+      recorded in this ADR's Consequences — `docs/audits/ionos-host-verification.md`.

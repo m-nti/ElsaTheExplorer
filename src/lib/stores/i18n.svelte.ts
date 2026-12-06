@@ -5,7 +5,7 @@
  * module owns only the current locale and the `lang` attribute. Re-exported so
  * call sites keep a single import surface.
  */
-import { DICTIONARIES, isLocale, LOCALES, type Dictionary, type Locale, type MessageKey } from "$lib/stores/dictionary";
+import { DICTIONARIES, formatMessage, isLocale, LOCALES, type Dictionary, type Locale, type MessageKey } from "$lib/stores/dictionary";
 
 export { DICTIONARIES, isLocale, LOCALES };
 export type { Dictionary, Locale, MessageKey };
@@ -43,7 +43,7 @@ export class I18nStore {
 
   /** Placeholder substitution only; copy may not invent new placeholders. */
   format(key: MessageKey, values: Readonly<Record<string, string>>): string {
-    return this.t(key).replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
+    return formatMessage(this.t(key), values);
   }
 }
 

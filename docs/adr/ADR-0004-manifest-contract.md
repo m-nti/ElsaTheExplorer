@@ -45,7 +45,7 @@ aspect-ratio authority). Optional, every one defaulted:
 | `download` | string | Accepted synonym of the `images.download` rung; `normalize()` maps it onto that rung (jpeg + webp + `w`/`h`) so a consumer reads one shape. |
 | `caption` | `string \| Localized` | Displayed as authored. |
 | `alt`,`name`,`mood`,`description` | `string \| Localized` | `Localized = string \| {de,en}`; missing `en` falls back to `de` **and counts**. |
-| `rarity` | `'' \| 'common' \| 'rare' \| 'holo'` = `''` | `''` ⇒ stable id hash (F3); an override wins and never changes photo bytes. |
+| `rarity` | `'' \| 'common' \| 'rare' \| 'holo'` = `''` | `''` ⇒ stable id hash (FNV-1a, A-2) (F3); an override wins and never changes photo bytes. |
 | `set` | `string \| null` = `null` | Grouping tag; absent/unknown ⇒ *Neuzugänge* (D-07). |
 | `focus` | `{x,y}`, each a number 0..1 — no default object | Absent ⇒ no opinion: the renderer uses **`center 42%`** (`object-position`; ADR-0011 R4, art-bible §7, `sizes.photo-anchor`), never `50% 50%`. Explicit values clamp to 0..1; a wrong **type** drops the entry. |
 | `chase` | boolean = `false` | Content marker only: never feeds the rarity hash, never overrides F3. One per manifest; extras ignored and counted. |
@@ -90,6 +90,17 @@ high in Elsa's photographs. The field keeps no default object — absent still m
 and the renderer supplies `center 42%`. Type, the 0..1 clamp and the wrong-type drop rule are
 unchanged, so no emitter, normalizer or consumer behaviour moves; the restatement is recorded
 here because §5 makes a default change a semantics change.
+
+#### A-2 — the rarity id hash is FNV-1a, not v1's djb2 (2026-12-06, ticket #23)
+
+The `rarity` row names a "stable id hash (F3)" but not the algorithm. v1 (`legacy/assets/js/card-bank.js`) used djb2 (`hash = hash * 33 + charCode`, seeded 5381). v2 uses FNV-1a (`src/lib/domain/rarity.ts`), and that **changes the tier assigned to the same id**: on the 24 `elsa-NN` fixture ids, 15 of 24 land in a different tier under the new hash (`elsa-01` rolls 50 → common under djb2, 74 → rare under FNV-1a). The change is deliberate, and only the assignment moves:
+
+- The cut points stay v1's: rare at 64, holo at 88. The tier rule is untouched.
+- djb2 has weak avalanche on sequential ids: the `elsa-NN#rarity` rolls advance by a near-constant 17 for consecutive numbers, so neighbouring photographs cluster into the same tier far more than 64/88 intends. FNV-1a's xor-then-multiply round decorrelates adjacent ids.
+- Nothing needs migrating. The manifest carries ids; rarity is derived at normalization on every load. No persisted record stores a tier (ADR-0003 stores only `lang`/`sound`/`seen`), so storage is unaffected.
+- The cost is that a card can change tier between v1 and v2. That is accepted because v2 is a full refactor with a new collection and no owner data in the rarity field; keeping djb2 would carry a known biased distribution forward.
+
+No emitter or consumer changes: the hash stays inside `intrinsicRarity`, and `rarityOverride` still wins.
 
 ## Consequences
 
