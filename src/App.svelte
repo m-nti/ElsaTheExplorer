@@ -2,18 +2,28 @@
   import { onMount } from "svelte";
   import CardDialog from "$lib/components/CardDialog.svelte";
   import CardTile from "$lib/components/CardTile.svelte";
+  import EntranceHall from "$lib/components/EntranceHall.svelte";
+  import Masthead from "$lib/components/Masthead.svelte";
   import ResetConfirmDialog from "$lib/components/ResetConfirmDialog.svelte";
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
   import type { CardFaceModel } from "$lib/domain/card";
   import { cardStars } from "$lib/domain/card-stars";
+  import { newArrivalCount } from "$lib/domain/manifest";
+  import { zuwachsKey } from "$lib/domain/entrance";
   import {
+    readDeepLinkLocale,
     readPhotoParam,
     resolveDeepLink,
     withPhotoParam,
   } from "$lib/a11y/deep-link";
+  import { announcer } from "$lib/a11y/announcer.svelte";
   import { focusReturn } from "$lib/a11y/focus.svelte";
+  import { persistence } from "$lib/io/persistence.svelte";
+  import { audio } from "$lib/stores/audio.svelte";
+  import { catalogue } from "$lib/stores/catalogue.svelte";
   import { collection } from "$lib/stores/collection.svelte";
-  import { i18n } from "$lib/stores/i18n.svelte";
+  import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
+  import { applyLocale } from "$lib/stores/locale";
 
   /**
    * B1/B3 fixture cards. The manifest → CardView pipeline arrives with the
@@ -135,8 +145,62 @@
     },
   ];
 
+  /**
+   * Boot preferences are synchronous reads (localStorage is sync). URL `?lang=`
+   * beats the stored choice and is then persisted, per the Language Toggle
+   * pattern; no loader awaits before the shell renders.
+   */
+  function storedLocale(): Locale | null {
+    return persistence.read("lang", (value) => (isLocale(value) ? value : null));
+  }
+
+  function storedSound(): boolean | null {
+    return persistence.read("sound", (value) =>
+      typeof value === "boolean" ? value : null,
+    );
+  }
+
+  function storedSeen(): readonly string[] {
+    return (
+      persistence.read("seen", (value) =>
+        Array.isArray(value) && value.every((entry) => typeof entry === "string")
+          ? (value as string[])
+          : null,
+      ) ?? []
+    );
+  }
+
+  function storedManifestStamp(): string | null {
+    return (
+      persistence.readFlags( (value) => {
+        if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+        const stamp = (value as { lastManifestStamp?: unknown }).lastManifestStamp;
+        return typeof stamp === "string" ? { lastManifestStamp: stamp } : {};
+      })?.lastManifestStamp ?? null
+    );
+  }
+
+  const bootSearch = typeof window === "undefined" ? "" : window.location.search;
+  persistence.migrate();
+  const urlLocale = readDeepLinkLocale(bootSearch);
+  const bootLocale = urlLocale ?? storedLocale() ?? "de";
+  applyLocale(bootLocale, { persist: urlLocale !== null, updateUrl: false });
+
+  const soundOn = storedSound();
+  if (soundOn !== null) audio.setMuted(!soundOn);
+
+  const previouslySeen = storedSeen();
+  const lastManifestStamp = storedManifestStamp();
+
   let selectedId = $state<string | null>(null);
   const selected = $derived(fixtures.find((model) => model.id === selectedId) ?? null);
+
+  /** Count only ids the current catalogue knows; stale storage is not progress. */
+  const seenInCatalogue = $derived(
+    catalogue.photos.filter((photo) => collection.has(photo.id)).length,
+  );
+  const stageTotal = $derived(catalogue.phase === "ready" ? catalogue.total : 0);
+  const stageSeen = $derived(catalogue.phase === "ready" ? seenInCatalogue : 0);
 
   /**
    * `?slice=1` renders the B2 CardFace QA matrix instead of the product app.
@@ -154,6 +218,8 @@
     // The QA matrix is not a collection: no total, no deep link, no dialog.
     if (slice) return;
     collection.setTotal(fixtures.length);
+    void startCatalogue();
+
     const linked = resolveDeepLink(readPhotoParam(window.location.search), fixtures);
     if (!linked) return;
     // A deep link has no invoker: the ladder falls back to the CTA on close.
@@ -162,9 +228,78 @@
     selectedId = linked.id;
   });
 
+  async function startCatalogue(): Promise<void> {
+    await catalogue.load();
+
+    if (catalogue.phase === "ready") {
+      const ids = new Set(catalogue.photos.map((photo) => photo.id));
+      const seen = new Set([...previouslySeen, ...collection.seen].filter((id) => ids.has(id)));
+      collection.hydrate(seen, catalogue.total);
+      catalogue.setArrivals(
+        newArrivalCount(catalogue.photos, seen, lastManifestStamp, catalogue.generated),
+      );
+      announceReady();
+      return;
+    }
+
+    collection.reset();
+    announcer.say(
+      catalogue.phase === "empty" ? i18n.t("stage.cta.empty") : i18n.t("state.error.catalogue"),
+    );
+  }
+
+  /** One write, at most two sentences: count, then the arrivals line. */
+  function announceReady(): void {
+    const count = i18n.format("progress.overall", {
+      n: String(seenInCatalogue),
+      total: String(catalogue.total),
+    });
+    const arrivals =
+      catalogue.newCount > 0
+        ? i18n.format(zuwachsKey(catalogue.newCount), { n: String(catalogue.newCount) })
+        : "";
+    announcer.say(arrivals === "" ? count : `${count} ${arrivals}`);
+  }
+
+  type OpenSource = "seal" | "button" | "keyboard";
+
+  function openPack(source: OpenSource): void {
+    if (catalogue.ctaDisabled) return;
+    announcer.say(i18n.t("live.pack.open"));
+    window.dispatchEvent(new CustomEvent("pack:open-request", { detail: { source } }));
+  }
+
+  function handleKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key.toLowerCase() !== "p") return;
+
+    const target = event.target;
+    if (target instanceof HTMLElement) {
+      if (target.isContentEditable) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+    }
+    if (document.querySelector("dialog[open]") !== null) return;
+    if (catalogue.ctaDisabled) return;
+
+    event.preventDefault();
+    openPack("keyboard");
+  }
+
+  /** Skip link: focus the CTA when it can take focus, else the stage itself. */
+  function focusPack(event: MouseEvent): void {
+    event.preventDefault();
+    const cta = document.getElementById("open-pack");
+    if (cta instanceof HTMLButtonElement && !cta.disabled) {
+      cta.focus();
+      return;
+    }
+    document.getElementById("stage")?.focus();
+  }
+
   function activateCard(id: string, origin: HTMLElement): void {
     focusReturn.capture("card", origin);
-    collection.markSeen(id);
+    const isNew = collection.markSeen(id);
+    if (isNew) catalogue.clearZuwachs();
     selectedId = id;
     history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
   }
@@ -189,9 +324,15 @@
     }
   }
 
-  function enterCollection(): void {
+  function enterCollection(event?: MouseEvent): void {
+    // The hall link's anchor would move focus to the section; the reader path
+    // puts it on the first card instead, and focus scrolls it into view. Before
+    // the catalogue is ready there is no tile: fall back to the section itself,
+    // which is focusable for exactly that case.
+    event?.preventDefault();
     const firstTile = document.querySelector<HTMLElement>("#katalog [data-focus-id]");
-    firstTile?.focus();
+    const target = firstTile ?? document.getElementById("katalog");
+    target?.focus();
   }
 </script>
 
@@ -206,46 +347,51 @@
 {#if slice}
   <CardFaceSlice />
 {:else}
-  <main class="reading-room">
-    <section class="stage" id="stage" tabindex="-1">
-      <header class="masthead">
-        <p class="eyebrow">Sammelwerk · Erste Auflage</p>
-        <h1 class="wordmark">Elsa the Explorer</h1>
-        <p class="tagline">{i18n.t("app.tagline")}</p>
-      </header>
-      <button
-        class="stage__cta"
-        id="open-pack"
-        data-focus-id="open-pack"
-        type="button"
-        onclick={enterCollection}
-      >
-        {i18n.t("nav.catalogue")}
-      </button>
-      <div class="stage-tools">
-        <ResetConfirmDialog />
-      </div>
-    </section>
+  <div class="reading-room">
+    <a class="skip-link" href="#open-pack" onclick={focusPack}>{i18n.t("nav.skip")}</a>
 
-    <section class="collection" id="katalog" aria-labelledby="collection-title">
-      <div class="collection__head">
-        <h2 class="collection__title" id="collection-title">{i18n.t("catalogue.title")}</h2>
-        <p class="collection__lede">{i18n.t("catalogue.lede")}</p>
-      </div>
-      <ul class="collection__grid">
-        {#each fixtures as model (model.id)}
-          <li class="collection__item">
-            <CardTile {model} collected={collection.has(model.id)} onactivate={activateCard} />
-          </li>
-        {/each}
-      </ul>
-    </section>
+    <Masthead phase={catalogue.phase} seen={stageSeen} total={stageTotal} />
 
-    <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
-  </main>
+    <main class="reading-room__main">
+      <EntranceHall
+        phase={catalogue.phase}
+        seen={stageSeen}
+        total={stageTotal}
+        newCount={catalogue.newCount}
+        cover={catalogue.cover}
+        onopen={() => openPack("button")}
+        onseal={() => openPack("seal")}
+        onbrowse={enterCollection}
+      />
+
+      <section class="collection" id="katalog" tabindex="-1" aria-labelledby="collection-title">
+        <div class="collection__head">
+          <h2 class="collection__title" id="collection-title">{i18n.t("catalogue.title")}</h2>
+          <p class="collection__lede">{i18n.t("catalogue.lede")}</p>
+          <div class="collection__tools">
+            <ResetConfirmDialog />
+          </div>
+          {#if catalogue.phase === "empty"}
+            <p class="collection__empty">{i18n.t("state.empty.owner")}</p>
+          {/if}
+        </div>
+        {#if catalogue.phase === "ready"}
+          <ul class="collection__grid">
+            {#each fixtures as model (model.id)}
+              <li class="collection__item">
+                <CardTile {model} collected={collection.has(model.id)} onactivate={activateCard} />
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+
+      <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
+    </main>
+  </div>
 {/if}
 
-<svelte:window on:popstate={handlePopState} />
+<svelte:window on:popstate={handlePopState} on:keydown={handleKeydown} />
 
 <style>
   .sr-only {
@@ -270,64 +416,38 @@
     background-color: var(--elsa-colors-bg);
   }
 
-  .masthead {
-    display: grid;
-    gap: var(--elsa-spacing-2);
-    max-width: var(--elsa-sizes-content);
-    text-align: center;
-  }
-
-  .stage {
+  .reading-room__main {
     display: grid;
     justify-items: center;
-    gap: var(--elsa-spacing-4);
+    gap: var(--elsa-spacing-8);
     width: 100%;
-    max-width: var(--elsa-sizes-content);
   }
 
-  .stage__cta {
-    min-height: var(--elsa-spacing-7);
+  .skip-link {
+    position: absolute;
+    top: var(--elsa-spacing-2);
+    left: var(--elsa-spacing-2);
+    z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--elsa-sizes-target);
     padding: var(--elsa-spacing-2) var(--elsa-spacing-4);
-    border: var(--elsa-border-widths-hairline) solid var(--elsa-colors-line-strong);
     border-radius: var(--elsa-radii-pill);
-    background: var(--elsa-colors-surface);
-    color: var(--elsa-colors-ink);
-    font-size: var(--elsa-font-sizes-md);
-    font-weight: var(--elsa-font-weights-semibold);
-  }
-
-  .stage__cta:hover {
     background: var(--elsa-colors-surface-light);
-  }
-
-  .eyebrow {
-    color: var(--elsa-colors-metal);
-    /* Tracked uppercase matches Chivo's caps advance, not its sentence copy:
-       `fonts.label` carries the label-specific interim face (#81). */
-    font-family: var(--elsa-fonts-label);
-    font-size: var(--elsa-font-sizes-sm);
-    font-weight: var(--elsa-font-weights-semibold);
-    letter-spacing: var(--elsa-letter-spacings-eyebrow);
-    text-transform: uppercase;
-  }
-
-  .wordmark {
     color: var(--elsa-colors-ink);
-    font-family: var(--elsa-fonts-print);
-    font-size: var(--elsa-font-sizes-display);
-    font-weight: var(--elsa-font-weights-regular);
-    letter-spacing: var(--elsa-letter-spacings-display-tight);
-    line-height: var(--elsa-line-heights-display);
-  }
-
-  .tagline {
-    color: var(--elsa-colors-muted);
+    font-family: var(--elsa-fonts-body);
     font-size: var(--elsa-font-sizes-md);
+    transform: translateY(calc(-100% - var(--elsa-spacing-4)));
   }
 
-  .stage-tools {
+  .skip-link:focus {
+    transform: none;
+  }
+
+  .collection__tools {
     display: grid;
-    justify-items: center;
+    justify-items: start;
+    padding-block-start: var(--elsa-spacing-2);
   }
 
   .collection {
@@ -354,6 +474,14 @@
     color: var(--elsa-colors-muted);
     font-size: var(--elsa-font-sizes-md);
     max-width: var(--elsa-sizes-content);
+  }
+
+  .collection__empty {
+    max-width: var(--elsa-sizes-content);
+    color: var(--elsa-colors-muted);
+    font-family: var(--elsa-fonts-body);
+    font-size: var(--elsa-font-sizes-md);
+    line-height: var(--elsa-line-heights-ui);
   }
 
   .collection__grid {

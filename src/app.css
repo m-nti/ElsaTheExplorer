@@ -65,6 +65,12 @@
     color: var(--elsa-colors-ink);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   #app {
     min-height: 100svh;
   }

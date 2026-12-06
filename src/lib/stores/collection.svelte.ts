@@ -66,11 +66,14 @@ export class CollectionStore {
 
   hydrate(ids: Iterable<string>, total: number): void {
     this.setTotal(total);
-    this.#seen = new SvelteSet(ids);
+    // Mutate the live SvelteSet instead of replacing it: `$derived` readers
+    // track this instance, and a new reference would not notify them.
+    this.#seen.clear();
+    for (const id of ids) this.#seen.add(id);
   }
 
   reset(): void {
-    this.#seen = new SvelteSet();
+    this.#seen.clear();
     this.#total = 0;
   }
 

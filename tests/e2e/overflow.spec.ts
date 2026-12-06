@@ -14,6 +14,7 @@ import {
   resetTrigger,
   settleFiniteAnimations,
 } from "./support/app";
+import { mockCatalogue } from "./support/manifest";
 
 const VIEWPORTS = [
   { width: 320, height: 568, row: "E-OVF-01 portrait 320" },
@@ -75,6 +76,9 @@ async function expectInsideViewport(page: Page, selector: string): Promise<void>
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
 }
 
+test.beforeEach(async ({ page }) => {
+  await mockCatalogue(page);
+});
 test.describe("overflow matrix", () => {
   for (const viewport of VIEWPORTS) {
     test.describe(viewport.row, () => {

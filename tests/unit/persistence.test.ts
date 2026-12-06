@@ -357,3 +357,42 @@ describe("PersistenceStore forward safety and pruning (U-PST-07…12)", () => {
     expect(backend.getItem("another.tool.key")).toBe("keep");
   });
 });
+
+describe("PersistenceStore.readFlags (B3 Zuwachs)", () => {
+  const asFlags = (raw: unknown): { lastManifestStamp?: string } | null =>
+    typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? (raw as { lastManifestStamp?: string })
+      : null;
+
+  it("reads the bare .v1 flags payload and a wrapped one", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "2026-11-01T00:00:00.000Z" }),
+    });
+    const store = new PersistenceStore(backend);
+    expect(store.readFlags(asFlags)?.lastManifestStamp).toBe("2026-11-01T00:00:00.000Z");
+
+    backend.seed({
+      "lucky-elsa.flags.v1": JSON.stringify({
+        v: 1,
+        data: { lastManifestStamp: "2026-10-01T00:00:00.000Z" },
+      }),
+    });
+    expect(store.readFlags(asFlags)?.lastManifestStamp).toBe("2026-10-01T00:00:00.000Z");
+  });
+
+  it("returns null for malformed JSON, a throwing parser or no storage", () => {
+    const backend = new FakeStorage();
+    backend.seed({ "lucky-elsa.flags.v1": "not-json" });
+    const store = new PersistenceStore(backend);
+
+    expect(store.readFlags(asFlags)).toBeNull();
+    backend.seed({ "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "x" }) });
+    expect(
+      store.readFlags(() => {
+        throw new Error("parser");
+      }),
+    ).toBeNull();
+    expect(new PersistenceStore(null).readFlags(asFlags)).toBeNull();
+  });
+});
