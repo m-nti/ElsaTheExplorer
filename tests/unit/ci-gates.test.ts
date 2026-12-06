@@ -65,6 +65,9 @@ describe("gate manifest", () => {
     expect(result.stderr).toContain("--if-present");
   });
 
+  // Both cases spawn the gate once per value. Five seconds is the unit default and
+  // is not enough on a Windows host while twenty suites run in parallel (the canon
+  // project sets the same guard for the same reason); a hang still fails the test.
   it("fails on continue-on-error, in any casing or expression form", () => {
     for (const value of ["true", "True", "${{ true }}", "true # flaky until #24"]) {
       const result = run(
@@ -75,7 +78,7 @@ describe("gate manifest", () => {
       expect(result.status, value).toBe(1);
       expect(result.stderr).toContain("continue-on-error");
     }
-  });
+  }, 30_000);
 
   it("fails when a gate step is gated on `if: false`, in any casing", () => {
     for (const value of ["false", "False", "${{ false }}", "false # disabled"]) {
@@ -85,7 +88,7 @@ describe("gate manifest", () => {
       expect(result.status, value).toBe(1);
       expect(result.stderr).toContain("if: false");
     }
-  });
+  }, 30_000);
 
   it("fails on `|| exit 0`", () => {
     const result = run(

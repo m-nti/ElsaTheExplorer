@@ -25,15 +25,18 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { findPosixShell, gitEnv, makeRepo, samePath } from "./support/git-fixture";
+import { findPosixShell, gitEnv, runGit, samePath } from "./support/git-fixture";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const DEPLOY = join(REPO, "scripts/deploy-ionos.sh");
@@ -65,11 +68,42 @@ const posixIt: typeof it = process.platform === "win32" ? skipWith("POSIX mode c
 const windowsIt: typeof it =
   process.platform === "win32" ? it : skipWith("NTFS ACL check");
 
+/**
+ * Fixture roots live on an ASCII path on Windows. `Höllenmaschine` is fine for
+ * Node, but a path with those bytes crosses `bash → cmd.exe → sh` through the
+ * `npm.cmd`/`lftp.cmd` shims and is mangled by the console code page. On a POSIX
+ * host `tmpdir()` is already ASCII.
+ */
+const FIXTURE_BASE = process.platform === "win32" ? "C:\\Users\\Public\\elsa-deploy-tests" : tmpdir();
+
 const dirs: string[] = [];
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+/** `makeRepo`, with the fixture base above instead of the local `TMP`. */
+function makeFixtureRepo(prefix: string): {
+  dir: string;
+  git: (...args: string[]) => { status: number | null; stdout: string; stderr: string };
+} {
+  mkdirSync(FIXTURE_BASE, { recursive: true });
+  const made = mkdtempSync(join(FIXTURE_BASE, prefix));
+  const dir = realpathSync.native(made);
+  dirs.push(dir);
+  const git = (...args: string[]) => runGit(dir, args);
+  git("init", "-q");
+  const toplevel = git("rev-parse", "--show-toplevel").stdout.trim();
+  if (!samePath(toplevel, dir)) {
+    throw new Error(`fixture repo is not hermetic: ${toplevel} !== ${dir}`);
+  }
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "test");
+  writeFileSync(join(dir, "README"), "fixture\n");
+  git("add", ".");
+  git("commit", "-qm", "one");
+  return { dir, git };
+}
 
 /** MSYS tools accept forward slashes; Windows tools (`icacls`) get the native form. */
 const posix = (path: string): string => path.replaceAll("\\", "/");
@@ -103,8 +137,7 @@ interface FixtureOptions {
  * job; here the subject is what the deploy script does *after* the build.
  */
 function fixture(options: FixtureOptions = {}): Fixture {
-  const { dir, git } = makeRepo("deploy-ionos-");
-  dirs.push(dir);
+  const { dir, git } = makeFixtureRepo("deploy-ionos-");
 
   write(
     join(dir, "package.json"),
@@ -151,19 +184,27 @@ function fixture(options: FixtureOptions = {}): Fixture {
     fakeNpm,
     [
       "#!/bin/sh",
-      'printf "%s\\n" "$*" >> "$FAKE_NPM_LOG"',
+      '# Resolve beside this script: an env var would carry the non-ASCII home',
+      '# through two process boundaries, and MSYS mangles it there.',
+      'here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)',
+      'printf "%s\\n" "$*" >> "$here/npm.log"',
       '[ "$1" = "run" ] && [ "$2" = "build" ] || { echo "fake npm: unexpected $*" >&2; exit 1; }',
-      'exec sh "$FAKE_BUILD_SH"',
+      'exec sh "$here/build-fixture.sh"',
       "",
     ].join("\n"),
   );
 
   if (options.netrc !== "missing") {
+    const netrc = join(home, ".netrc");
     write(
-      join(home, ".netrc"),
+      netrc,
       "machine ionos.test\n  login elsa\n  password fixture-not-a-secret\n",
       options.netrc === "unsafe" ? 0o644 : 0o600,
     );
+    // A file under C:\Users\Public inherits INTERACTIVE/SERVICE/BATCH; the real
+    // check flags that as unsafe. Give the "safe" fixture the ACL the docs give
+    // the owner's file.
+    if (options.netrc !== "unsafe") restrictNetrc(netrc);
   }
 
   if (options.hostKey !== "missing") {
@@ -171,15 +212,14 @@ function fixture(options: FixtureOptions = {}): Fixture {
   }
 
   const fake = join(bin, "lftp-fake.sh");
-  const log = join(dir, "lftp.log");
-  const planCopy = join(dir, "plan.copy");
   write(
     fake,
     [
       "#!/bin/sh",
       '# The recorder: prove what would have run, without a network.',
-      'printf "%s\\n" "$*" >> "$FAKE_LFTP_LOG"',
-      'if [ "$1" = "-f" ] && [ -n "$2" ]; then cp "$2" "$FAKE_LFTP_PLAN"; fi',
+      'here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)',
+      'printf "%s\\n" "$*" >> "$here/lftp.log"',
+      'if [ "$1" = "-f" ] && [ -n "$2" ]; then cp "$2" "$here/plan.copy"; fi',
       "",
     ].join("\n"),
   );
@@ -188,7 +228,8 @@ function fixture(options: FixtureOptions = {}): Fixture {
     // Git Bash does not resolve a bare `.cmd` name, so the script probes the
     // extension; this shim is the documented Windows install shape.
     const shellPath = shell ?? "sh";
-    const shim = (target: string): string => `@echo off\r\n"${shellPath}" "${posix(target)}" %*\r\n`;
+    const shim = (target: string): string =>
+      `@echo off\r\n"${shellPath}" "${msysPath(target)}" %*\r\n`;
     write(join(bin, "npm.cmd"), shim(fakeNpm));
     write(join(bin, "lftp.cmd"), shim(fake));
   } else {
@@ -196,17 +237,59 @@ function fixture(options: FixtureOptions = {}): Fixture {
     write(join(bin, "lftp"), readFileSync(fake, "utf8"), 0o755);
   }
 
-  return { dir, home, log, planCopy, npmLog: join(home, "npm.log") };
+  return {
+    dir,
+    home,
+    log: join(bin, "lftp.log"),
+    planCopy: join(bin, "plan.copy"),
+    npmLog: join(bin, "npm.log"),
+  };
 }
 
-function writeKnownHosts(home: string, host: string): void {
-  const key = join(home, "fixture-hostkey");
+function restrictNetrc(path: string): void {
+  if (process.platform !== "win32") return;
+  const user = process.env.USERNAME ?? "";
+  const result = spawnSync(
+    "icacls",
+    [
+      path,
+      "/inheritance:r",
+      "/grant:r",
+      `${user}:(F)`,
+      "/grant:r",
+      "*S-1-5-18:(F)",
+      "/grant:r",
+      "*S-1-5-32-544:(F)",
+    ],
+    { encoding: "utf8" },
+  );
+  if (result.status !== 0) {
+    throw new Error(`could not restrict the fixture netrc ACL: ${result.stderr.trim()}`);
+  }
+}
+
+/**
+ * One key pair per worker: `ssh-keygen` is the slowest part of a fixture and the
+ * public key is identical for every `known_hosts` line it writes.
+ */
+let hostKeyCache: string | null = null;
+
+function fixtureHostKey(): string {
+  if (hostKeyCache !== null) return hostKeyCache;
+  mkdirSync(FIXTURE_BASE, { recursive: true });
+  const dir = mkdtempSync(join(FIXTURE_BASE, "deploy-key-"));
+  dirs.push(dir);
+  const key = join(dir, "hostkey");
   const made = spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key], {
     encoding: "utf8",
   });
   if (made.status !== 0) throw new Error(`ssh-keygen failed: ${made.stderr.trim()}`);
-  const publicKey = readFileSync(`${key}.pub`, "utf8").trim();
-  write(join(home, ".ssh/known_hosts"), `${host} ${publicKey}\n`);
+  hostKeyCache = readFileSync(`${key}.pub`, "utf8").trim();
+  return hostKeyCache;
+}
+
+function writeKnownHosts(home: string, host: string): void {
+  write(join(home, ".ssh/known_hosts"), `${host} ${fixtureHostKey()}\n`);
 }
 
 interface RunOptions {
@@ -224,13 +307,28 @@ interface RunResult {
  * The fixture's `bin` must come first, and the real npm must not be reachable:
  * Git Bash cannot shadow npm with a `.cmd` when a real extensionless `npm` is
  * later on PATH, so those directories are removed for this child only.
+ *
+ * The separator is whatever the parent inherited. Under PowerShell it is `;`
+ * and entries are native paths; under Git Bash (which is how the pre-push hook
+ * runs) it is `:` and entries are MSYS paths, where `C:\...` must become
+ * `/c/...` or the drive colon would split the list.
  */
 function fixturePath(bin: string): string {
-  const separator = process.platform === "win32" ? ";" : ":";
-  const entries = (process.env.PATH ?? "")
+  const raw = process.env.PATH ?? "";
+  const separator = raw.includes(";") ? ";" : ":";
+  const entries = raw
     .split(separator)
     .filter((entry) => entry !== "" && !/nodejs|node26|Roaming[\\/]npm/i.test(entry));
-  return [bin, ...entries].join(separator);
+  return [process.platform === "win32" && separator === ":" ? msysPath(bin) : bin, ...entries].join(
+    separator,
+  );
+}
+
+function msysPath(path: string): string {
+  const posixPath = path.replaceAll("\\", "/");
+  const drive = /^([A-Za-z]):/.exec(posixPath);
+  const letter = drive?.[1];
+  return letter === undefined ? posixPath : `/${letter.toLowerCase()}${posixPath.slice(2)}`;
 }
 
 function run(fx: Fixture, args: readonly string[], options: RunOptions = {}): RunResult {
@@ -241,10 +339,6 @@ function run(fx: Fixture, args: readonly string[], options: RunOptions = {}): Ru
     USERPROFILE: fx.home,
     DEPLOY_NETRC: posix(join(fx.home, ".netrc")),
     DEPLOY_KNOWN_HOSTS: posix(join(fx.home, ".ssh/known_hosts")),
-    FAKE_LFTP_LOG: posix(fx.log),
-    FAKE_LFTP_PLAN: posix(fx.planCopy),
-    FAKE_NPM_LOG: posix(fx.npmLog),
-    FAKE_BUILD_SH: posix(join(fx.home, "bin/build-fixture.sh")),
     PATH: fixturePath(join(fx.home, "bin")),
     ...options.env,
   };
@@ -330,7 +424,7 @@ describe("deploy-ionos guards (#62)", () => {
       // The one build the script is allowed to run was `npm run build`.
       expect(readFileSync(fx.npmLog, "utf8"), "the build command changed").toBe("run build\n");
     },
-    60_000,
+    120_000,
   );
 
   guardIt(
@@ -344,7 +438,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(second.status).toBe(0);
       expect(printedPaths(second.stdout)).toEqual(printedPaths(first.stdout));
     },
-    60_000,
+    120_000,
   );
 
   guardIt(
@@ -357,7 +451,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("photos/");
       expect(existsSync(join(fx.dir, "release")), "a stage was created anyway").toBe(false);
     },
-    60_000,
+    120_000,
   );
 
   uploadIt(
@@ -373,7 +467,7 @@ describe("deploy-ionos guards (#62)", () => {
 
       expect(existsSync(fx.log), "lftp ran before the confirmation matched").toBe(false);
     },
-    60_000,
+    120_000,
   );
 
   uploadIt(
@@ -424,7 +518,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(plan).not.toContain("src/");
       expect(plan).not.toContain("node_modules");
     },
-    60_000,
+    120_000,
   );
 
   uploadIt(
@@ -437,7 +531,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("known_hosts");
       expect(existsSync(fx.log), "lftp ran without a verified host key").toBe(false);
     },
-    60_000,
+    120_000,
   );
 
   uploadIt(
@@ -450,7 +544,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("not in");
       expect(existsSync(fx.log), "lftp ran without a verified host key").toBe(false);
     },
-    60_000,
+    120_000,
   );
 
   uploadIt(
@@ -463,7 +557,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain(".netrc");
       expect(existsSync(fx.log), "lftp ran without a credential file").toBe(false);
     },
-    60_000,
+    120_000,
   );
 
   posixIt(
@@ -476,7 +570,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("unsafe mode");
       expect(existsSync(fx.log), "lftp ran with a world-readable credential").toBe(false);
     },
-    60_000,
+    120_000,
   );
 
   windowsIt(
@@ -495,7 +589,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("unsafe ACL");
       expect(existsSync(fx.log), "lftp ran with a permissive credential ACL").toBe(false);
     },
-    60_000,
+    120_000,
   );
 
   guardIt("the script's executable lines never generate a delete or auto-confirm path", () => {

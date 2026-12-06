@@ -126,6 +126,7 @@ Expected: PASS.
 - Modify: `docs/superpowers/plans/2026-12-06-i7-ionos-deploy.md` (tick the steps)
 - Modify: `knip.json` (`icacls` is a Windows-only test binary)
 - Modify: `eslint.config.js`, `jscpd.json` (the generated `release/` stage is build output)
+- Modify: `tests/unit/ci-gates.test.ts` (two spawn-heavy cases get a 30 s hang guard, as the canon project already does)
 
 - [x] **Step 1: Run lint and typecheck**
 

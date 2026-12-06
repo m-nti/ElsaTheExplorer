@@ -87,12 +87,28 @@ netrc_host() {
   awk '$1 == "machine" { print $2; exit }' "$NETRC"
 }
 
+# `command -v` classifies a Windows `.cmd` shim as non-executable on some Git
+# Bash installs (MSYS does not map the NTFS ACL to an execute bit), yet running it
+# by name works. Existence on PATH is the right test for the shim case.
+has_on_path() {
+  candidate=$1
+  old_ifs=$IFS
+  IFS=:
+  for dir in $PATH; do
+    if [ -n "$dir" ] && [ -f "$dir/$candidate" ]; then
+      IFS=$old_ifs
+      return 0
+    fi
+  done
+  IFS=$old_ifs
+  return 1
+}
+
 resolve_lftp() {
   if command -v lftp >/dev/null 2>&1; then
     LFTP_BIN=lftp
-  elif command -v lftp.cmd >/dev/null 2>&1; then
-    # Git Bash does not resolve a `.cmd` shim by its bare name, and the
-    # documented Windows install is exactly such a shim.
+  elif has_on_path lftp.cmd; then
+    # The documented Windows install is a `.cmd` shim.
     LFTP_BIN=lftp.cmd
   else
     fail "lftp not found — see docs/cross-machine/ionos/README.md"
@@ -102,8 +118,8 @@ resolve_lftp() {
 resolve_npm() {
   if command -v npm >/dev/null 2>&1; then
     NPM_BIN=npm
-  elif command -v npm.cmd >/dev/null 2>&1; then
-    # Same Windows shim story as lftp: found only by its extension.
+  elif has_on_path npm.cmd; then
+    # Same Windows shim story as lftp.
     NPM_BIN=npm.cmd
   else
     fail "npm not found — the build cannot run"
