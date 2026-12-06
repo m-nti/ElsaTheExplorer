@@ -774,7 +774,9 @@ UX spec; the architecture text is the stale document.
 | E-AXE-08 | Focus not obscured (2.4.11) and focus appearance (2.4.13) on the densest viewport | Manual assertion |
 | E-AXE-09 | No duplicate landmark/heading-order violations introduced by dialogs | Same |
 | E-AXE-10 | Manual: text over photos is checked by pixel sampling, not axe | axe cannot judge images |
-| E-AXE-14 | Collection (binder), both views: the default flat grid (badges, set chips, seen/unseen tiles) and the rooms view (row headers, progress notes, frames) | Zero `critical`/`serious`; `color-contrast` must have run in both scans |
+| E-AXE-14 | Collection (binder), **DE only** like E-AXE-01: the default flat grid seeded with one collected card and one new arrival (location badge, `NEU` chip, seen/unseen tiles), then the rooms view with a completed room's gilt frame and note | Zero `critical`/`serious`; `color-contrast` must have run in both scans; the seeded states must be asserted present before each scan, so an empty surface cannot pass |
+
+> **Id spacing.** E-AXE-11…13 are reserved by the unmerged PWA plan (#134), not free ids; E-AXE-14 is the next usable row. Add new rows above the highest id any open plan claims, and say in the row which surfaces are out of reach and why (here: EN, because the language switch does not ship).
 
 ### 6.11 Privacy and request audit — `tests/e2e/privacy.spec.ts`
 

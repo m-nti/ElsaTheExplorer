@@ -750,27 +750,21 @@ git commit -m "feat(collection): flat default, room rows, count and boot hydrati
 ### Task 7: Tile states — collected, unseen, new, frame, chase, set chip
 
 **Files:**
-- Modify: `src/lib/components/CardTile.svelte`, `src/lib/components/ShelfRow.svelte` (pass the room state)
+- Modify: `src/lib/components/CardTile.svelte`, `src/lib/components/ShelfRow.svelte` (pass the room state), `tests/e2e/support/app.ts` (the shared seed helper)
 - Test: `tests/e2e/binder.spec.ts` (append)
 
 **Interfaces:**
 - Consumes: `setChip`/`roomChip` (Task 4), `roomOf` (Task 3), `i18n`.
-- Produces: `CardTile` props `{ model; collected; onactivate; isNew?: boolean; chip?: string | null; frame?: "none" | "gilt" | "chase" }`; the `data-tile` attribute on the tile button (the roving grid's handle, Task 9); classes `.tile--unseen`, `.tile--gilt`, `.tile--chase`; spans `.tile__badge`, `.tile__new`, `.tile__chip`.
+- Produces: `CardTile` props `{ model; collected; onactivate; isNew?: boolean; chip?: string | null; frame?: "none" | "gilt" | "chase" }`; the `data-tile` attribute on the tile button (the roving grid's handle, Task 9); classes `.tile--unseen`, `.tile--gilt`, `.tile--chase`; spans `.tile__badge`, `.tile__new`, `.tile__chip`; `seedCollection(page: Page, entries: Readonly<Record<string, string>>, url?: string): Promise<void>` exported from `tests/e2e/support/app.ts`, so the binder journey and the axe scan in Task 11 seed the same way.
+
+  `seedCollection` goes in the support module rather than a spec because two specs need it: `binder.spec.ts` (this task) and `a11y.axe.spec.ts` (Task 11, which must scan a surface with actual collected and new state). The default `url` is `"/?binder=fixture"`; the axe case passes `"/?binder=fixture&new=elsa-04"`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
 // Append to tests/e2e/binder.spec.ts — the `@playwright/test` import and the
-// `Page` type already exist from Task 6; do not add a second import line.
-
-/** Writes the given keys, then reloads so boot hydration reads them. */
-async function seed(page: Page, entries: Readonly<Record<string, string>>): Promise<void> {
-  await page.goto("/?binder=fixture", { waitUntil: "domcontentloaded" });
-  await page.evaluate((values) => {
-    for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
-  }, entries);
-  await page.reload({ waitUntil: "domcontentloaded" });
-}
+// `Page` type already exist from Task 6; import the helper, do not define it here.
+import { seedCollection } from "./support/app";
 
 test("an uncollected tile is marked in text and in shape", async ({ page }) => {
   await page.goto("/?binder=fixture");
@@ -781,7 +775,7 @@ test("an uncollected tile is marked in text and in shape", async ({ page }) => {
 });
 
 test("a collected tile carries the location badge and the state word", async ({ page }) => {
-  await seed(page, { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-02"]}' });
+  await seedCollection(page, { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-02"]}' });
   const tile = page.locator('[data-focus-id="elsa-02"]');
   await expect(tile).not.toHaveClass(/tile--unseen/);
   await expect(tile.locator(".tile__badge")).toHaveText("In der Sammlung");
@@ -789,7 +783,7 @@ test("a collected tile carries the location badge and the state word", async ({ 
 });
 
 test("a completed room's tiles wear the gilt frame and the note", async ({ page }) => {
-  await seed(page, { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-02"]}' });
+  await seedCollection(page, { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-02"]}' });
   await showRooms(page);
   const row = page.locator("section.shelf", { hasText: "Der Ruhesaal" });
   await expect(row.locator(".tile--gilt")).toHaveCount(1);
@@ -810,16 +804,33 @@ test("a new arrival carries the NEU marker", async ({ page }) => {
 });
 ```
 
-`seed` writes the fixture keys, then reloads so boot hydration reads them; every later `page.goto` in the file keeps the storage the same context already holds.
+`seedCollection` writes the fixture keys, reloads so boot hydration reads them, and leaves the caller on the URL it seeded; every later `page.goto` in the file keeps the storage the same context already holds.
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx playwright test tests/e2e/binder.spec.ts --project=chromium -g "tile|frame|chip|NEU"`
 Expected: FAIL — the props and classes do not exist.
 
-- [ ] **Step 3: Implement the tile states**
+- [ ] **Step 3: Implement the tile states and the shared seed helper**
 
-`CardTile` keeps `.tile` and its `aria-label` exactly as they are, and adds `data-tile` to the button — that attribute, not the styling class, is what the roving grid collects (Task 9), so a future class rename cannot break the keyboard model. Add the three optional props, compose the class list (`tile--unseen` when `!collected`, `tile--gilt` / `tile--chase` from `frame`), and render the badge only when collected, the `NEU` chip only when `isNew`, the set chip only when `chip` is non-null. Scoped CSS: tokens only — unseen = dashed `--elsa-colors-line` border plus `filter: grayscale(1)` on the photo; gilt = `--elsa-colors-metal` rim; chase = `--elsa-colors-accent` rim with a static highlight. `ShelfRow` passes `frame={framed ? "gilt" : card.chase ? "chase" : "none"}` (gilt wins over chase in a completed room) and `chip={roomOf(card.set) === "new-acquisitions" ? null : setChip(roomChip(roomOf(card.set), i18n.locale), i18n.locale)}`. `BinderShelf` supplies `framed={binder.frameUnlocked(room.id)}` to each row and the same `frame`/`chip` rule to the flat list, and passes **`isNew={newIds.has(card.id)}`** on both views — the `NEU` case runs on the default flat grid, so the flat list must forward it explicitly rather than relying on the row. `ShelfRow` does the same for its members.
+Add the helper to `tests/e2e/support/app.ts`, beside `resetTrigger`, so both specs seed identically:
+
+```ts
+// tests/e2e/support/app.ts
+export async function seedCollection(
+  page: Page,
+  entries: Readonly<Record<string, string>>,
+  url = "/?binder=fixture",
+): Promise<void> {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.evaluate((values) => {
+    for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
+  }, entries);
+  await page.reload({ waitUntil: "domcontentloaded" });
+}
+```
+
+Then `CardTile` keeps `.tile` and its `aria-label` exactly as they are, and adds `data-tile` to the button — that attribute, not the styling class, is what the roving grid collects (Task 9), so a future class rename cannot break the keyboard model. Add the three optional props, compose the class list (`tile--unseen` when `!collected`, `tile--gilt` / `tile--chase` from `frame`), and render the badge only when collected, the `NEU` chip only when `isNew`, the set chip only when `chip` is non-null. Scoped CSS: tokens only — unseen = dashed `--elsa-colors-line` border plus `filter: grayscale(1)` on the photo; gilt = `--elsa-colors-metal` rim; chase = `--elsa-colors-accent` rim with a static highlight. `ShelfRow` passes `frame={framed ? "gilt" : card.chase ? "chase" : "none"}` (gilt wins over chase in a completed room) and `chip={roomOf(card.set) === "new-acquisitions" ? null : setChip(roomChip(roomOf(card.set), i18n.locale), i18n.locale)}`. `BinderShelf` supplies `framed={binder.frameUnlocked(room.id)}` to each row and the same `frame`/`chip` rule to the flat list, and passes **`isNew={newIds.has(card.id)}`** on both views — the `NEU` case runs on the default flat grid, so the flat list must forward it explicitly rather than relying on the row. `ShelfRow` does the same for its members.
 
 `App.svelte` also reads the `new` query (`?binder=fixture&new=elsa-04`) into a `ReadonlySet<string>` and passes it as `newIds` down to `BinderShelf` and `ShelfRow`; it is the stand-in for #14's arrival set, exactly as `?slice=1` stands in for the B2 matrix.
 
@@ -1179,29 +1190,52 @@ test("the rooms view exposes a structure a screen reader can walk", async ({ pag
 });
 ```
 
-Append to `tests/e2e/a11y.axe.spec.ts` — the same harness the stage, card and reset rows use. **E-AXE-14** is the id `docs/test-plan.md` §6.10 now carries for this surface; E-AXE-10 is already the manual pixel-sampling row, and #134's PWA plan claims 11–13.
+Append to `tests/e2e/a11y.axe.spec.ts` — the same harness the stage, card and reset rows use. **E-AXE-14** is the id `docs/test-plan.md` §6.10 carries for this surface: E-AXE-10 is the manual pixel-sampling row, and 11–13 are reserved by #134's unmerged PWA plan, so the gap in the table is deliberate.
+
+The surface is seeded, not empty. On an unseeded fixture the collection reads "0 von 4 gesammelt", which means Task 7 renders no location badge, no `NEU` chip and no gilt frame — the three states the test-plan row names. A scan of that surface passes without exercising any of them, which is an assertion that cannot fail. Seed one collected card **and** one new arrival, so the badge, the `NEU` chip, a completed room's frame and its note all exist when axe runs.
+
+Add the case **inside** the existing `test.describe("axe")` block, so it inherits the block's `reducedMotion: "reduce"` and the Chromium-only skip, and add the import at the top of the file:
 
 ```ts
-test("E-AXE-14: the collection (binder) has no blocking violation in either view", async ({ page }) => {
-  await page.goto("/?binder=fixture");
+import { seedCollection } from "./support/app";
+
+test("E-AXE-14: the collection (binder), DE only, has no blocking violation in either view", async ({ page }) => {
+  // elsa-01 collected → the "In der Sammlung" badge, and portrait-room (its only
+  // member) complete → the gilt frame + set.complete.note. elsa-04 arrives as new
+  // → the NEU chip. Seen and settled on a real surface, not the 0-of-4 default.
+  await seedCollection(
+    page,
+    { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-01"]}' },
+    "/?binder=fixture&new=elsa-04",
+  );
   await page.evaluate(() => document.fonts.ready);
   await settleFiniteAnimations(page);
 
-  // The default view: seen/unseen tiles, the location badge, the set chips.
+  // The default view: the collected tile's badge and gilt rim, the NEU chip, and
+  // the unseen tiles' dashed state.
+  await expect(page.locator('[data-focus-id="elsa-01"] .tile__badge')).toHaveText("In der Sammlung");
+  await expect(page.locator('[data-focus-id="elsa-04"] .tile__new')).toHaveText("NEU");
   const flat = await analyzeA11y(page);
   expect(describeViolations(blockingViolations(flat.violations))).toEqual([]);
   expect(flat.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
 
-  // The rooms view: row headers, progress lines, the frame note.
+  // The rooms view: row headers, progress lines, the completed room's frame and note.
   await page.getByRole("button", { name: "Nach Räumen", exact: true }).click();
   await settleFiniteAnimations(page);
+  const portrait = page.locator("section.shelf", { hasText: "Der Porträtsaal" });
+  await expect(portrait.locator(".tile--gilt")).toHaveCount(1);
+  await expect(page.locator("section.shelf", { hasText: "Der Ruhesaal" }).locator(".tile--gilt")).toHaveCount(0);
   const rooms = await analyzeA11y(page);
   expect(describeViolations(blockingViolations(rooms.violations))).toEqual([]);
   expect(rooms.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
 });
 ```
 
-`npm run axe` already covers the stage (E-AXE-01), the card dialog (E-AXE-03) and the reset dialog (E-AXE-04) — **not** the binder; this task adds the binder row and says so in the PR. Add the row to the coverage table in `tests/e2e/README.md` (`a11y.axe.spec.ts` → `… 03, 04, 14, …`). The test-plan row was added in this PR (`docs/test-plan.md` §6.10, E-AXE-14), so the id cannot be claimed twice.
+The two `toHaveText`/`toHaveCount` assertions before each scan are the guard against the empty-surface failure returning: if a future change stops rendering the badge or the frame, the case fails on presence rather than passing quietly.
+
+**DE only, like E-AXE-01.** The language switch does not ship (it needs the masthead toggle, #16's sibling work), so every row in this suite scans German. The test-plan row and `tests/e2e/README.md` say so; the EN half of the collection stays unscanned until the switch lands.
+
+`npm run axe` already covers the stage (E-AXE-01), the card dialog (E-AXE-03) and the reset dialog (E-AXE-04) — **not** the binder; this task adds the binder row and says so in the PR. Add the row to the coverage table in `tests/e2e/README.md` (`a11y.axe.spec.ts` → `… 03, 04, 14, …`, with "DE only"). The test-plan row was added in this PR (`docs/test-plan.md` §6.10, E-AXE-14), so the id cannot be claimed twice.
 
 - [ ] **Step 2: Run them to verify they fail where they should**
 
