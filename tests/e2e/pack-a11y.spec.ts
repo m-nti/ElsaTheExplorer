@@ -78,3 +78,22 @@ test("a skip during the pull-back collects all four", async ({ page }) => {
   const closed = await page.evaluate(() => (window as unknown as { __closed: unknown }).__closed);
   expect(closed).toEqual({ revealed: 4, skippedMidReveal: false });
 });
+
+test("reduced motion is the composed final frame, not a stripped leftover", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?pack=1");
+  await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1);
+  await expect(page.locator(".pack-card")).toHaveCount(4);
+  await expect(page.locator(".pack-stage")).not.toHaveAttribute("inert", "");
+  await expect(page.locator(".pack-stage__count")).toHaveText("4 von 4");
+  await expect(page.locator(".pack-card").first()).toBeFocused();
+  await expect(page.locator("#live-status")).toContainText("4 Karten:");
+
+  const moving = await page.evaluate(() =>
+    [...document.querySelectorAll(".pack-card, .pack-stage__world")]
+      .flatMap((node) => node.getAnimations().filter((animation) => animation.playState === "running"))
+      .length,
+  );
+  expect(moving).toBe(0);
+});
+

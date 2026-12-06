@@ -68,7 +68,7 @@
   const settled = $derived(state.phase === "settled");
   const counter = $derived(
     i18n.format("pack.count", {
-      i: String(state.focus + 1),
+      i: String(settled ? cards.length : state.focus + 1),
       n: String(cards.length),
     }),
   );
@@ -147,7 +147,27 @@
       state = initialPackState(cards.length, motion.reduce);
 
       if (motion.reduce) {
-        // Task 13's final frame: composed at first paint, never the theatre.
+        // The reduced-motion frame is the pull-back's final frame at first
+        // paint, not a stripped theatre (ADR-0010 §4, motion-sheet §5).
+        flushSync(() => {
+          state = initialPackState(cards.length, true);
+          roving = 0;
+        });
+        const ids = cards.map((card) => card.id);
+        collection.markSeenBatch(ids);
+        document.dispatchEvent(
+          new CustomEvent("pack:reveal-complete", {
+            detail: { ids, revealed: cards.length },
+          }),
+        );
+        document.dispatchEvent(
+          new CustomEvent("pack:pullback-complete", { detail: { focus: null } }),
+        );
+        // The summary alone: an opening line would be replaced in the same
+        // frame, and §12 gives reduced motion only the haul sentence.
+        announcer.say(summaryAnnouncement(cards.map((card) => card.name), i18n.locale));
+        stageEl?.querySelector<HTMLElement>(".pack-card")?.focus();
+        oncomplete();
         return;
       }
 
