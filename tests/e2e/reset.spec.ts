@@ -57,8 +57,11 @@ test.beforeEach(async ({ page }) => {
   await seed(page);
 });
 
-test("E-RST-10: a lang override does not survive the reset", async ({ page }) => {
+test("E-RST-11: a lang override does not survive the reset", async ({ page }) => {
   await page.goto("/?lang=en", { waitUntil: "domcontentloaded" });
+  // Prove the override is live before resetting, so the assertion cannot pass
+  // vacuously on a page that never applied it.
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.locator(".reset-trigger").click();
   await page.locator(".reset-confirm").click();
 
