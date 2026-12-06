@@ -7,9 +7,10 @@
  * in-page signal that the document was actually replaced.
  */
 import { expect, test } from "@playwright/test";
-import { goOffline, readCaches, waitForController } from "./support/sw";
+import { deployBuildA, goOffline, readCaches, waitForController } from "./support/sw";
 
 test("the precached shell renders offline with zero app errors", async ({ page, context }) => {
+  await deployBuildA(page);
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(String(error)));

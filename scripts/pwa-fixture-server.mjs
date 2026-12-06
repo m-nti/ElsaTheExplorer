@@ -171,9 +171,12 @@ function serveImage(response, bytes) {
   response.end(body);
 }
 
+const SHELL_PATH =
+  /^\/(?:$|index\.html$|assets\/|fonts\/|icons\/|manifest\.webmanifest$|favicon\.svg$)/;
+
 function route(request, response, url, dir) {
   const pathname = url.pathname;
-  if (!pathname.startsWith("/__fixture/")) state.served += 1;
+  if (!pathname.startsWith("/__fixture/") && SHELL_PATH.test(pathname)) state.served += 1;
 
   if (pathname === "/__fixture/health") {
     response.statusCode = 200;
