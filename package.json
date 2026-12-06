@@ -40,6 +40,7 @@
     "fonts:subset": "node scripts/font-subset.mjs",
     "jscpd": "jscpd --config jscpd.json .",
     "ci:gates": "node scripts/ci-gates.mjs",
+    "pwa:icons": "node scripts/pwa-icons.mjs",
     "verify": "node scripts/verify.mjs",
     "lockfile:check": "npm ci --os=linux --cpu=x64 --dry-run --ignore-scripts --no-audit --no-fund && git diff --exit-code -- package-lock.json"
   },
