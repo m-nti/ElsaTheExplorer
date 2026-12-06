@@ -43,8 +43,9 @@ Load the set, apply each where it governs, and say which governed what.
   with **bespoke foil art in Svelte component-scoped CSS** that may consume tokens only via
   `var()`. Enforcement belt is mandatory CI: Stylelint (`var()`-only values in scoped CSS,
   duplicate selectors as errors), a cross-file selector-diff check, Svelte unused-CSS
-  warnings escalated to errors, a Vitest contrast gate computing WCAG ratios from
-  `tokens.ts` (a sub-4.5:1 token fails the build), knip for dead tokens/exports. No runtime
+  warnings escalated to errors, a Vitest contrast report computing WCAG ratios from
+  `tokens.ts` (**advisory since the owner decision of 2026-12-06** — it reports failures,
+  it does not fail the build), knip for dead tokens/exports. No runtime
   CSS-in-JS; utility frameworks (Tailwind v4 et al.) evaluated and rejected. Accessibility
   tier: **Standard** (committed in `design/accessibility-requirements.md`).
 

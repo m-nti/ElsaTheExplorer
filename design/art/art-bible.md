@@ -555,8 +555,8 @@ panel-evaluated and rejected** (utilities are invisible to Stylelint, bypass tok
 authority, and cannot express the 5-layer foil art). Token-codegen remains the documented
 fallback only. The enforcement belt is mandatory CI: Stylelint (`var()`-only values in
 scoped CSS, duplicate selectors as errors), a cross-file selector-diff check, Svelte
-unused-CSS warnings escalated to errors, a Vitest contrast gate computing WCAG ratios
-from `tokens.ts` (a sub-4.5:1 token fails the build), and knip for dead tokens/exports.
+unused-CSS warnings escalated to errors, a Vitest contrast report computing WCAG ratios
+from `tokens.ts` (sub-4.5:1 values are reported, not build-blocking — D-10), and knip for dead tokens/exports.
 Images ship through the Vite asset pipeline with derivative generation (Node/sharp for
 local dev and QA only, producing the **same four-rung ladder** as the runtime encoder);
 `photos.php` remains the **runtime manifest source** and runtime derivative source

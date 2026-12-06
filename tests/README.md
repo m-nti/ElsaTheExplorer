@@ -40,7 +40,7 @@ tests/
 7. ESLint (`npm run lint`)
 8. knip (`npm run knip`)
 9. jscpd (duplicate code)
-10. Vitest, including the contrast gate (`npm run test:unit`); coverage attaches when the domain/store suites land
+10. Vitest, including the contrast report (`npm run test:unit`; advisory since D-10); coverage attaches when the domain/store suites land
 11. Build (`npm run build`)
 12. Playwright `e2e`, four projects — enforced on `ubuntu-latest` (#127)
 13. Accessibility audit, Chromium (`npm run axe`, gate 8)
@@ -55,5 +55,6 @@ Document gates run before the compilers: `canon` + its self-tests, `gate:tables`
   generated into a gitignored directory when the image-contract suite lands
   (`docs/test-plan.md` §4.2).
 - Unit tests are deterministic: no wall clock, no unseeded randomness, no sleeps.
-- The contrast gate is tested in both directions: the production token set passes and the
-  legacy `#756e7d` is rejected (including an injected-into-production-set case).
+- The contrast report is advisory (D-10): the library still rejects the legacy `#756e7d`
+  (including an injected-into-production-set case), and the production set is printed
+  rather than failing the suite.
