@@ -347,33 +347,41 @@
       (element.isContentEditable ||
         ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName));
     const inGrid = element !== null && element.closest("[data-tile]") !== null;
-    const scope: Scope =
-      document.querySelector("dialog[open]") !== null
-        ? "dialog"
-        : inGrid
-          ? "grid"
-          : "page";
+    const onExhibit = element !== null && element.closest("[data-card-exhibit]") !== null;
+    const modifiers = event.metaKey || event.ctrlKey || event.altKey;
+    const scope: Scope = detail.isOpen ? "card" : inGrid ? "grid" : "page";
+
     const action = resolveShortcut({
       key: event.key,
-      modifiers: event.metaKey || event.ctrlKey || event.altKey,
+      modifiers,
       scope,
       inGrid,
       typing,
+      hasCards: detail.cards.length > 1,
       hasPhotos: activeCards.length > 0,
       opening: false,
       reduce: motion.reduce,
+      onExhibit,
     });
 
-    if (action !== null && "kind" in action && action.kind === "grid") {
+    if (action !== null) {
+      // Every non-null action owns the key: an arrow must never scroll the modal.
       event.preventDefault();
-      activeGrid()?.move(action.key, action.reduce);
+      if ("kind" in action) {
+        activeGrid()?.move(action.key, action.reduce);
+        return;
+      }
+      if (action.type === "flip") detail.flip();
+      else if (action.type === "navigate") detail.step(action.delta);
+      else detail.tilt(action.delta);
       return;
     }
 
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // The page scope has no resolver row yet (#15/#16); `P` keeps its shipped path.
+    if (modifiers) return;
     if (event.key.toLowerCase() !== "p") return;
     if (typing) return;
-    if (document.querySelector("dialog[open]") !== null) return;
+    if (detail.isOpen) return;
     if (catalogue.ctaDisabled) return;
 
     event.preventDefault();
@@ -394,9 +402,10 @@
   function openCard(id: string, origin: HTMLElement): void {
     const isNew = collection.markSeen(id);
     if (isNew) catalogue.clearZuwachs();
-    // One settle per collection transaction, right after the single seen write.
-    binder.settle(activeCards, collection.seen);
+    // Announce the opened card first, then settle: a room completion or a
+    // milestone is the last thing the visitor hears, not an overwritten line.
     detail.open(activeCards, id, origin);
+    binder.settle(activeCards, collection.seen);
   }
 
   /** Back while a card is open is a route change: close and restore. */
@@ -469,18 +478,6 @@
 <svelte:window on:popstate={handlePopState} on:keydown={handleKeydown} />
 
 <style>
-  .sr-only {
-    position: absolute;
-    width: var(--elsa-border-widths-hairline);
-    height: var(--elsa-border-widths-hairline);
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-
   .reading-room {
     display: grid;
     align-content: start;

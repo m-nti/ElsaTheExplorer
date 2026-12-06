@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { mockCatalogue } from "./support/manifest";
+import { mockElsaCatalogue } from "./support/detail-catalogue";
 
 const activeFocusId = (page: Page) =>
   page.evaluate(() => document.activeElement?.getAttribute("data-focus-id"));
@@ -93,4 +94,17 @@ test("E-FOC-15: the dialog takes focus itself, and restore beats the next painte
       }),
   );
   expect(atNextFrame).toBe("fx-02");
+});
+
+test("E-FOC-14: closing after navigation returns focus to the original tile, never body", async ({
+  page,
+}) => {
+  await mockElsaCatalogue(page);
+  await page.goto("/");
+  await page.locator('[data-focus-id="elsa-02"]').click();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => activeFocusId(page)).toBe("elsa-02");
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });

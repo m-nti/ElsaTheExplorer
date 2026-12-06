@@ -32,6 +32,7 @@ import {
   tilesReadInDomOrder,
 } from "./support/app";
 import { mockCatalogue, READY_MANIFEST } from "./support/manifest";
+import { mockElsaCatalogue } from "./support/detail-catalogue";
 import { focusAppearance, type FocusAppearance } from "./support/a11y";
 
 test.beforeEach(async ({ page }) => {
@@ -204,3 +205,30 @@ test.describe("keyboard-only", () => {
     expect(await page.locator(CARD_TILES).count()).toBe(READY_MANIFEST.photos.length);
   });
 });
+
+test("E-KBD-06/09: arrows, F, ?/? and Escape work without card focus; chevrons Tab and Enter", async ({
+  page,
+}) => {
+  await mockElsaCatalogue(page);
+  await page.goto("/?photo=elsa-01");
+  await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-01");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-02");
+  await page.keyboard.press("f");
+  await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowDown");
+  expect(
+    await page
+      .locator(".card-dialog .card-face")
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--elsa-tilt-x").trim()),
+  ).toBe("-7deg");
+  expect(await page.locator("dialog.card-dialog").evaluate((el) => el.scrollTop)).toBe(0);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Vorherige Karte" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-01");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.card-dialog[open]")).toHaveCount(0);
+});
+

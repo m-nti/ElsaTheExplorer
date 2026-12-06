@@ -81,3 +81,71 @@ test("E-BRW-07 (superseded clause): a vertical drag tilts, never navigates, and 
   ).not.toBe("0deg");
   expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+test("E-BRW-01/02: chevrons are 44 px and named, and absent on a one-card list", async ({ page }) => {
+  await page.goto("/?photo=elsa-01");
+  for (const name of ["Vorherige Karte", "Nächste Karte"]) {
+    const button = page.getByRole("button", { name });
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.goto("/?solo=1&photo=elsa-01");
+  await expect(page.getByRole("button", { name: "Vorherige Karte" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nächste Karte" })).toHaveCount(0);
+});
+
+test("E-OVF/E-AXE-07: the dialog fits 320×480 without scrolling and every action is ≥44 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/?photo=elsa-01");
+  const dialog = page.locator("dialog.card-dialog[open]");
+  expect(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  for (const target of [
+    page.getByRole("link", { name: "Foto speichern" }),
+    page.getByRole("button", { name: "Teilen" }),
+  ]) {
+    await expect(target).toBeVisible();
+    const box = await target.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("E-LIVE-09: a share succeeds once and the visible line is plain", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: async () => {} });
+  });
+  await page.goto("/?photo=elsa-01");
+  await page.getByRole("button", { name: "Teilen" }).click();
+  await expect(page.locator("#share-status")).toHaveText("Unterwegs.");
+  expect(
+    await page
+      .locator("#share-status")
+      .evaluate((el) => el.getAttribute("role") === null && el.getAttribute("aria-live") === null),
+  ).toBe(true);
+  await expect(page.locator("#live-status")).toHaveText("Unterwegs.");
+});
+
+test("E-LIVE-13: a failed copy speaks once and the visible line is plain", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new Error("no")) },
+    });
+    Object.defineProperty(document, "execCommand", { value: () => false });
+  });
+  await page.goto("/?photo=elsa-01");
+  await page.getByRole("button", { name: "Teilen" }).click();
+  const failure =
+    "Kopieren ging nicht. Der Link steht oben in der Adresszeile — dort bekommst du ihn.";
+  await expect(page.locator("#share-status")).toHaveText(failure);
+  expect(
+    await page
+      .locator("#share-status")
+      .evaluate((el) => el.getAttribute("role") === null && el.getAttribute("aria-live") === null),
+  ).toBe(true);
+  await expect(page.locator("#live-status")).toHaveText(failure);
+});
