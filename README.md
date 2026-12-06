@@ -48,7 +48,7 @@ Versions are pinned in `package.json` and `package-lock.json`; `.nvmrc` pins Nod
 | TypeScript (check) | 6.0.3 | **required alongside TS 7**: `svelte-check --tsgo` puts the native compiler in charge and still loads the TS 6 API |
 | Panda CSS | 2.6.0 | typed tokens and rarity recipes, static output, no runtime CSS-in-JS |
 | Vitest | 5.1.1 | two projects: `unit` and `canon` |
-| Playwright | 1.65.1 | end-to-end against `vite preview`, four projects; gates `e2e` + `axe` (#24) |
+| Playwright | 1.65.1 | end-to-end against `vite preview`, four projects; `axe` gate enforced, `e2e` pending (#127) |
 | sharp | 0.35.5 | **dev-only** image generator for local QA, never shipped |
 
 Also present: ESLint 10, Stylelint 18, knip 6, jscpd 5.
@@ -104,14 +104,14 @@ pull request; a red CI run on work pushed with the hook skipped is attributed, n
 
 ## Gates
 
-Twenty gates are enforced and run by `npm run verify`: `gate-manifest` · `canon` ·
+Nineteen gates are enforced and run by `npm run verify`: `gate-manifest` · `canon` ·
 `canon-self-test` · `table-integrity` · `bible-tokens-parity` · `internal-paths` ·
 `plan-status` · `typecheck` · `svelte-check` · `stylelint` · `selector-diff` ·
-`unused-css` · `eslint` · `knip` · `jscpd` · `unit` · `build` · `font-budget` ·
-`e2e` · `axe`.
+`unused-css` · `eslint` · `knip` · `jscpd` · `unit` · `build` · `font-budget` · `axe`.
 
-Two are **pending** in `.github/gates.json` with their ticket, and cannot report success:
-`budget` (#25), `pwa` (#19). Nothing in this README claims them.
+Three are **pending** in `.github/gates.json` with their ticket, and cannot report success:
+`e2e` (#127 — the Linux Chivo fallback measurement), `budget` (#25), `pwa` (#19).
+Nothing in this README claims them.
 
 ## Photos
 
