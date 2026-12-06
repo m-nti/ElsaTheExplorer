@@ -149,7 +149,14 @@ test("Tab enters the grid once, arrows move inside it, Tab leaves", async ({ pag
   await page.getByRole("button", { name: "Nach Räumen", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(page.locator('[data-focus-id="elsa-01"]')).toBeFocused(); // flat is the default
-  await page.keyboard.press("ArrowRight");
+  const columns = await page
+    .locator("#katalog .collection__grid")
+    .evaluate((grid) =>
+      getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length,
+    );
+  // One column on mobile: the next tile is below, not right. Multi-column desktop
+  // moves across; both exercise the same geometry rule.
+  await page.keyboard.press(columns > 1 ? "ArrowRight" : "ArrowDown");
   await expect(page.locator('[data-focus-id="elsa-02"]')).toBeFocused();
   await page.keyboard.press("End");
   await expect(page.locator('[data-focus-id="elsa-04"]')).toBeFocused();

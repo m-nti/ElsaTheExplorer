@@ -78,11 +78,17 @@ test.describe("keyboard-only", () => {
 
   test("E-KBD-04/E-KBD-05: every control paints a 2 px ring at 3:1 and focus never rests on body", async ({
     page,
+    browserName,
   }) => {
     await page.goto("/");
+    // The real catalogue paints asynchronously; tabbing before it settles can
+    // focus a tile that the catalogue render then replaces.
+    await expect(page.locator("#katalog .tile")).toHaveCount(8);
 
+    // WebKit omits links from the tab order; it has nine app stops, Chromium ten.
+    const stopCount = browserName === "webkit" ? 9 : 10;
     const appearances: FocusAppearance[] = [];
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < stopCount; index += 1) {
       await page.keyboard.press("Tab");
       const appearance = await focusAppearance(page);
       expect(appearance, "a Tab stop must have a rendered box").not.toBeNull();

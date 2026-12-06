@@ -105,13 +105,18 @@ export async function expectImagesWithinTileBudget(
   // per step keeps this deterministic without a sleep (same technique as lcp).
   await page.evaluate(async () => {
     const step = window.innerHeight;
-    for (let y = 0; y < document.body.scrollHeight; y += step) {
+    const nextFrame = (): Promise<void> =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
       window.scrollTo(0, y);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await nextFrame();
     }
-    window.scrollTo(0, 0);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await nextFrame();
   });
   await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   const renderedUrls = await page
     .locator("img")
     .evaluateAll((images) =>
