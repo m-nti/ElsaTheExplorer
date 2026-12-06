@@ -13,7 +13,9 @@
  */
 import { setCacheNameDetails } from "workbox-core";
 import { precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
-import { CACHE_PREFIX, PRECACHE_PREFIX, dataCacheNames } from "$lib/pwa/schema";
+import { pickStrategy } from "$lib/pwa/cachePolicy";
+import { CACHE_PREFIX, COLLECTION_CACHE, PRECACHE_PREFIX, dataCacheNames } from "$lib/pwa/schema";
+import { handleCatalogue, handleStaticManifest, type WorkerFetchEvent } from "./catalogue";
 
 interface LifecycleEvent extends Event {
   waitUntil(promise: Promise<unknown>): void;
@@ -25,8 +27,10 @@ interface MessageEventLike extends Event {
 
 interface WorkerScope {
   readonly __WB_MANIFEST: (PrecacheEntry | string)[];
+  readonly location: Location;
   addEventListener(type: "activate", listener: (event: LifecycleEvent) => void): void;
   addEventListener(type: "message", listener: (event: MessageEventLike) => void): void;
+  addEventListener(type: "fetch", listener: (event: WorkerFetchEvent) => void): void;
   skipWaiting(): Promise<void>;
   readonly clients: { claim(): Promise<void> };
 }
@@ -68,4 +72,23 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
+});
+
+/**
+ * Runtime strategies are first-party (ADR-0009 §3). Workbox's own route owns
+ * the precache shell and hashed assets; this listener answers only the two data
+ * strategies, so no request is responded to twice.
+ */
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || event.request.method !== "GET") return;
+
+  const strategy = pickStrategy(event.request.url, event.request.mode, true, url.origin);
+  if (strategy.kind === "network-first") {
+    event.respondWith(handleCatalogue(event, { cacheName: COLLECTION_CACHE }));
+    return;
+  }
+  if (strategy.kind === "stale-while-revalidate") {
+    event.respondWith(handleStaticManifest(event, { cacheName: COLLECTION_CACHE }));
+  }
 });

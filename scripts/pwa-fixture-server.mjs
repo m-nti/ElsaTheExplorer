@@ -34,7 +34,10 @@ const buildsDir = resolve(flag("--builds") ?? join(ROOT, "tests/fixtures/builds"
 const refresh = args.includes("--refresh");
 
 const BUILDS = { a: "fixture-a", b: "fixture-b", c: "fixture-c" };
-const state = { current: "a" };
+const state = {
+  current: "a",
+  manifestStamp: "2026-12-06T10:00:00.000Z",
+};
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -92,7 +95,7 @@ function ensureBuild(name) {
 
 function manifestBody() {
   return JSON.stringify({
-    generated: "2026-12-06T10:00:00.000Z",
+    generated: state.manifestStamp,
     source: "fixture",
     photos: [
       {
@@ -190,6 +193,16 @@ function route(request, response, url, dir) {
     sendJson(response, 200, { build: next });
     return;
   }
+  if (pathname === "/__fixture/manifest-stamp") {
+    const value = url.searchParams.get("value");
+    if (value === null || value.length === 0) {
+      sendJson(response, 400, { error: "value is required" });
+      return;
+    }
+    state.manifestStamp = value;
+    sendJson(response, 200, { generated: state.manifestStamp });
+    return;
+  }
   if (pathname === "/__fixture/delay") {
     const ms = Number(url.searchParams.get("ms") ?? 0);
     const target = url.searchParams.get("path");
@@ -205,11 +218,16 @@ function route(request, response, url, dir) {
   }
   if (pathname === "/photos.php") {
     if (url.searchParams.has("list")) {
-      const body = manifestBody();
-      response.statusCode = 200;
-      response.setHeader("Content-Type", "application/json");
-      response.setHeader("Cache-Control", "no-store");
-      response.end(body);
+      const delayMs = Number(url.searchParams.get("delay") ?? 0);
+      const respond = () => {
+        const body = manifestBody();
+        response.statusCode = 200;
+        response.setHeader("Content-Type", "application/json");
+        response.setHeader("Cache-Control", "no-store");
+        response.end(body);
+      };
+      if (Number.isInteger(delayMs) && delayMs > 0) setTimeout(respond, delayMs);
+      else respond();
       return;
     }
     if (url.searchParams.get("size") === "detail" && url.searchParams.get("image") === "huge.jpg") {
