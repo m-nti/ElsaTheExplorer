@@ -960,7 +960,10 @@ photos/derived/download/<id>.jpg   photos/derived/download/<id>.webp
   renamed source file yields a stable public URL and a renamed card id only once. The
   accent fold is a table in `photos.php` (`SLUG_FOLD`), never `iconv()`: that extension is
   a shared module on Debian/Ubuntu and absent under `php -n`, and an id may not change with
-  the host's ini (#114). With no extension loaded, both emitters still agree.
+  the host's ini (#114). The table covers Latin-1 Supplement, Latin Extended-A, Latin
+  Extended-B (IJ, DŽ/LJ/NJ, DZ digraphs) and Latin Extended Additional; the unit suite
+  enumerates all 688 code points of those blocks through both emitters and fails on one
+  difference, so "both agree" is measured, not asserted.
 - `photos/thumbs/` and `photos/converted/` are no longer written. Keep the old
   directories deployed until the client is verified on the ladder, then delete them
   (rollback safety).
