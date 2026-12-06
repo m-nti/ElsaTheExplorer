@@ -61,7 +61,7 @@ The project is the authority for the live copy and the runtime; the plan cites `
 | `src/lib/components/CardDialog.svelte` | Shell: title, chrome, card slot, chevrons, actions, status, hint, focus, store wiring | Rewrite |
 | `src/App.svelte` | Entry point: `detail.open`, deep link, `?solo=1` QA route, `popstate`; no `selectedId` | Modify |
 | `src/lib/domain/card.ts` | `CardFaceSide` and `CardFaceModel.renditions` (both additive) | Modify |
-| `src/lib/stores/dictionary.ts` | The 16 copy keys in DE and EN | Modify |
+| `src/lib/stores/dictionary.ts` | The 19 copy keys in DE and EN | Modify |
 | `src/app.css` | One global `.sr-only` utility (moved from `App.svelte`) | Modify |
 | `src/lib/a11y/announcer.svelte.ts` | `follow` / `release` over a topmost-dialog stack | Modify |
 | `src/lib/a11y/layer-stack.ts` | The pure LIFO stack the announcer uses | Create |
@@ -206,16 +206,20 @@ git commit -m "feat(a11y): relocate live regions through a topmost-dialog stack 
 - Test: `tests/unit/card-announce.test.ts`
 
 **Interfaces:**
-- Produces: `type CardFaceSide = "front" | "back"` in `src/lib/domain/card.ts`; `interface CardPosition { number: number; total: number }`, `openLine(model, locale): string`, `positionLine(position, locale): string`, `navigationLine(model, position, locale): string`, `flipLine(face, locale): string`, `cardAriaLabel(model, locale): string`.
-- Copy keys added DE/EN, verbatim from `copy-deck` §5: `card.aria.open`, `card.aria.position`, `card.mood`, `card.stats.label`, `card.flip.hint`, `card.flip.back`, `card.flip.front`, `card.btn.save`, `card.btn.share`, `card.share.title`, `card.share.text`, `card.share.shared`, `card.share.copied`, `card.share.error`, `nav.card.prev`, `nav.card.next`.
-- `openLine` uses `formatMessage` on `card.aria.open` with `{ n: tileNumberLabel(model.number), name, rarity: model.rarityLabel }` — the **printed** number, per the copy deck; it takes no position. `navigationLine` is `${positionLine} ${openLine}` (one write, two complete sentences — E-BRW-09). `cardAriaLabel` is the open line, then `card.mood`, the story, then `card.stats.label` immediately **before** the values, then the serial; whitespace collapsed, never a `!`.
+- Produces: `type CardFaceSide = "front" | "back"` in `src/lib/domain/card.ts`; `interface CardPosition { number: number; total: number }`, `rarityName(tier: RarityTier, locale: Locale): string`, `openLine(model, locale): string`, `positionLine(position, locale): string`, `navigationLine(model, position, locale): string`, `flipLine(face, locale): string`, `cardAriaLabel(model, locale): string`.
+- Copy keys added DE/EN, verbatim from `copy-deck` §5: `card.aria.open`, `card.aria.position`, `card.mood`, `card.stats.label`, `card.rarity.common`, `card.rarity.rare`, `card.rarity.holo`, `card.flip.hint`, `card.flip.back`, `card.flip.front`, `card.btn.save`, `card.btn.share`, `card.share.title`, `card.share.text`, `card.share.shared`, `card.share.copied`, `card.share.error`, `nav.card.prev`, `nav.card.next` (19 keys).
+- `rarityName` reads `card.rarity.<tier>` from the active locale; `openLine` uses it, **not** `model.rarityLabel`, because the fixture's `rarityLabel` is the DE chip text and cannot produce the EN line. The visible chip keeps `model.rarityLabel` (data); speech is localised by the deck. `openLine` uses `formatMessage` on `card.aria.open` with `{ n: tileNumberLabel(model.number), name, rarity: rarityName(model.rarity, locale) }` — the **printed** number, per the copy deck; it takes no position. `navigationLine` is `${positionLine} ${openLine}` (one write, two complete sentences — E-BRW-09). `cardAriaLabel` is the open line, then `card.mood`, the story, then `card.stats.label` immediately **before** the values, then the serial; whitespace collapsed, never a `!`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-import { cardAriaLabel, flipLine, navigationLine, openLine, positionLine } from "$lib/domain/card-announce";
+import { cardAriaLabel, flipLine, navigationLine, openLine, positionLine, rarityName } from "$lib/domain/card-announce";
 import { elsaOne as model } from "./support/card-model";
 
+it("localises the rarity word independently of the chip data", () => {
+  expect(rarityName("holo", "de")).toBe("Holo-Pracht");
+  expect(rarityName("holo", "en")).toBe("Holo glory");
+});
 it("composes the DE and EN open lines from the key", () => {
   expect(openLine(model, "de")).toBe("01. Blickkontakt-Expertin. Holo-Pracht.");
   expect(openLine(model, "en")).toBe("No. 01. Blickkontakt-Expertin. Holo glory.");
@@ -286,7 +290,7 @@ it("selects the detail rung and keeps the face's alt and focus", () => {
     src: "/img/photo-unavailable-detail.webp",
     alt: withRenditions.photo.alt,
     width: 1200,
-    height: 1500,
+    height: 900,
     focus: withRenditions.photo.focus,
   });
 });
@@ -328,10 +332,10 @@ Expected: FAIL — module not found; the placeholder files do not exist.
 Generate the two synthetic placeholders from the existing committed one (no personal photo, no EXIF; `sharp` strips metadata):
 
 ```bash
-node -e "const s=require('sharp');Promise.all([s('public/img/photo-unavailable.webp').resize({width:1200,height:1500,fit:'cover'}).webp({quality:72}).toFile('public/img/photo-unavailable-detail.webp'),s('public/img/photo-unavailable.webp').resize({width:1600,height:2000,fit:'cover'}).webp({quality:72}).toFile('public/img/photo-unavailable-download.webp')]).then(()=>console.log('ok'))"
+node -e "const s=require('sharp');Promise.all([s('public/img/photo-unavailable.webp').resize({width:1200,height:900,fit:'cover'}).webp({quality:72}).toFile('public/img/photo-unavailable-detail.webp'),s('public/img/photo-unavailable.webp').resize({width:1600,height:1200,fit:'cover'}).webp({quality:72}).toFile('public/img/photo-unavailable-download.webp')]).then(()=>console.log('ok'))"
 ```
 
-Give all four fixtures the same shape: `detail` → the 1200 placeholder, `download` → `{ url: "/img/photo-unavailable-download.webp", filename: "elsa-0N.jpg" }`. Add `RENDITIONS` and `withRenditions` to the test support file.
+Give all four fixtures the same shape: `detail` → the 1200 placeholder, `download` → `{ url: "/img/photo-unavailable-download.webp", filename: "elsa-0N.jpg" }`. Add `RENDITIONS` (`detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 }`, `download: { … }`) and `withRenditions` to the test support file.
 
 - [ ] **Step 4: Run it to verify it passes**
 
@@ -530,8 +534,8 @@ git commit -m "feat(a11y): one keyboard table for the reading room (#17)"
 
 **Interfaces:**
 - Consumes: `detailPhoto`, `downloadTarget` (Task 3); `openLine`, `positionLine`, `navigationLine`, `flipLine`, `cardAriaLabel` (Task 2); `nextFace` (Task 4); `sharePayload`, `shareWith`, `shareMessageKey` (Task 5); `TILT_STEP`, `TILT_MAX_PITCH`; `i18n`; `collection`; `announcer`; `focusReturn`; `withPhotoParam`.
-- Produces: `interface DetailPorts { announce(message: string): void; markSeen(id: string): void; capture(opener: Element | null): void; restore(): void; patchUrl(id: string | null, mode: "push" | "replace"): void; share(payload: SharePayload): Promise<ShareOutcome>; after(ms: number, fn: () => void): () => void }`; `class DetailStore { cards; index; face; tiltSteps; status; sharing; model; isOpen; download; view; open(cards, id, opener, opts?: { url?: "push" | "none" }): boolean; closed(): void; step(delta): void; flip(): void; tilt(delta): void; share(): Promise<void> }`; `detail` singleton. `isOpen` is the derived boolean; `open(...)` is the only method of that name.
-- `open` returns false for an unknown id with **no** ports called; otherwise it captures the opener, marks seen, pushes the URL (unless `opts.url === "none"`), and announces the open line. `step` is a no-op below two cards; otherwise it wraps, resets face/tilt, marks seen, **replaces** the URL, and announces `navigationLine`. `closed` guards against a second call, clears status/timer, replaces the URL without `photo`, and calls `restore` exactly once. `tilt` clamps to `±ceil(18/7)`. `share` ignores a second call while sharing; `cancelled` writes nothing; every other outcome sets the visible status, announces it, and schedules a 3.4 s clear of the **visible** text only.
+- Produces: `interface DetailPorts { announce(message: string): void; markSeen(id: string): void; capture(opener: Element | null): void; restore(): void; patchUrl(id: string | null, mode: "push" | "replace"): void; href(): string; share(payload: SharePayload): Promise<ShareOutcome>; after(ms: number, fn: () => void): () => void }`; `class DetailStore { cards; index; face; tiltSteps; status; sharing; model; isOpen; download; view; open(cards, id, opener, opts?: { url?: "push" | "none" }): boolean; closed(): void; step(delta): void; flip(): void; tilt(delta): void; share(): Promise<void> }`; `detail` singleton. `isOpen` is the derived boolean; `open(...)` is the only method of that name. `href` is the absolute current URL the share payload needs; the browser port returns `location.href`, the node test injects a fixed URL, so `share()` needs no DOM.
+- `open` returns false for an unknown id with **no** ports called; otherwise it captures the opener, marks seen, pushes the URL (unless `opts.url === "none"`), and announces the open line. `step` is a no-op below two cards; otherwise it wraps, resets face/tilt, marks seen, **replaces** the URL, and announces `navigationLine`. `closed` guards against a second call, clears status/timer, replaces the URL without `photo`, and calls `restore` exactly once. `tilt` clamps to `±ceil(18/7)`. `share` builds `sharePayload(model, ports.href(), i18n.locale)`; it ignores a second call while sharing; `cancelled` writes nothing; every other outcome sets the visible status, announces it, and schedules a 3.4 s clear of the **visible** text only.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -540,7 +544,8 @@ git commit -m "feat(a11y): one keyboard table for the reading room (#17)"
 ```ts
 const ports = () => ({
   announce: vi.fn(), markSeen: vi.fn(), capture: vi.fn(), restore: vi.fn(),
-  patchUrl: vi.fn(), share: vi.fn(async () => "copied" as const), after: vi.fn(() => vi.fn()),
+  patchUrl: vi.fn(), href: () => "https://archive.test/?photo=elsa-01&lang=de",
+  share: vi.fn(async () => "copied" as const), after: vi.fn(() => vi.fn()),
 });
 it("opens the known card, captures the opener and pushes the URL", () => {
   const p = ports(); const store = new DetailStore(p);
@@ -584,7 +589,7 @@ Expected: FAIL — module not found.
 
 - [ ] **Step 3: Implement the store over the ports**
 
-Use `$state` for the fields; derive `model` from `cards[index] ?? null`, `isOpen` from `index >= 0`, `view` from `model ? { ...model, photo: detailPhoto(model) } : null`, `download` from `downloadTarget(model)`. `browserDetailPorts` implements `patchUrl` as `location.pathname + withPhotoParam(location.search, id) + location.hash` with `history.pushState`/`replaceState`, and `restore` as `queueMicrotask(() => focusReturn.restore("card"))`.
+Use `$state` for the fields; derive `model` from `cards[index] ?? null`, `isOpen` from `index >= 0`, `view` from `model ? { ...model, photo: detailPhoto(model) } : null`, `download` from `downloadTarget(model)`. `browserDetailPorts` implements `patchUrl` as `location.pathname + withPhotoParam(location.search, id) + location.hash` with `history.pushState`/`replaceState`, `href` as `() => location.href`, and `restore` as `queueMicrotask(() => focusReturn.restore("card"))`.
 
 - [ ] **Step 4: Run it to verify it passes**
 
@@ -748,7 +753,7 @@ git commit -m "feat(detail): flip, back face and tilt input on the card (#17)"
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-test("E-BRW-06: a 40 px horizontal drag navigates without flipping; a below-threshold drag does not navigate", async ({ page }) => {
+test("E-BRW-06: a 40 px horizontal drag navigates without flipping; a below-threshold drag does not navigate; a tap flips", async ({ page }) => {
   await page.goto("/?photo=elsa-01");
   const box = await page.locator(".card-dialog .card-face").boundingBox();
   await page.mouse.move(box!.x + 60, box!.y + 60);
@@ -762,6 +767,8 @@ test("E-BRW-06: a 40 px horizontal drag navigates without flipping; a below-thre
   await page.mouse.move(box!.x + 68, box!.y + 60, { steps: 2 });
   await page.mouse.up();
   await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-02");
+  await page.locator(".card-dialog .card-face").click();
+  await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "true");
 });
 test("E-BRW-07 (superseded clause): a vertical drag tilts, never navigates, and does not scroll the room", async ({ page }) => {
   await page.goto("/?photo=elsa-02");
@@ -772,6 +779,8 @@ test("E-BRW-07 (superseded clause): a vertical drag tilts, never navigates, and 
   await page.mouse.move(box!.x + 60, box!.y + 110, { steps: 4 });
   await page.mouse.up();
   await expect(dialog).toHaveAttribute("data-card-id", "elsa-02");
+  await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "false");
+  expect(await page.locator(".card-dialog .card-face").evaluate((el) => getComputedStyle(el).getPropertyValue("--elsa-tilt-x").trim())).not.toBe("0deg");
   expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
 });
 test("E-IMG-02/06/08: a failed detail image leaves a readable frame and no modal", async ({ page }) => {
@@ -816,7 +825,7 @@ git commit -m "feat(detail): pointer gestures and the image-error frame (#17)"
 **Interfaces:**
 - Consumes: `detail` (Task 7), `resolveShortcut` (Task 6), `announcer.follow/release` (Task 1), `cardAriaLabel` (Task 2).
 - Markup order (also the tab order): `dialog` → sr-only title → bar (✕) → card slot (prev chevron, `CardFace`, next chevron) → chrome (save link, share button, status, hint).
-- Produces: `.card-dialog__chrome` measured with `bind:clientHeight` (plus the bar) into `--dialog-chrome`; the card slot uses the L1 formula; `#share-status` is a plain `<p>` with **no** `role` and **no** `aria-live`; save is `<a download>` only when `detail.download` is non-null; share is a `<button>` disabled while `detail.sharing`; chevrons are hidden below two cards; the hint is `card.flip.hint`. A model change swaps the card **in place** and restarts a 150 ms opacity fade-in on the slot (skipped entirely under `motion.reduce`), so no node is destroyed and focus cannot fall to `<body>`.
+- Produces: `.card-dialog__chrome` measured with `bind:clientHeight` (plus the bar) into `--dialog-chrome`; the card slot uses the L1 formula; `#share-status` is a plain `<p>` with **no** `role` and **no** `aria-live`; save is `<a download>` only when `detail.download` is non-null; share is a `<button>` disabled while `detail.sharing`; chevrons are hidden below two cards; the hint is `<p id="card-hint">` with `card.flip.hint`. A model change swaps the card **in place** and restarts a 150 ms opacity fade-in on the slot (skipped entirely under `motion.reduce`), so no node is destroyed and focus cannot fall to `<body>`.
 - The dialog is `aria-labelledby` the sr-only title, `max-height: 100svh`, `overflow: hidden`; chevrons are 44×44; actions are ≥44 px. `App.svelte` holds the single `svelte:window onkeydown` (ADR-0010 §5): `resolveShortcut` with `scope: detail.isOpen ? "card" : "page"`, `typing`, `hasCards: detail.cards.length > 1`, `reduce: motion.reduce`, `onExhibit`, and `preventDefault()` for every non-null action.
 - The rewrite **keeps the shipped mechanics**: `tabindex="-1"` on the `<dialog>`; its effect calls `node.showModal()` and then `node.focus()`; `aria-labelledby="card-dialog-title"` points at `<p id="card-dialog-title" class="sr-only">{cardAriaLabel(detail.model, i18n.locale)}</p>`; the save link is `<a href={detail.download.url} download={detail.download.filename}>` and is absent when `detail.download` is null.
 - The resolver predicates are exact: `typing` is true when the event target is `input`, `textarea`, `select` or `[contenteditable]`; `onExhibit` is `(event.target as Element).closest("[data-card-exhibit]") !== null`; `preventDefault()` runs for every non-null action so an arrow cannot scroll the dialog.
@@ -900,18 +909,23 @@ test("E-KBD-06/09: arrows, F, ↑/↓ and Escape work without card focus; chevro
 
 ```ts
 // detail-a11y.spec.ts
-test("E-BRW-03 (keyboard↔chevron parity)/04/09/10/14: one destination, wrap, one announcement, focus stays, hint agrees", async ({ page }) => {
+test("E-BRW-03 (keyboard↔chevron parity)/04/09/10/14: one destination, both wraps, one announcement, focus stays, hint agrees", async ({ page }) => {
   await page.goto("/?photo=elsa-04#ausstellung/1");
   const hash = await page.evaluate(() => location.hash);
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-01");
   expect(new URL(page.url()).searchParams.get("photo")).toBe("elsa-01");
-  await expect(page.locator("#live-status")).toHaveText(/1 von 4/);
+  await expect(page.locator("#live-status")).toHaveText("1 von 4. 01. Blickkontakt-Expertin. Holo-Pracht.");
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("DIALOG");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-04");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-01");
   await page.getByRole("button", { name: "Nächste Karte" }).click();
   await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-02");
   await expect.poll(() => new URL(page.url()).searchParams.get("photo")).toBe("elsa-02");
-  await expect(page.getByText("Karte antippen zum Umdrehen · ← → zur nächsten")).toBeVisible();
+  await expect(page.locator("#card-hint")).toHaveText("Karte antippen zum Umdrehen · ← → zur nächsten");
+  expect(await page.locator("#card-hint").textContent()).not.toMatch(/wisch|swipe/i);
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => location.hash)).toBe(hash);
 });
@@ -961,8 +975,8 @@ git commit -m "feat(detail): the reading-room shell — chrome, actions, chevron
 - Test: `tests/unit/detail-sources.test.ts`
 
 **Interfaces:**
-- Produces: `watchRequests(page): { urls: string[]; detailResponses(): { bytes: number }[]; downloadUrls(): string[] }`, `isOriginalPhotoUrl(url): boolean`, `mockDetail(page, { detail, download })`. `detailJpeg()` is 1200×1500 and `downloadJpeg()` is 1600×2000, both synthetic.
-- The spec imports `DETAIL_MAX_BYTES` / `DOWNLOAD_MAX_BYTES` from `../../src/lib/domain/card-renditions` (relative, because Playwright does not resolve the `$lib` alias) and routes the fixture detail URL to `detailJpeg()` with `content-type: image/jpeg`. It asserts: exactly one detail response, `bytes ≤ DETAIL_MAX_BYTES.jpeg`, decoded `naturalWidth === 1200`, **and the same after a flip**; no request matches `^https?://[^/]+/photos/(?!derived/|thumbs/|converted/|\.cache/)`; no `?view=` request; zero download requests before the click, exactly one after, and the downloaded file's long edge is **1600** with `bytes ≤ DOWNLOAD_MAX_BYTES.jpeg`.
+- Produces: `watchRequests(page): { urls: string[]; detailResponses(): { bytes: number }[]; downloadUrls(): string[] }`, `isOriginalPhotoUrl(url): boolean`, `mockDetail(page, { detail, download })`. `detailJpeg()` is **1200×900** and `downloadJpeg()` is **1600×1200**, both synthetic — the long edge equals the rung, as ADR-0008 defines it.
+- The spec imports `DETAIL_MAX_BYTES` / `DOWNLOAD_MAX_BYTES` from `../../src/lib/domain/card-renditions` (relative, because Playwright does not resolve the `$lib` alias) and routes the fixture detail URL to `detailJpeg()` with `content-type: image/jpeg`. It asserts: exactly one detail response, `bytes ≤ DETAIL_MAX_BYTES.jpeg`, `Math.max(naturalWidth, naturalHeight) === 1200`, **and the same after a flip**; no request matches `^https?://[^/]+/photos/(?!derived/|thumbs/|converted/|\.cache/)`; no `?view=` request; zero download requests before the click, exactly one after, and the downloaded file's long edge is **1600** with `bytes ≤ DOWNLOAD_MAX_BYTES.jpeg`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -977,7 +991,7 @@ test("E-DLV-04 JPEG/E-ORG-01/02: the room renders one 1200 px JPEG, before and a
   await page.goto("/?photo=elsa-01");
   await expect(page.locator(".card-dialog img.photo")).toBeVisible();
   const natural = await page.locator(".card-dialog img.photo").evaluate((img: HTMLImageElement) => ({ w: img.naturalWidth, h: img.naturalHeight }));
-  expect(natural.w).toBe(1200);
+  expect(Math.max(natural.w, natural.h)).toBe(1200);
   await page.keyboard.press("f");
   await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "true");
   expect(log.detailResponses()).toHaveLength(1);
@@ -1066,8 +1080,8 @@ Move only the rows a named test proves. Covered here:
 | E-BRW-01 | `detail.spec.ts` | Chevrons visible, 44×44, named |
 | E-BRW-02 | `detail.spec.ts` | `?solo=1` hides both chevrons |
 | E-BRW-03 | `detail-a11y.spec.ts` | **Keyboard↔chevron parity only**; the swipe half stays blocked |
-| E-BRW-04 | `detail-a11y.spec.ts` | Wraps last → first |
-| E-BRW-06 | `detail.spec.ts` | 40 px drag navigates; below threshold does not; tap flips |
+| E-BRW-04 | `detail-a11y.spec.ts` | Wraps last → first **and** first → last |
+| E-BRW-06 | `detail.spec.ts` | 40 px drag navigates; below threshold does not; **tap flips** |
 | E-BRW-07 | `detail-a11y.spec.ts` | **Superseded clause recorded**: the room never scrolls; a vertical drag tilts and changes nothing |
 | E-BRW-09 | `detail-a11y.spec.ts` | One announcement per step |
 | E-BRW-10 | `detail-a11y.spec.ts` | Focus stays on the `<dialog>` during a step |
@@ -1080,7 +1094,7 @@ Move only the rows a named test proves. Covered here:
 | E-ORG-03/04 | `detail-media.spec.ts` | Save is the 1600 derivative, one request after click, 1600 long edge, within `DOWNLOAD_MAX_BYTES.jpeg`; not the PHP header or source hash |
 | E-ORG-05 | `detail-media.spec.ts` | **Client half only**: `?view=` is never rendered/requested; the 302 is #21 |
 
-Keep blocked/unproven: **E-BRW-05** (vertical-dominant page scroll), **E-BRW-08** (Back does not close — contradicted by the shipped `focus-return.spec.ts:34` and by this plan's `popstate` close; the plan must not claim it), **E-BRW-11** (all three inputs under reduced motion), **E-BRW-12** (`page.touchscreen`), **E-BRW-13** (progress UI); **E-ORG-05's 302 half** and **E-ORG-06's run-wide heuristic** (#21); **E-DLV-04's WebP half**. Record the superseded clauses for E-BRW-07 and E-BRW-08, and leave #14/#16/#18/#19/#21 rows in place.
+Keep blocked/unproven: **E-BRW-05** (vertical-dominant page scroll — same supersession as E-BRW-07: the room never scrolls, so the page-scroll half is not applicable), **E-BRW-08** (Back does not close — contradicted by the shipped `focus-return.spec.ts:34` and by this plan's `popstate` close; the plan must not claim it), **E-BRW-11** (all three inputs under reduced motion), **E-BRW-12** (`page.touchscreen`), **E-BRW-13** (progress UI); **E-ORG-05's 302 half** and **E-ORG-06's run-wide heuristic** (#21); **E-DLV-04's WebP half**. Record the superseded clauses for E-BRW-05/07 and E-BRW-08, and leave #14/#16/#18/#19/#21 rows in place.
 
 - [ ] **Step 2: Run the full gate and the detail suites**
 
