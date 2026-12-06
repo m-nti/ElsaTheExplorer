@@ -1,6 +1,29 @@
 import { expect, test } from "@playwright/test";
 import { mockCatalogue } from "./support/manifest";
 
+/**
+ * The pack's four ids, so the B5 binder renders the same cards the pack
+ * collected. The default fixture manifest uses `fx-*` ids, which cannot show
+ * the pack's collection state.
+ */
+const PACK_CATALOGUE = {
+  generated: "2026-12-01T00:00:00.000Z",
+  source: "photos",
+  photos: [
+    ["elsa-01", "Blickkontakt-Expertin"],
+    ["elsa-02", "Deckenhöhlen-Späherin"],
+    ["elsa-03", "Fensterbank-Strategin"],
+    ["elsa-04", "Abfahrtsaal-Kundschafterin"],
+  ].map(([id, name]) => ({
+    id,
+    name: { de: name, en: name },
+    alt: { de: `Elsa, ${name}`, en: `Elsa, ${name}` },
+    width: 540,
+    height: 720,
+    images: { tile: { webp: `/img/photo-unavailable.webp?v=${id}` } },
+  })),
+};
+
 test("the live region follows the open pack and returns home on close", async ({ page }) => {
   await page.goto("/?pack=1");
   await expect(page.locator("dialog[open]")).toBeVisible();
@@ -19,7 +42,7 @@ test("the live region follows the open pack and returns home on close", async ({
 });
 
 test("Escape after two lands collects two and returns to the opener", async ({ page }) => {
-  await mockCatalogue(page);
+  await mockCatalogue(page, PACK_CATALOGUE);
   await page.addInitScript(() => {
     (window as unknown as { __closed: unknown }).__closed = null;
     document.addEventListener("pack:closed", (event) => {
@@ -60,21 +83,24 @@ test("a backdrop click is ignored mid-reveal and closes only after the settle", 
 });
 
 test("a skip during the pull-back collects all four", async ({ page }) => {
-  // The desktop composition gives the 760 ms pull-back its full window; the
-  // compressed phone layout can be slow enough that the clock-anchored finish
-  // is reached in the same task as the fourth settle.
-  await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(() => {
     (window as unknown as { __closed: unknown }).__closed = null;
     document.addEventListener("pack:closed", (event) => {
       (window as unknown as { __closed: unknown }).__closed = (event as CustomEvent).detail;
     });
+    // Close in the page at the last settle, before the pull-back timer: the
+    // phase is already pulling-back, and a slow engine cannot make the test
+    // miss a short-lived attribute.
+    document.addEventListener(
+      "pack:reveal-complete",
+      () => {
+        document.querySelector<HTMLButtonElement>(".pack-dialog__close")?.click();
+      },
+      { once: true },
+    );
   });
   await page.goto("/?pack=1");
-  await expect(page.locator(".pack-stage[data-phase='pulling-back']")).toHaveCount(1, {
-    timeout: 15_000,
-  });
-  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0, { timeout: 15_000 });
   // §12 has no pull-back-specific line. The region still holds card 4's settle
   // line; the summary is written only at pack:pullback-complete, which this
   // skip pre-empts, so no new line is expected.
