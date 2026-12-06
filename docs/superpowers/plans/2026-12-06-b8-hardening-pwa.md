@@ -201,10 +201,11 @@ it.each([
   ["thumb alias", withQuery("thumb=x"), ok, "never-cached"],
   ["numeric size", withQuery("image=x&size=720&format=jpeg&v=1"), ok, "not-a-derivative"],
   ["size=orig", withQuery("image=x&size=orig&format=jpeg&v=1"), ok, "not-a-derivative"],
+  ["size=huge", withQuery("image=x&size=huge&format=jpeg&v=1"), ok, "not-a-derivative"],
   ["no version", withQuery("image=x&size=tile&format=jpeg"), ok, "not-a-derivative"],
   ["derived original", { ...req, url: "https://elsa.test/photos/derived/original/a.jpg" }, ok, "not-a-derivative"],
   ["derived download", { ...req, url: "https://elsa.test/photos/derived/download/a.webp" }, ok, "not-a-derivative"],
-  ["derived tile dir", { ...req, url: "https://elsa.test/photos/derived/tile/a.webp" }, ok, "not-a-derivative"],
+  ["derived unknown rung", { ...req, url: "https://elsa.test/photos/derived/huge/a.webp" }, ok, "not-a-derivative"],
   ["html body", req, { ...ok, contentType: "text/html" }, "not-image"],
   ["credentials", { ...req, credentials: "include" }, ok, "credentials"],
   ["authorization", { ...req, headers: { authorization: "Bearer x" } }, ok, "authorization"],
@@ -219,6 +220,17 @@ it("maps each rendition to its pool and admits exactly at the ceiling", () => {
   expect(shouldCache(tileReq, { ...tileRes, measuredBytes: 63_192 }, "jpeg")).toEqual({ kind: "store", pool: "tile", bytes: 63_192 });
   expect(shouldCache(packReq, { ...packRes, measuredBytes: 158_192 }, "webp")).toEqual({ kind: "store", pool: "large", bytes: 158_192 });
 });
+it.each([
+  ["/photos.php?image=a.jpg&size=tile&format=webp&v=1", "tile"],
+  ["/photos/derived/tile/a.webp", "tile"],
+  ["/photos.php?image=a.jpg&size=pack&format=jpeg&v=1", "large"],
+  ["/photos.php?image=a.jpg&size=detail&format=jpeg&v=1", "large"],
+  ["/photos/derived/pack/a.webp", "large"],
+  ["/photos/derived/detail/a.webp", "large"],
+  ["/photos/thumbs/a.jpg", "large"],
+])("admits %s into the %s pool", (url, pool) => {
+  expect(shouldCache({ ...req, url: `https://elsa.test${url}` }, ok, "jpeg")).toMatchObject({ kind: "store", pool });
+});
 it("serves an over-ceiling body without storing it", () => {
   expect(shouldCache(tileReq, { ...tileRes, measuredBytes: 63_193 }, "jpeg")).toEqual({ kind: "serve-only", reason: "too-large" });
 });
@@ -230,7 +242,7 @@ it("accepts Vary absent or Accept-Encoding only", () => {
 
 - [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.cachepolicy.test.ts` → FAIL, `shouldCache is not a function`.
 
-- [ ] **Step 3 — GREEN.** Order the gates exactly as ADR-0009 §9 lists them: allowlist, status/type/method, content type, size, cookie/Vary. The allowlist accepts `photos.php?image=` with a `size` **exactly one of `DERIVATIVE_SIZES`** and a non-empty `v`, `photos/thumbs/<file>`, and `photos/derived/<rung>/<file>` where `<rung>` is exactly one of `DERIVATIVE_SIZES` — a prefix test would admit `derived/original/` and `derived/download/`, which is the defect this row exists for. Use `contentLength ?? measuredBytes`. When neither exists, return `{ kind: "reject", reason: "no-length" }`; the worker measures the cloned body and calls `shouldCache` again with `measuredBytes`.
+- [ ] **Step 3 — GREEN.** Order the gates exactly as ADR-0009 §9 lists them: allowlist, status/type/method, content type, size, cookie/Vary. The allowlist accepts `photos.php?image=` with a `size` **exactly one of `DERIVATIVE_SIZES`** and a non-empty `v`, `photos/derived/<rung>/<file>` where `<rung>` is exactly one of `DERIVATIVE_SIZES`, and `photos/thumbs/<file>` (the static fallback, measured at 720 px in `docs/audits/perf-baseline.md`, so it belongs to the large pool). A prefix test would admit `derived/original/` and `derived/download/`, which is the defect the two rejection rows exist for — and a *valid* rung such as `derived/tile/` must be admitted, which is why the table has no such rejection row and Task 5 routes it to `derivative`. Use `contentLength ?? measuredBytes`. When neither exists, return `{ kind: "reject", reason: "no-length" }`; the worker measures the cloned body and calls `shouldCache` again with `measuredBytes`.
 
 - [ ] **Step 4 — Verify green.** Same command → PASS; coverage on `cachePolicy.ts` ≥ 95 % branches after Tasks 4–6 (100 % at the end of Task 6).
 
@@ -287,7 +299,7 @@ it("keeps jpeg and webp bytes apart", () => {
 
 - [ ] **Step 3 — GREEN.** Match navigate first, then the precache prefixes by suffix (`-<hash>.js|css`), then `isDerivativeUrl` (Task 4's one matcher, so routing and admission cannot disagree), then `list=1`, then `photos.json`, then the not-intercepted query keys, then unlisted. `cacheKey` normalises only the `?list=1` URL; a derivative keeps its full URL, which is what separates a WebP body from a JPEG one.
 
-- [ ] **Step 4 — Verify green.** Same command → PASS, 18 rows.
+- [ ] **Step 4 — Verify green.** Same command → PASS: 16 routing rows plus the snapshot-key and jpeg/webp key assertions.
 
 - [ ] **Step 5 — Commit.** `feat(#19): route each resource to one strategy and one key`
 
@@ -472,17 +484,20 @@ it("fails when a precached URL is not on disk", () => { /* sw.js names a missing
 
 ---
 
-### Task 10: Icons and the manifest checker
+### Task 10: Icons and the manifest checker (fixtures only)
 
 **Files:**
 - Create: `scripts/pwa-icons.mjs`
 - Create: `scripts/manifest-check.mjs`
 - Create: `public/icons/icon-192.png`, `public/icons/icon-512.png`, `public/icons/icon-512-maskable.png`, `public/icons/apple-touch-icon-180.png`
+- Create: `tests/fixtures/pwa-build/clean/manifest.webmanifest` (and the `wrong-theme`, `no-maskable`, `related-app` variants)
+- Modify: `package.json` (the `pwa:icons` script)
 - Test: `tests/unit/manifest-check.test.ts`
 
 **Interfaces:**
-- Produces: `npm run pwa:icons` (sharp renders the four PNGs from `public/favicon.svg`; the maskable one at 80 % content on the `#111017` field); `node scripts/manifest-check.mjs [distDir]` verifying fields, the three manifest icons, the apple-touch link target, icon decode and declared dimensions.
-- Consumes: Task 3's `MANIFEST` and `APPLE_TOUCH_ICON`.
+- Produces: `npm run pwa:icons` (sharp renders the four PNGs from `public/favicon.svg`; the maskable one at 80 % content on the `#111017` field); `node scripts/manifest-check.mjs <dir>` verifying fields, the three manifest icons, and icon decode against declared dimensions.
+- Consumes: Task 3's `MANIFEST` and `APPLE_TOUCH_ICON`; Task 9's fixture directory.
+- Deviation recorded: test-plan §6.12 files E-PWA-10 under `manifest.spec.ts`. It runs here as a script plus a Vitest case over fixture directories — no browser is needed to parse JSON and decode a PNG with sharp, and the emitted-file assertion belongs to Task 11, which is the task that produces `dist/`. The ID and its assertions are unchanged.
 
 - [ ] **Step 1 — RED.**
 
@@ -496,24 +511,29 @@ it("renders all four icon files at their declared size", async () => {
 it("keeps the maskable safe zone: the outer 10 % is the field colour", async () => {
   expect(await cornerPixel("public/icons/icon-512-maskable.png")).toBe("#111017");
 });
-it("requires the apple-touch link and only three manifest icons", async () => {
-  expect(readFileSync("index.html", "utf8")).toContain('rel="apple-touch-icon"');
-  expect(JSON.parse(readFileSync("dist/manifest.webmanifest", "utf8")).icons).toHaveLength(3);
+it("accepts the clean fixture manifest and only three icons", () => {
+  const result = run(join(FIXTURES, "clean"));
+  expect(result.status).toBe(0);
+  expect(JSON.parse(readFileSync(join(FIXTURES, "clean/manifest.webmanifest"), "utf8")).icons).toHaveLength(3);
 });
 it.each([
-  ["theme", { theme_color: "#000000" }, /theme_color must equal #111017/],
-  ["maskable", { icons: [] }, /maskable icon is missing/],
-  ["related", { prefer_related_applications: true }, /prefer_related_applications is forbidden/],
-])("fails a manifest with a wrong %s field", (_name, patch, message) => { /* fixture dist */ });
+  ["wrong-theme", /theme_color must equal #111017/],
+  ["no-maskable", /maskable icon is missing/],
+  ["related-app", /prefer_related_applications is forbidden/],
+])("fails the %s fixture with a named reason", (fixture, message) => {
+  const result = run(join(FIXTURES, fixture));
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(message);
+});
 ```
 
-- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/manifest-check.test.ts` → FAIL (icons and script missing).
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/manifest-check.test.ts` → FAIL (icons, script and fixtures missing).
 
-- [ ] **Step 3 — GREEN.** Generate the icons once and commit them (they are build inputs, not output). The checker parses `dist/manifest.webmanifest`, re-asserts Task 3's fields against the emitted file, decodes each of the three manifest icons with sharp, and compares declared to decoded dimensions. The 180 apple icon is checked as a file plus the `index.html` link, never as a fourth manifest entry.
+- [ ] **Step 3 — GREEN.** Generate the icons once and commit them (they are build inputs, not output). The checker takes the directory as an argument, re-asserts Task 3's fields, decodes each of the three manifest icons with sharp, and compares declared to decoded dimensions. The 180 apple icon is checked as a file here; its `<link>` in `index.html` is asserted in Task 11, which is its one owner. The checker reads **no** `dist/` path in this task.
 
-- [ ] **Step 4 — Verify green.** `npm run pwa:icons && node scripts/manifest-check.mjs && npx vitest run --project unit tests/unit/manifest-check.test.ts` → PASS.
+- [ ] **Step 4 — Verify green.** `npm run pwa:icons && node scripts/manifest-check.mjs tests/fixtures/pwa-build/clean && npx vitest run --project unit tests/unit/manifest-check.test.ts` → PASS.
 
-- [ ] **Step 5 — Commit.** `feat(#19): ship the install icons and check the emitted manifest`
+- [ ] **Step 5 — Commit.** `feat(#19): ship the install icons and check a manifest directory`
 
 ---
 
@@ -529,9 +549,9 @@ it.each([
 
 - [ ] **Step 1 — RED (the gate, on the current build).** Run: `npm run build && node scripts/pwa-gate.mjs`. Expected: FAIL, `dist/sw.js is missing`.
 
-- [ ] **Step 2 — GREEN.** Add `VitePWA({ strategies: "injectManifest", srcDir: "src", filename: "sw.ts", registerType: "prompt", injectRegister: false, manifest: MANIFEST, manifestFilename: "manifest.webmanifest", injectManifest: { globPatterns: ["index.html", "assets/*.{js,css}", "fonts/*.woff2", "icons/*", "favicon.svg", "manifest.webmanifest"] } })`. Add the `__BUILD_HASH__` define and a `transformIndexHtml` that writes `data-version` and the apple-touch link. Add a `generateBundle`-time size report writer. `sw.ts` imports `workbox-precaching` only; add `src/sw/env.d.ts` with `declare let __WB_MANIFEST: (PrecacheEntry | string)[]` and `declare const __BUILD_HASH__: string`. Add `src/sw/sw.ts` to `knip.json` `entry`.
+- [ ] **Step 2 — GREEN.** Add `VitePWA({ strategies: "injectManifest", srcDir: "src", filename: "sw.ts", registerType: "prompt", injectRegister: false, manifest: MANIFEST, manifestFilename: "manifest.webmanifest", injectManifest: { globPatterns: ["index.html", "assets/*.{js,css}", "fonts/*.woff2", "icons/*", "favicon.svg", "manifest.webmanifest"] } })`. Add the `__BUILD_HASH__` define and a `transformIndexHtml` that writes `data-version` only. Add the apple-touch `<link>` as a **static** line in `index.html` (`href="/icons/apple-touch-icon-180.png"`) — this task owns it, so no later task asserts a link it did not write. Add a `generateBundle`-time size report writer. `sw.ts` imports `workbox-precaching` only; add `src/sw/env.d.ts` with `declare let __WB_MANIFEST: (PrecacheEntry | string)[]` and `declare const __BUILD_HASH__: string`. Add `src/sw/sw.ts` to `knip.json` `entry`.
 
-- [ ] **Step 3 — Verify the wiring.** `npm run build && node scripts/pwa-gate.mjs && node scripts/manifest-check.mjs` → PASS. Confirm `dist/sw.js` contains `elsa-precache-<hash>` with the same hash as `dist/index.html`'s `data-version` (the gate asserts it; read the two values into the commit message).
+- [ ] **Step 3 — Verify the wiring.** `npm run build && node scripts/pwa-gate.mjs && node scripts/manifest-check.mjs dist` → PASS. On the emitted artefact, assert the four things Task 10 could not: `dist/index.html` carries the apple-touch `<link>` (one occurrence, pointing at a file that exists in `dist/icons/`); `dist/manifest.webmanifest` has exactly three icons; `dist/sw.js` contains `elsa-precache-<hash>` with the same hash as `data-version` (the gate asserts parity; read both values into the commit message); and the precache list names only files present in `dist/`.
 
 - [ ] **Step 4 — Verify the page cost.** `node -e "const s=require('./reports/size.json');console.log(s)"` → initial JS gzip ≤ 60 KiB target, and `grep -c "serviceWorker" dist/index.html` → `0` (registration arrives in Task 15).
 
@@ -790,11 +810,11 @@ it("stays inside its character cap", () => { /* caps table above */ });
 **Interfaces:**
 - Consumes: Task 15's registration; #15's pack surface (a stable marker on the open pack, the reveal completion announcement).
 
-- [ ] **Step 1 — RED (pack).** Add the row: open a pack, leave it mid-reveal, `deployBuildB`, wait for `waiting` → the pack's DOM node identity is unchanged (a marker attribute set before deploy is still there), the reveal completes, `data-version` is still A, navigation count is 1, and the update row is visible but not activated.
+- [ ] **Step 1 — Write the two rows.** (Green on a correct tree — this task is the regression net, not a TDD cycle. Its evidence is the two seeded failures in Step 2.) The pack row: open a pack, leave it mid-reveal, `deployBuildB`, wait for `waiting` → the pack's DOM node identity is unchanged (a marker attribute set before deploy is still there), the reveal completes, `data-version` is still A, navigation count is 1, and the update row is visible but not activated. The source scan, `tests/unit/pwa-no-forced-reload.test.ts`, asserts over the tracked tree: exactly one `skipWaiting(` call site and it sits in `src/sw/sw.ts` inside the `SKIP_WAITING` message branch; no `location.reload()` outside `src/lib/pwa/register.ts`; no `registerType: "autoUpdate"` (either quote style) in `vite.config.ts`; no `controllerchange` listener outside `register.ts`.
 
-- [ ] **Step 2 — RED (source scan).** `tests/unit/pwa-no-forced-reload.test.ts` asserts, over the tracked tree: exactly one `skipWaiting(` call site and it sits in `src/sw/sw.ts` inside the `SKIP_WAITING` message branch; no `location.reload()` outside `src/lib/pwa/register.ts`; no `registerType: "autoUpdate"` and no `registerType: 'autoUpdate'` in `vite.config.ts`; no `controllerchange` listener outside `register.ts`. Run: `npx vitest run --project unit tests/unit/pwa-no-forced-reload.test.ts` → FAIL until the assertions are written against the real files (the scan is the test).
+- [ ] **Step 2 — Prove both can fail (mutation, then revert).** (a) Add `window.location.reload()` to `App.svelte` for one run → the scan fails naming the file and line; revert. (b) Call `skipWaiting()` inside the worker's `install` handler → the pack row fails on `data-version` and the scan fails on the call-site count; revert. Paste both failure outputs into the commit body. Until these two mutations are shown, the task has not proved anything.
 
-- [ ] **Step 3 — Verify.** Run both files. If the pack row fails, the defect is in the reload path (Task 15) or the pack's stability (#15), not the test: fix there and keep the row as the regression net.
+- [ ] **Step 3 — Verify.** `npx vitest run --project unit tests/unit/pwa-no-forced-reload.test.ts` and `npx playwright test --project=pwa tests/e2e/pwa/update.spec.ts` → PASS on the restored tree. If a row fails without a mutation, the defect is in the reload path (Task 15) or the pack's stability (#15), not the test.
 
 - [ ] **Step 4 — Verify green** in the `pwa` project only. The `chromium` project blocks service workers, so this row cannot run there and must not be duplicated into it.
 
@@ -915,10 +935,10 @@ it("stays inside its character cap", () => { /* caps table above */ });
 - Modify: `scripts/pwa-fixture-server.mjs` (header-injection routes and a second origin)
 
 **Interfaces:**
-- Produces: fixture routes `GET /__fixture/set-cookie` (a valid derivative URL plus `Set-Cookie`), `GET /__fixture/vary?value=` (a valid derivative URL plus the requested `Vary`), `GET /__fixture/echo-credentials`, and a second listener on `ELSA_PWA_PORT + 1` serving one image, so a genuinely cross-origin response exists to be refused.
-- Consumes: Task 14's runtime, Task 12's server.
+- Produces: fixture routes that answer an **allowlisted derivative URL** and vary only the gate under test — `GET /photos.php?image=probe.jpg&size=tile&format=jpeg&v=probe` with `Set-Cookie`, the same URL with `Vary: Cookie|*|Accept-Language` (and a control with `Vary: Accept-Encoding`), and the same URL under `credentials: "include"` and under an `Authorization` header. Each is a URL the admission gate would otherwise store, so a refusal is attributable to the injected gate and the cache assertion is not vacuous. Plus a second listener on `ELSA_PWA_PORT + 1` serving an image at the *same* path shape, so the cross-origin refusal is likewise one gate wide, with the same-origin copy as its control.
+- Consumes: Task 14's runtime, Task 12's server. The controls matter: for every "not stored" row the suite first stores the identical same-origin, header-free URL and asserts it **is** cached, then replays it with one mutation (header, origin or credentials) and asserts it is not.
 
-- [ ] **Step 1 — RED.** E-PWA-08: run the full journey online, then read every cache and the IDB index — zero third-party request hosts, zero entries whose key has another origin; each injected response is **served to the page** (`response.ok` and a byte length > 0) and **absent from every cache**; a `Vary: Accept-Encoding` response *is* stored, while `Vary: Cookie`, `Vary: *` and `Vary: Accept-Language` are not; a `credentials: "include"` request and a request carrying `Authorization` are served but never stored; a `format=jpeg` URL is never answered from a WebP body (magic-number sniff, not `Content-Type`). Run: `npx playwright test --project=pwa tests/e2e/pwa/privacy.spec.ts` → FAIL (no routes, no assertions).
+- [ ] **Step 1 — RED.** E-PWA-08: run the full journey online, then read every cache and the IDB index — zero third-party request hosts, zero entries whose key has another origin; for each probe URL the control copy **is** cached and the mutated copy is **served to the page** (`response.ok`, byte length > 0) but **absent from every cache**; a `Vary: Accept-Encoding` response *is* stored, while `Vary: Cookie`, `Vary: *` and `Vary: Accept-Language` are not; a `credentials: "include"` request and a request carrying `Authorization` are served but never stored; a `format=jpeg` URL is never answered from a WebP body (magic-number sniff, not `Content-Type`). Run: `npx playwright test --project=pwa tests/e2e/pwa/privacy.spec.ts` → FAIL (no routes, no assertions).
 
 - [ ] **Step 2 — Verify red.** Same command; the red must name the first missing route or the first stored injected response, not a timeout.
 
@@ -939,14 +959,16 @@ it("stays inside its character cap", () => { /* caps table above */ });
 **Interfaces:**
 - Produces: `Page.getInstallabilityErrors` via a CDP session returns `[]` against the built app on the fixture origin; `Page.getAppManifest` reports a parsed manifest with no `errors`; the WebKit "not applicable — no installability domain" reason is recorded, never skipped silently.
 - Consumes: Task 10's icons, Task 11's manifest, Task 12's origin.
+- Deviation recorded: test-plan §6.12 files E-PWA-11 under `manifest.spec.ts`. It lives in its own `installability.spec.ts` because the probe is a CDP session, not a manifest read; the ID and its assertion are unchanged, and Task 28 names the file when it flips the gate.
+- This task runs in slice 2, after Task 10 and Task 11 — so the clean tree is expected to pass on the first run. Its RED is seeded, not ambient.
 
-- [ ] **Step 1 — RED.** Write the spec: `const cdp = await context.newCDPSession(page)`, `await cdp.send("Page.enable")`, `const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors")` → expect `[]`. Run: `npx playwright test --project=pwa tests/e2e/pwa/installability.spec.ts` → FAIL: before Task 10's icons land the array names a missing icon.
+- [ ] **Step 1 — Write the spec.** `const cdp = await context.newCDPSession(page)`, `await cdp.send("Page.enable")`, `const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors")` → `expect(installabilityErrors).toEqual([])`; then `Page.getAppManifest` → `expect(manifest.errors).toEqual([])` and `expect(manifest.url).toContain("/manifest.webmanifest")`.
 
-- [ ] **Step 2 — Verify red.** Same command; the failure text must quote the browser's own reason, so the gate is diagnosable from the report.
+- [ ] **Step 2 — RED (seeded, mandatory).** Remove the `512x512` `maskable` entry from `dist/manifest.webmanifest` (a one-line edit to the built artefact; `npm run build` restores it) and run `npx playwright test --project=pwa tests/e2e/pwa/installability.spec.ts`. Expected: FAIL, with the browser's own reason string naming the maskable icon — the same shape Task 24 Step 2 and Task 20 Step 2 use. Without this step the spec's first run proves nothing.
 
-- [ ] **Step 3 — GREEN.** If the array is non-empty, the defect is in the manifest or an icon (Tasks 3, 10, 11) — fix there, never by relaxing the assertion to "not more than N errors".
+- [ ] **Step 3 — Restore and verify green.** `npm run build && npx playwright test --project=pwa tests/e2e/pwa/installability.spec.ts` → PASS. If the array is non-empty, the defect is in the manifest or an icon (Tasks 3, 10, 11) — fix there, never by relaxing the assertion to "not more than N errors".
 
-- [ ] **Step 4 — Verify green and record.** Same command → PASS. Write the Chromium result and the WebKit reason into `docs/build/b8-verification.md`; a WebKit skip is a documented "not applicable", not a pass.
+- [ ] **Step 4 — Record.** Write the Chromium result, the seed's failure text and the WebKit reason into `docs/build/b8-verification.md`; a WebKit skip is a documented "not applicable", not a pass.
 
 - [ ] **Step 5 — Commit.** `test(#19): assert the browser reports the app as installable`
 
@@ -974,8 +996,8 @@ it("stays inside its character cap", () => { /* caps table above */ });
 
 ## Self-Review
 
-- **Spec coverage.** ADR-0009 §1 scope: installable (3, 10, 11, 27), offline shell (11, 12), offline collection snapshot (2, 13, 19), offline derivatives (14), update prompt (8, 15, 17, 20), install offer (7, 17). §4 cache schema and §9 admission: 1, 2, 4, 6, 14, 26. §5 strategies: 5. §6 lifecycle: 11, 15. §7 taxonomy: 19 (cold/warm/stale/image-miss) plus `update-waiting` (17) and `online-restored` (19). §8 install: 7, 17. §9 privacy: 4, 14, 18, 26. §10 degradation: 18 (quota path is the evictive insert in 6/14) and 19 (shell-cold). Performance rows: 9, 11, 22, 24. Deploy: 21. Gate 10 and #25: 23, 28. A11y Standard audit: 25. Test-plan §6.12 IDs E-PWA-01..12 all have an owning task: 12 (01 shell), 19 (01 copy, 02, 03), 17 (04 UI, 07), 13 (12), 14 (05, 06), 18 (09), 10 (10), 26 (08), 27 (11), 20 (04 pack).
-- **Every RED is reachable.** Task 23's RED is a new `ci-gates.mjs` rule, because the old one only inspected `enforced` gates. Task 12's RED is a missing `fetch` handler (the spec registers the worker itself). Task 15's RED is `getRegistration()` returning `null`. Task 27's RED is a real `installabilityErrors` entry. No step claims a failure that the code path cannot produce.
+- **Spec coverage.** ADR-0009 §1 scope: installable (3, 10, 11, 27), offline shell (11, 12), offline collection snapshot (2, 13, 19), offline derivatives (14), update prompt (8, 15, 17, 20), install offer (7, 17). §4 cache schema and §9 admission: 1, 2, 4, 6, 14, 26. §5 strategies: 5. §6 lifecycle: 11, 15. §7 taxonomy: 19 (cold/warm/stale/image-miss) plus `update-waiting` (17) and `online-restored` (19). §8 install: 7, 17. §9 privacy: 4, 14, 18, 26. §10 degradation: 18 (quota path is the evictive insert in 6/14) and 19 (shell-cold). Performance rows: 9, 11, 22, 24. Deploy: 21. Gate 10 and #25: 23, 28. A11y Standard audit: 25. Test-plan §6.12 IDs E-PWA-01..12 all have an owning task: 12 (01 shell), 19 (01 copy, 02, 03), 17 (04 UI, 07), 13 (12), 14 (05, 06), 18 (09), 10 + 11 (10), 26 (08), 27 (11), 20 (04 pack). Two spec paths deviate from §6.12 and say so in their tasks: E-PWA-10 is a script plus a Vitest case over a fixture directory (Task 10), E-PWA-11 is `installability.spec.ts` because it is a CDP probe (Task 27).
+- **Every RED is reachable.** Task 23's RED is a new `ci-gates.mjs` rule, because the old one only inspected `enforced` gates. Task 12's RED is a missing `fetch` handler (the spec registers the worker itself). Task 15's RED is `getRegistration()` returning `null`. Three tasks prove an assertion that is green on a correct tree by **mutation**, and say so in the step: Task 20 (add `location.reload()`, call `skipWaiting()` at install), Task 24 (register statically), Task 27 (delete the maskable icon from the built manifest). No step claims a failure the code path cannot produce, and no task calls a green run a RED.
 - **Interfaces named once.** `LIMITS`/`ceilingFor` (1) feed 4, 6, 14, 22; `dataCacheNames` and `CatalogueSnapshot` (2) feed 11, 13, 14, 18; `MANIFEST`/`MANIFEST_ICONS`/`APPLE_TOUCH_ICON` (3) feed 10, 11; `shouldCache`/`isDerivativeUrl` (4), `pickStrategy`/`cacheKey` (5), `planEvictions` (6) feed 14, 26; `updateCheckDue`/`shouldReloadNow` (8) feed 15; `KeyValueStore` (7) feeds 8. No later task re-declares an earlier name.
 - **Project isolation.** The four existing Playwright projects gain `testIgnore: ["**/pwa/**"]` in Task 12, so no PWA row is ever collected under `serviceWorkers: "block"`; the `pwa` project owns the directory.
 - **Review Focus.** Each of the five lines names its task and test; none is left to a reviewer's memory.
