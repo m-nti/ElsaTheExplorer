@@ -12,6 +12,7 @@ export default tseslint.config(
       "dist/**",
       "styled-system/**",
       "coverage/**",
+      "release/**",
       "reports/**",
       "playwright-report/**",
       "test-results/**",

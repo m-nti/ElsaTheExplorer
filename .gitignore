@@ -51,6 +51,9 @@ styled-system/
 dist/
 coverage/
 
+# Archived release artefacts (ADR-0007 §1): built, not committed.
+release/
+
 # Subagent-driven-development workspace (per-plan ledgers, briefs, reports).
 .superpowers/
 
