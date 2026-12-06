@@ -4,10 +4,13 @@
   import CardDialog from "$lib/components/CardDialog.svelte";
   import EntranceHall from "$lib/components/EntranceHall.svelte";
   import Masthead from "$lib/components/Masthead.svelte";
+  import PackTheatre from "$lib/components/PackTheatre.svelte";
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
   import type { BinderCard } from "$lib/domain/collection-progress";
   import { binderCardFromCatalogue } from "$lib/domain/collection-cards";
   import { cardStars } from "$lib/domain/card-stars";
+  import { PACK_FIXTURE } from "$lib/fixtures/collection";
+  import type { PackSkipResult } from "$lib/domain/pack-reveal";
   import { newArrivalCount } from "$lib/domain/manifest";
   import { zuwachsKey } from "$lib/domain/entrance";
   import {
@@ -27,6 +30,7 @@
   import { binder } from "$lib/stores/binder.svelte";
   import { catalogue } from "$lib/stores/catalogue.svelte";
   import { collection } from "$lib/stores/collection.svelte";
+  import { pack } from "$lib/stores/pack.svelte";
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
 
@@ -196,6 +200,8 @@
   const lastManifestStamp = storedManifestStamp();
 
   let selectedId = $state<string | null>(null);
+  /** The element that asked for the pack, captured at intent (ADR-0010 §3). */
+  let pendingPackOpener: HTMLElement | null = null;
 
   /** Count only ids the current catalogue knows; stale storage is not progress. */
   const seenInCatalogue = $derived(
@@ -215,6 +221,8 @@
    * the flag. B3 replaces it with the manifest loader.
    */
   const slice = new URLSearchParams(window.location.search).get("slice") === "1";
+  /** B4's deep link: the four-card fixture without the catalogue. */
+  const packRoute = new URLSearchParams(window.location.search).get("pack") === "1";
   const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture";
   /** The fixture stand-in for #14's arrival set (`?new=elsa-04`, comma-separated). */
   const newIds: ReadonlySet<string> = new Set(
@@ -242,6 +250,12 @@
     // The QA matrix is not a collection: no total, no deep link, no dialog.
     if (slice) return;
 
+    // B4's fixture route opens the four-card pack and skips the catalogue.
+    if (packRoute) {
+      pack.request(PACK_FIXTURE, null);
+      return;
+    }
+
     // The fixture route is the binder's QA surface. The real route waits for the
     // catalogue (B3 seam): `startCatalogue` hydrates the same binder from the
     // resolved cards, so the hall and Die Sammlung never disagree.
@@ -252,7 +266,12 @@
       return;
     }
 
+    // B3 owns the trigger and fires `pack:open-request`; B4 owns the surface.
+    const handlePackRequest = (): void => requestPack();
+    window.addEventListener("pack:open-request", handlePackRequest);
+
     void startCatalogue();
+    return () => window.removeEventListener("pack:open-request", handlePackRequest);
   });
 
   async function startCatalogue(): Promise<void> {
@@ -306,10 +325,24 @@
 
   type OpenSource = "seal" | "button" | "keyboard";
 
-  function openPack(source: OpenSource): void {
+  function openPack(source: OpenSource, opener?: HTMLElement): void {
     if (catalogue.ctaDisabled) return;
-    announcer.say(i18n.t("live.pack.open"));
+    pendingPackOpener = opener ?? null;
+    // The opening line is written by PackTheatre before `showModal()`
+    // (ADR-0010 §1); this trigger only states the intent.
     window.dispatchEvent(new CustomEvent("pack:open-request", { detail: { source } }));
+  }
+
+  /** The opener is the control that asked, so close returns the visitor there. */
+  function requestPack(): void {
+    const active = document.activeElement;
+    const opener =
+      pendingPackOpener ??
+      (active instanceof HTMLElement && active !== document.body && active !== document.documentElement
+        ? active
+        : document.getElementById("open-pack"));
+    pendingPackOpener = null;
+    pack.request(PACK_FIXTURE, opener);
   }
 
   function handleKeydown(event: KeyboardEvent): void {
@@ -389,6 +422,24 @@
     queueMicrotask(() => focusReturn.restore("card"));
   }
 
+  /** The pack's close result is already in the collection; restore the opener. */
+  function handlePackClosed(_result: PackSkipResult, reopening = false): void {
+    pack.finish();
+    // A footer "Noch ein Pack" reopens immediately; the reopened dialog owns
+    // focus, so the old opener must not steal it.
+    if (!reopening) queueMicrotask(() => focusReturn.restore("pack"));
+  }
+
+  function anotherPack(): void {
+    pack.reopen();
+  }
+
+  function packToCollection(): void {
+    // The restore scheduled by the close event runs first; the collection then
+    // takes focus on the next microtask.
+    queueMicrotask(() => queueMicrotask(enterCollection));
+  }
+
   /** Back while a card is open is a route change: close and restore. */
   function handlePopState(): void {
     if (selectedId && readPhotoParam(window.location.search) === null) {
@@ -434,8 +485,8 @@
           total={stageTotal}
           newCount={catalogue.newCount}
           cover={catalogue.cover}
-          onopen={() => openPack("button")}
-          onseal={() => openPack("seal")}
+          onopen={(opener) => openPack("button", opener)}
+          onseal={(opener) => openPack("seal", opener)}
           onbrowse={enterCollection}
         />
       {/if}
@@ -450,6 +501,14 @@
       />
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
+      <PackTheatre
+        cards={pack.cards}
+        open={pack.open}
+        run={pack.run}
+        onclose={handlePackClosed}
+        onanother={anotherPack}
+        oncollection={packToCollection}
+      />
     </main>
   </div>
 {/if}

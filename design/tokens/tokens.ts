@@ -22,6 +22,7 @@ import type { ContrastPair } from "../../src/lib/domain/contrast";
 import type { StarCount } from "../../src/lib/domain/card-stars";
 import type { RarityTier } from "../../src/lib/domain/rarity";
 import { motionCssVars } from "./motion";
+import { CARD_GEOMETRY } from "./card-geometry";
 
 const value = <T>(input: T): { value: T } => ({ value: input });
 
@@ -366,7 +367,7 @@ export const tokens = defineTokens({
     "photo-anchor": value("center 42%"),
     "photo-focus-x": value("50%"),
     "photo-focus-y": value("42%"),
-    "card-root": value("4cqw"),
+    "card-root": value(`${CARD_GEOMETRY.rootCqw}cqw`),
     "glitter-size": value("10em 7.5em"),
     "glitter-mask-stop": value("70%"),
     "glint-from": value("-35%"),
@@ -453,7 +454,7 @@ export const cardScale = {
   /** 4 px — plate gaps, chip padding, story row gap. */
   "space-1": "0.294em",
   /** 8 px — band padding, the card face's own padding, flex gaps. */
-  "space-2": "0.588em",
+  "space-2": `${CARD_GEOMETRY.facePaddingEm}em`,
   /** 12 px — the printed frame's inset. */
   "space-3": "0.882em",
   /** 32 px — the printed crest's diameter. */
@@ -591,6 +592,8 @@ export const contrastPairs: readonly ContrastPair[] = [
   // Focus ring must remain a 3:1 non-text indicator on the room and raised glass.
   { id: "focus-ring-on-bg", fg: palette.accentBright, bg: palette.bg, minimum: 3, role: "border" },
   { id: "focus-ring-on-surface-light", fg: palette.accentBright, bg: palette.surfaceLight, minimum: 3, role: "border" },
+  // The pack card's ring sits on the dialog's raised glass (PackCard.svelte).
+  { id: "pack-focus-ring-on-bg-raised", fg: palette.accent, bg: palette.bgRaised, minimum: 3, role: "border" },
 ] satisfies ContrastPair[];
 
 /**
