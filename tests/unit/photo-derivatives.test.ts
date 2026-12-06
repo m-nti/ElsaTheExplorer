@@ -1024,6 +1024,10 @@ describe.runIf(phpAvailable)("manifest id fold without optional extensions", () 
       "php",
       [
         "-n",
+        // No ini is not enough on every build (the Windows build bundles iconv);
+        // disabling the function makes the buggy code red on every host.
+        "-d",
+        "disable_functions=iconv",
         "-r",
         "define('PHOTO_NO_DISPATCH', true); require $argv[1]; fwrite(STDOUT, slugify($argv[2]));",
         PHOTOS_PHP,
