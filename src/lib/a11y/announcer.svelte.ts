@@ -13,7 +13,17 @@
  * failure a visitor cannot otherwise discover, and the reset is not one.
  */
 
+import { LayerStack } from "./layer-stack";
+
 const POLITE_REGION_ID = "live-status";
+
+/** Both regions move together; `#live-alert` ships empty on purpose. */
+const REGION_IDS = ["live-status", "live-alert"] as const;
+
+interface RegionHome {
+  readonly parent: Node;
+  readonly next: Node | null;
+}
 
 /** The only surface the store needs; `HTMLElement` satisfies it structurally. */
 export interface AnnouncementRegion {
@@ -34,9 +44,69 @@ function normalise(message: string): string {
 
 export class AnnouncerStore {
   readonly #resolve: RegionResolver;
+  readonly #stack = new LayerStack<HTMLDialogElement>();
+  /** Recorded once per region, on its first relocation. */
+  readonly #homes = new WeakMap<Element, RegionHome>();
 
   constructor(resolve: RegionResolver = resolveDocumentRegion) {
     this.#resolve = resolve;
+  }
+
+  /**
+   * Relocate both regions into the topmost dialog (ADR-0010 §1). Node identity
+   * never changes: this is one `append`, not a re-creation, so a probe set on
+   * the node before the dialog opens survives its close.
+   */
+  follow(dialog: HTMLDialogElement): void {
+    if (typeof document === "undefined") return;
+    this.#stack.push(dialog);
+    this.#moveTo(dialog);
+  }
+
+  /**
+   * Remove that dialog (or the top) and move the regions to the new topmost
+   * dialog, or home when none is left. Idempotent: a double `close` cannot
+   * strand a region inside a detached dialog.
+   */
+  release(dialog?: HTMLDialogElement): void {
+    if (typeof document === "undefined") return;
+    const top = this.#stack.current();
+    const target = dialog ?? top;
+    if (target !== null) this.#stack.remove(target);
+    const next = this.#stack.current();
+    if (next !== null && next.isConnected) {
+      this.#moveTo(next);
+      return;
+    }
+    this.#returnHome();
+  }
+
+  #moveTo(parent: Node): void {
+    for (const id of REGION_IDS) {
+      const region = document.getElementById(id);
+      if (region === null) continue;
+      if (!this.#homes.has(region)) {
+        const home = region.parentNode;
+        if (home !== null) {
+          this.#homes.set(region, { parent: home, next: region.nextSibling });
+        }
+      }
+      parent.appendChild(region);
+    }
+  }
+
+  #returnHome(): void {
+    for (const id of REGION_IDS) {
+      const region = document.getElementById(id);
+      const home = region === null ? undefined : this.#homes.get(region);
+      if (region === null || home === undefined || !home.parent.isConnected) continue;
+      const next = home.next;
+      if (next !== null && next.parentNode === home.parent) {
+        home.parent.insertBefore(region, next);
+      } else {
+        home.parent.appendChild(region);
+      }
+    }
   }
 
   say(message: string): void {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import CardFace from "$lib/components/CardFace.svelte";
   import type { CardFaceModel } from "$lib/domain/card";
+  import { announcer } from "$lib/a11y/announcer.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   interface Props {
@@ -21,6 +22,9 @@
     if (!node) return;
     if (open && !node.open) {
       node.showModal();
+      // The live regions must live inside the topmost dialog while it is open
+      // (ADR-0010 §1), or a modal makes them inert to assistive technology.
+      announcer.follow(node);
       node.focus();
     } else if (!open && node.open) {
       node.close();
@@ -30,7 +34,12 @@
   $effect(() => {
     const node = dialog;
     if (!node) return;
-    const handleClose = () => onclosed();
+    const handleClose = () => {
+      // Return the regions before the store restores focus; the close event is
+      // the last moment the dialog is still the layer that owns them.
+      announcer.release(node);
+      onclosed();
+    };
     node.addEventListener("close", handleClose);
     return () => node.removeEventListener("close", handleClose);
   });

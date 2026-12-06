@@ -409,13 +409,12 @@
 </script>
 
 <!--
-  The two live regions (ADR-0010 §1): mounted once, empty at first paint,
-  outside every conditional, clipped rather than hidden. `#live-status` is the
-  only region with a writer; `#live-alert` ships empty on purpose.
+  The two live regions (ADR-0010 §1): mounted once, empty at first paint, and
+  relocated into the topmost open dialog by `announcer.follow` so a modal
+  cannot make them inert. Their home is the reading room, immediately before
+  `<main>`. `#live-status` is the only region with a writer; `#live-alert`
+  ships empty on purpose.
 -->
-<div id="live-status" class="sr-only" role="status" aria-atomic="true"></div>
-<div id="live-alert" class="sr-only" role="alert" aria-atomic="true"></div>
-
 {#if slice}
   <CardFaceSlice />
 {:else}
@@ -425,6 +424,9 @@
     {/if}
 
     <Masthead phase={catalogue.phase} seen={stageSeen} total={stageTotal} />
+
+    <div id="live-status" class="sr-only" role="status" aria-atomic="true"></div>
+    <div id="live-alert" class="sr-only" role="alert" aria-atomic="true"></div>
 
     <main class="reading-room__main">
       {#if !binderOnly}

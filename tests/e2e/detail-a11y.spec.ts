@@ -1,0 +1,57 @@
+/**
+ * Detail accessibility — the live-region relocation (#17, ADR-0010 §1).
+ *
+ * The rows this file claims grow with the reading-room tasks; the relocation
+ * row is Task 1's.
+ */
+import { expect, test } from "@playwright/test";
+import { mockElsaCatalogue } from "./support/detail-catalogue";
+
+test.beforeEach(async ({ page }) => {
+  await mockElsaCatalogue(page);
+});
+
+test("E-LIVE-02/07/11/12: both regions follow the dialog and come home to their siblings", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator('[data-focus-id="elsa-02"]').click();
+  const dialog = page.locator("dialog.card-dialog[open]");
+  await expect(dialog).toBeVisible();
+  for (const id of ["live-status", "live-alert"]) {
+    await expect(page.locator(`#${id}`)).toHaveCount(1);
+    expect(
+      await page.evaluate(
+        (regionId) => document.getElementById(regionId)!.closest("dialog[open]") !== null,
+        id,
+      ),
+    ).toBe(true);
+  }
+  await page.evaluate(() => {
+    (document.querySelector("#live-status") as HTMLElement & { __probe?: number }).__probe = 1;
+    (document.querySelector("#live-alert") as HTMLElement & { __probe?: number }).__probe = 2;
+  });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (document.querySelector("#live-status") as HTMLElement & { __probe?: number }).__probe,
+    ),
+  ).toBe(1);
+  expect(
+    await page.evaluate(
+      () => (document.querySelector("#live-alert") as HTMLElement & { __probe?: number }).__probe,
+    ),
+  ).toBe(2);
+  const home = await page.evaluate(() => {
+    const status = document.querySelector("#live-status")!;
+    const alert = document.querySelector("#live-alert")!;
+    const main = document.querySelector("main")!;
+    return {
+      sameParent: status.parentElement === main.parentElement && alert.parentElement === main.parentElement,
+      beforeMain: status.nextElementSibling?.id === "live-alert" && alert.nextElementSibling?.tagName === "MAIN",
+      outsideDialog: status.closest("dialog") === null && alert.closest("dialog") === null,
+    };
+  });
+  expect(home).toEqual({ sameParent: true, beforeMain: true, outsideDialog: true });
+});
