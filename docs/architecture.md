@@ -947,13 +947,14 @@ no kit needed).
 **Vitest 5 — domain layer (pure, fast, no DOM).** The pack rules live in `pack.ts`
 / `rarity.ts` precisely so this suite never touches a browser:
 
-- `drawPack`: always 5 (or all photos if fewer, F1); no repeat within a pack (F5);
+- `drawPack`: always four (or all photos if fewer, F1); no repeat within a pack (F5);
   unseen-first, whole-cycle fairness incl. restart announcement flag (F6);
   ≥ 1 rare-or-holo per pack — via intrinsic rarity or exactly one promotion (F4).
 - `intrinsicRarity`: deterministic per id across reloads/other packs (F3, M3) —
   same id ⇒ same rarity, 10 000 draws, zero divergence; override from manifest wins.
-- **Rarity single-source invariant**: given any draw, `binderCardView(photo).rarity ===
-  intrinsicRarity(photo)` for every photo — the regression test for the v1 copy bug.
+- **Rarity single-source invariant**: given any draw, a promoted slot shows `holo` in
+  `packCardView` while `binderCardView(photo).rarity` still reports the intrinsic tier —
+  the regression test for the v1 copy bug.
 - `normalize`: every manifest shape (php, static, v2 extras present/absent,
   malformed entries dropped + counted, string vs Localized fields).
 - `persistence.migrate`: v1 → v2 mapping, no data loss, forward-version safety,
