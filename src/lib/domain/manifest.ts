@@ -55,11 +55,20 @@ function asLocalized(value: unknown): Localized | null {
 
 function isSafeTileUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.trim() === "") return false;
+  if (value.includes("\\")) return false;
   if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith("//")) return false;
 
-  const path = value.split(/[?#]/, 1)[0] ?? "";
-  // The original file is metadata, never a URL (ADR-0004 §3.2/§3.3).
-  if (path.startsWith("photos/") && !path.startsWith("photos/thumbs/")) return false;
+  let resolved: URL;
+  try {
+    resolved = new URL(value, "https://archive.invalid/");
+  } catch {
+    return false;
+  }
+  if (resolved.origin !== "https://archive.invalid") return false;
+
+  // The resolved pathname canonicalizes `..`; the original file is metadata,
+  // never a URL (ADR-0004 §3.2/§3.3).
+  const path = resolved.pathname;
   if (path.startsWith("/photos/") && !path.startsWith("/photos/thumbs/")) return false;
   return true;
 }

@@ -85,6 +85,16 @@ describe("normalizeCatalogue", () => {
         photo({ id: "thumbs", images: undefined, thumb: "photos/thumbs/elsa-02.jpg" }),
         photo({ id: "cross", images: { tile: { webp: "https://cdn.example/x.webp" } } }),
         photo({ id: "plain-original", images: { tile: { webp: "photos/elsa-original.webp" } } }),
+        photo({ id: "scheme-relative", images: { tile: { webp: "//cdn.example/x.webp" } } }),
+        photo({ id: "backslash", images: { tile: { webp: "\\\\cdn.example/x.webp" } } }),
+        photo({
+          id: "traversal",
+          images: { tile: { webp: "../photos/elsa-original.webp" } },
+        }),
+        photo({
+          id: "nested-traversal",
+          images: { tile: { webp: "photos/thumbs/../../photos/elsa-original.webp" } },
+        }),
       ]),
     );
 
@@ -94,6 +104,10 @@ describe("normalizeCatalogue", () => {
     );
     expect(catalogue.photos.find((entry) => entry.id === "cross")?.tile).toBeNull();
     expect(catalogue.photos.find((entry) => entry.id === "plain-original")?.tile).toBeNull();
+    expect(catalogue.photos.find((entry) => entry.id === "scheme-relative")?.tile).toBeNull();
+    expect(catalogue.photos.find((entry) => entry.id === "backslash")?.tile).toBeNull();
+    expect(catalogue.photos.find((entry) => entry.id === "traversal")?.tile).toBeNull();
+    expect(catalogue.photos.find((entry) => entry.id === "nested-traversal")?.tile).toBeNull();
   });
 
   it("defaults name/alt to the id and clamps a focus pair", () => {
