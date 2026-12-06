@@ -9,6 +9,8 @@ export interface FixturePhoto {
   readonly id: string;
   readonly name: { readonly de: string; readonly en: string };
   readonly alt: { readonly de: string; readonly en: string };
+  readonly mood: { readonly de: string; readonly en: string };
+  readonly description: { readonly de: string; readonly en: string };
   readonly width: number;
   readonly height: number;
   readonly images: { readonly tile: { readonly webp: string } };
@@ -24,6 +26,11 @@ export const READY_MANIFEST = {
       id,
       name: { de: `Karte ${index + 1}`, en: `Card ${index + 1}` },
       alt: { de: `Elsa, Motiv ${index + 1}`, en: `Elsa, picture ${index + 1}` },
+      mood: { de: `aufmerksam ${index + 1}`, en: `attentive ${index + 1}` },
+      description: {
+        de: `Elsa wartet auf Hinweis ${index + 1}.`,
+        en: `Elsa waits for clue ${index + 1}.`,
+      },
       width: 540,
       height: 720,
       images: { tile: { webp: `/img/photo-unavailable.webp?v=${id}` } },
