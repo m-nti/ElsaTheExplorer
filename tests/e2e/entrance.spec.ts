@@ -56,9 +56,14 @@ test("loading: the shell paints first and both triggers stay disabled", async ({
 });
 
 test("loading: the collection link lands on the section, not a missing tile", async ({ page }) => {
-  await mockCatalogueDelay(page, READY_MANIFEST, 1_200);
+  // The delay has to outlive the click. At 1.2 s the route resolved first under the
+  // full suite's load, the catalogue was `ready`, and `enterCollection` focused the
+  // first tile — a WebKit red that was a race, not a defect (#127). The claim is
+  // about the loading phase, so hold it longer than this test can run.
+  await mockCatalogueDelay(page, READY_MANIFEST, 30_000);
   await page.goto("/");
 
+  await expect(LINE(page)).toHaveText("Karten werden gesucht");
   await page.locator("#stage").getByRole("link", { name: "Zur Sammlung" }).click();
   await expect(page.locator("#katalog")).toBeFocused();
 });
