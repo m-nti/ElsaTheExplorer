@@ -12,7 +12,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const RESET_BODY_DE =
-  "Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine und Elsas Ehrenmensch — Ton und Sprache kehren auf Standard zurück.";
+  "Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine, Elsas Ehrenmensch, die Sonderausstellung und die Kartenrücken. Ton und Sprache kehren auf Standard zurück.";
 const LIVE_RESET_DE = "Von vorn. Alle Karten können wieder kommen.";
 
 const SEED = {
@@ -57,8 +57,12 @@ test.beforeEach(async ({ page }) => {
   await seed(page);
 });
 
-test("E-RST-10: a lang override does not survive the reset", async ({ page }) => {
+test("E-RST-05: a lang override does not survive the reset", async ({ page }) => {
+  // Isolate the URL override: store `de` first, so an `en` page can only come
+  // from `?lang=en` and the test fails if that path disappears.
+  await page.evaluate(() => localStorage.setItem("lucky-elsa.lang.v2", '{"v":2,"data":"de"}'));
   await page.goto("/?lang=en", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.locator(".reset-trigger").click();
   await page.locator(".reset-confirm").click();
 
