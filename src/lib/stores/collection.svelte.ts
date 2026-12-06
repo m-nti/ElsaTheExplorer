@@ -57,6 +57,21 @@ export class CollectionStore {
     return true;
   }
 
+  /**
+   * One batch per pack run (#15): adds every unseen id and reports how many
+   * were new. It never touches storage — persistence stays the persistence
+   * phase's, and the caller makes exactly one call per reveal or skip.
+   */
+  markSeenBatch(ids: readonly string[]): number {
+    let added = 0;
+    for (const id of ids) {
+      if (this.#seen.has(id)) continue;
+      this.#seen.add(id);
+      added += 1;
+    }
+    return added;
+  }
+
   setTotal(total: number): void {
     if (!Number.isInteger(total) || total < 0) {
       throw new RangeError(`Collection total must be a non-negative integer, got ${total}`);

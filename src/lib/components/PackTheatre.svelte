@@ -1,14 +1,25 @@
 <script lang="ts">
+  import { flushSync } from "svelte";
   import PackCard from "$lib/components/PackCard.svelte";
   import type { CardFaceModel } from "$lib/domain/card";
   import {
+    cameraFrame,
+    type CameraFrame,
+  } from "$lib/domain/pack-camera";
+  import { revealClock } from "$lib/domain/pack-clock";
+  import {
+    cardSettled,
+    dollyStarted,
     initialPackState,
+    pullbackEnded,
     skipPack,
     type PackSkipResult,
     type PackState,
   } from "$lib/domain/pack-reveal";
+  import { revealAnnouncement, summaryAnnouncement } from "$lib/domain/pack-copy";
   import { motion } from "$lib/a11y/motion.svelte";
   import { announcer } from "$lib/a11y/announcer.svelte";
+  import { collection } from "$lib/stores/collection.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   interface Props {
@@ -31,9 +42,22 @@
     oncollection,
   }: Props = $props();
 
-  let dialog = $state<HTMLDialogElement | null>(null);
-  let state = $state<PackState>({ phase: "revealing", focus: 0, revealed: 0 });
+  type CellState = "hidden" | "entering" | "shown";
+  type CameraMode = "initial" | "focus" | "pullback" | "settled";
 
+  const OVERVIEW: CameraFrame = { tx: 0, ty: 0, scale: 1 };
+
+  let dialog = $state<HTMLDialogElement | null>(null);
+  let stageEl = $state<HTMLElement | null>(null);
+  let worldEl = $state<HTMLElement | null>(null);
+  let state = $state<PackState>({ phase: "revealing", focus: 0, revealed: 0 });
+  let entering = $state(-1);
+  let frame = $state<CameraFrame>(OVERVIEW);
+  let cameraMode = $state<CameraMode>("initial");
+  /** One measured focus frame per card; measured once, before the sequence. */
+  let focusFrames: CameraFrame[] = [];
+
+  const clock = $derived(revealClock(cards.length));
   const settled = $derived(state.phase === "settled");
   const counter = $derived(
     i18n.format("pack.count", {
@@ -42,20 +66,92 @@
     }),
   );
 
+  const timers: ReturnType<typeof setTimeout>[] = [];
+
+  function setTimer(action: () => void, delay: number): void {
+    const id = setTimeout(() => {
+      const index = timers.indexOf(id);
+      if (index >= 0) timers.splice(index, 1);
+      action();
+    }, delay);
+    timers.push(id);
+  }
+
+  function clearTimers(): void {
+    for (const id of timers) clearTimeout(id);
+    timers.length = 0;
+  }
+
+  /** One geometry batch after the dialog opens; never another during a beat. */
+  function measure(): void {
+    const stage = stageEl;
+    const world = worldEl;
+    if (!stage || !world) return;
+    const stageBox = stage.getBoundingClientRect();
+    const worldBox = world.getBoundingClientRect();
+    const cardEls = [...world.querySelectorAll<HTMLElement>(".pack-card")];
+    focusFrames = cardEls.map((element) => {
+      const rect = element.getBoundingClientRect();
+      return cameraFrame(
+        { width: stageBox.width, height: stageBox.height },
+        {
+          x: rect.left - worldBox.left,
+          y: rect.top - worldBox.top,
+          width: rect.width,
+          height: rect.height,
+        },
+      );
+    });
+  }
+
+  function cellState(index: number): CellState {
+    if (index < state.revealed) return "shown";
+    if (state.phase === "revealing" && index === entering) return "entering";
+    return "hidden";
+  }
+
+  function cardTabindex(index: number): 0 | -1 {
+    return settled && index === 0 ? 0 : -1;
+  }
+
+  function tileDelay(index: number): string {
+    const offset = clock.tileStart - clock.pullbackStart;
+    return `--tile-delay: calc(${offset}ms + ${index} * var(--elsa-stagger-tile));`;
+  }
+
   $effect(() => {
     const node = dialog;
     if (!node) return;
     if (open && !node.open) {
-      state = initialPackState(cards.length, motion.reduce);
       // ADR-0010 §1: the opening line is written while the region is still
       // document-level and live — before `showModal()`, in the same task.
-      announcer.say(i18n.t("live.pack.open"));
+      if (!motion.reduce) announcer.say(i18n.t("live.pack.open"));
       node.showModal();
       node.focus();
       announcer.follow(node);
-      // Read `run` so a restart resets the shell; the value is also the
-      // session marker a reviewer can assert on.
+      // Read `run` so a restart resets the shell.
       node.dataset.run = String(run);
+
+      clearTimers();
+      entering = -1;
+      frame = OVERVIEW;
+      cameraMode = "initial";
+      state = initialPackState(cards.length, motion.reduce);
+
+      if (motion.reduce) {
+        // Task 13's final frame: composed at first paint, never the theatre.
+        return;
+      }
+
+      // Reset the camera before measuring, then start the beats on the next
+      // frame so a reopened pack measures its untransformed grid.
+      requestAnimationFrame(() => {
+        if (!node.open) return;
+        measure();
+        cameraMode = "initial";
+        frame = focusFrames[0] ?? OVERVIEW;
+        entering = 0;
+      });
     } else if (!open && node.open) {
       node.close();
     }
@@ -65,6 +161,7 @@
     const node = dialog;
     if (!node) return;
     const handleClose = (): void => {
+      clearTimers();
       announcer.release();
       onclose(skipPack(state, cards.map((card) => card.id)));
     };
@@ -72,12 +169,96 @@
     return () => node.removeEventListener("close", handleClose);
   });
 
-  // Reduced motion is settled at first paint; the full-motion path lands here
-  // through Task 10's fourth settle. The callback is what clears the app's
-  // opening lock — never the dialog's own paint.
-  $effect(() => {
-    if (settled) oncomplete();
-  });
+  function settle(index: number): void {
+    const card = cards[index];
+    if (!card) return;
+    const next = cardSettled(state, cards.length);
+    state = next;
+
+    document.dispatchEvent(
+      new CustomEvent("pack:card-landed", {
+        detail: { index, rarity: card.rarity, settledAt: performance.now() },
+      }),
+    );
+    announcer.say(revealAnnouncement(index, cards.length, card, i18n.locale));
+
+    if (next.phase === "pulling-back") {
+      const ids = cards.map((entry) => entry.id);
+      // One batch, at the last settle, before the camera moves (§8, §9).
+      collection.markSeenBatch(ids);
+      document.dispatchEvent(
+        new CustomEvent("pack:reveal-complete", {
+          detail: { ids, revealed: cards.length },
+        }),
+      );
+      oncomplete();
+      startPullback();
+      return;
+    }
+
+    // Only the first dolly is scheduled from the settle; later ones follow the
+    // camera's own `transitionend`, which keeps the hold counted from arrival.
+    if (index === 0) scheduleDolly();
+  }
+
+  function scheduleDolly(): void {
+    setTimer(() => {
+      if (state.phase !== "revealing") return;
+      dolly();
+    }, clock.dolly[0]! - clock.settle[0]!);
+  }
+
+  function dolly(): void {
+    const advanced = dollyStarted(state, cards.length);
+    if (advanced.focus === state.focus) return;
+    state = advanced;
+    cameraMode = "focus";
+    frame = focusFrames[advanced.focus] ?? OVERVIEW;
+    const handOff = clock.enter[advanced.focus]! - clock.dolly[advanced.focus - 1]!;
+    setTimer(() => {
+      if (state.phase !== "revealing") return;
+      entering = advanced.focus;
+    }, handOff);
+  }
+
+  function startPullback(): void {
+    clearTimers();
+    cameraMode = "pullback";
+    frame = OVERVIEW;
+  }
+
+  function finish(): void {
+    flushSync(() => {
+      state = pullbackEnded(state);
+      cameraMode = "settled";
+    });
+    announcer.say(summaryAnnouncement(cards.map((card) => card.name), i18n.locale));
+    stageEl?.querySelector<HTMLElement>(".pack-card")?.focus();
+    document.dispatchEvent(
+      new CustomEvent("pack:pullback-complete", { detail: { focus: null } }),
+    );
+  }
+
+  function handleAnimationEnd(event: AnimationEvent): void {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const cell = target.closest<HTMLElement>(".pack-stage__cell");
+    if (!cell || !worldEl?.contains(cell)) return;
+    const index = Number(cell.dataset.index);
+    if (!Number.isInteger(index) || index !== state.revealed) return;
+    if (state.phase !== "revealing") return;
+    settle(index);
+  }
+
+  function handleTransitionEnd(event: TransitionEvent): void {
+    if (event.target !== worldEl || event.propertyName !== "transform") return;
+    if (cameraMode === "focus") {
+      if (state.phase !== "revealing" || state.focus >= cards.length - 1) return;
+      scheduleDolly();
+      return;
+    }
+    if (cameraMode === "pullback") finish();
+  }
 
   function close(): void {
     dialog?.close();
@@ -115,21 +296,37 @@
 
   <div
     class="pack-stage"
+    bind:this={stageEl}
     data-phase={state.phase}
     data-focus={state.focus}
     data-revealed={state.revealed}
+    data-camera={cameraMode}
     inert={!settled}
+    onanimationend={handleAnimationEnd}
+    ontransitionend={handleTransitionEnd}
   >
+    <span class="pack-stage__pool" aria-hidden="true"></span>
     <p class="pack-stage__count" aria-hidden="true">{counter}</p>
-    <div class="pack-stage__world">
+    <div
+      class="pack-stage__world"
+      bind:this={worldEl}
+      style:--cam-tx={`${frame.tx.toFixed(3)}px`}
+      style:--cam-ty={`${frame.ty.toFixed(3)}px`}
+      style:--cam-scale={frame.scale.toFixed(4)}
+    >
       <ol class="pack-stage__list" aria-label={i18n.t("pack.list.aria")}>
         {#each cards as model, index (model.id)}
-          <li class="pack-stage__cell">
+          <li
+            class="pack-stage__cell"
+            data-state={cellState(index)}
+            data-index={index}
+            style={tileDelay(index)}
+          >
             <PackCard
               {model}
               {index}
               count={cards.length}
-              tabindex={-1}
+              tabindex={cardTabindex(index)}
               onactivate={() => undefined}
             />
           </li>
@@ -232,6 +429,20 @@
     min-width: 0;
   }
 
+  .pack-stage__pool {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: var(--elsa-gradients-foil-rise);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .pack-stage[data-phase="revealing"] .pack-stage__pool {
+    opacity: 1;
+    transition: opacity var(--elsa-dur-fade) var(--elsa-ease-out);
+  }
+
   .pack-stage__count {
     position: absolute;
     top: 0;
@@ -244,9 +455,24 @@
   }
 
   .pack-stage__world {
+    position: relative;
+    z-index: 1;
     transform: translate3d(var(--cam-tx, 0), var(--cam-ty, 0), 0)
       scale(var(--cam-scale, 1));
     transform-origin: 0 0;
+  }
+
+  .pack-stage[data-camera="focus"] .pack-stage__world {
+    transition: transform var(--elsa-dur-focus) var(--elsa-ease-focus);
+  }
+
+  .pack-stage[data-camera="pullback"] .pack-stage__world {
+    transition: transform var(--elsa-dur-pullback) var(--elsa-ease-pullback);
+  }
+
+  .pack-stage[data-phase="revealing"] .pack-stage__world,
+  .pack-stage[data-phase="pulling-back"] .pack-stage__world {
+    will-change: transform;
   }
 
   .pack-stage__list {
@@ -261,6 +487,45 @@
   .pack-stage__cell {
     display: block;
     min-width: 0;
+  }
+
+  .pack-stage__cell[data-state="hidden"] {
+    opacity: 0;
+  }
+
+  .pack-stage__cell[data-state="shown"] {
+    opacity: 1;
+  }
+
+  .pack-stage__cell[data-state="entering"] {
+    animation: pack-card-in var(--elsa-dur-cardin) var(--elsa-ease-soft) both;
+  }
+
+  @keyframes pack-card-in {
+    from {
+      opacity: 0;
+      transform: translateY(6%) scale(0.96);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .pack-stage[data-phase="pulling-back"] .pack-stage__cell {
+    animation: pack-tile-settle var(--elsa-dur-tile) var(--elsa-ease-soft)
+      var(--tile-delay, 0ms) both;
+  }
+
+  @keyframes pack-tile-settle {
+    from {
+      transform: translateY(var(--elsa-spacing-2));
+    }
+
+    to {
+      transform: translateY(0);
+    }
   }
 
   @media (min-width: 761px) {
@@ -302,5 +567,22 @@
     border-color: var(--elsa-colors-line);
     background: var(--elsa-colors-surface);
     color: var(--elsa-colors-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pack-stage__world {
+      transform: none;
+      transition: none;
+    }
+
+    .pack-stage__cell,
+    .pack-stage__cell[data-state="entering"] {
+      animation: none;
+      opacity: 1;
+    }
+
+    .pack-stage__pool {
+      display: none;
+    }
   }
 </style>
