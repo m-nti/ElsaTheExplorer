@@ -67,7 +67,7 @@ Lighthouse is **advisory only** — its PWA category has not existed since Light
 | --- | --- |
 | JS ≤ 60 KB target / 100 KB cap gzip; CSS ≤ 30 KB incl. `styled-system/` | gate 9 reads `reports/size.json` |
 | Each rendition ≤ its own-format ceiling **and** ≠ source bytes | gate 9 + `php -S` job; live re-check in ADR-0007 |
-| Every text token ≥ 4.5:1 | Vitest contrast gate over `design/tokens/tokens.ts`, **with a negative test** that must reject the legacy `--quiet` |
+| Every text token ≥ 4.5:1 | Vitest contrast report over `design/tokens/tokens.ts` (advisory, D-10), **with a negative test** that must reject the legacy `--quiet` |
 | 0 untranslated strings | compile-time parity (ADR-0005) + runtime parity test |
 | No third-party request, no non-`lucky-elsa` key | Playwright request/storage audit |
 | Precache ≤ 400 KB, `sw.js` ≤ 25 KB, 0 SW bytes before first paint | gate 10 |

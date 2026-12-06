@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertContrastPairs,
   composite,
@@ -147,11 +147,12 @@ describe("the production token set (advisory since 2026-12-06)", () => {
     expect(contrastPairs.length).toBeGreaterThan(30);
   });
 
-  it("reports the raised --quiet surfaces", () => {
-    const quiet = contrastPairs
-      .filter((candidate) => candidate.id.startsWith("quiet-on-"))
-      .map((pair) => ({ id: pair.id, ratio: contrastRatio(pair.fg, pair.bg), minimum: 4.5 }));
-    reportAdvisory("--quiet surfaces", quiet.filter((pair) => pair.ratio < pair.minimum));
+  it("prints the failures instead of failing when a pair is below floor", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    reportAdvisory("injected legacy", evaluateContrastPairs(legacyQuietPairs));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[contrast advisory]"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("legacy-quiet-on-bg"));
+    warn.mockRestore();
   });
 
   it("declares no exemptions at gate start, and every declared exemption is justified", () => {
@@ -170,10 +171,10 @@ describe("the production token set (advisory since 2026-12-06)", () => {
  */
 describe("token roles and literal containment (U-CON-02…05, U-CON-13)", () => {
   it("gives every role at least its WCAG floor", () => {
-    const belowFloor = contrastPairs
-      .filter((pair) => pair.minimum < (pair.role === "text" ? 4.5 : 3))
-      .map((pair) => ({ id: `${pair.id} (${pair.role})`, ratio: pair.minimum, minimum: pair.role === "text" ? 4.5 : 3 }));
-    reportAdvisory("role floors", belowFloor);
+    for (const pair of contrastPairs) {
+      const floor = pair.role === "text" ? 4.5 : 3;
+      expect(pair.minimum, `${pair.id} (${pair.role})`).toBeGreaterThanOrEqual(floor);
+    }
   });
 
   it("measures every declared pair against its declared floor", () => {
