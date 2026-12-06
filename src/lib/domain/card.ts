@@ -2,6 +2,9 @@ import type { StarCount } from "./card-stars";
 import type { FocusPoint } from "./card-photo";
 import type { RarityTier } from "./rarity";
 
+/** The card's two faces (B6). `front` is the printed plate; `back` is the reverse. */
+export type CardFaceSide = "front" | "back";
+
 /** The card face's fixed zone content. Mirrors `CardFace.svelte`'s zone order. */
 export interface CardFaceModel {
   readonly id: string;
