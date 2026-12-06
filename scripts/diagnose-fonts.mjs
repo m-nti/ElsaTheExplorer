@@ -85,9 +85,24 @@ const report = await page.evaluate(
       }
     }
 
-    await document.fonts.load('400 13px "Chivo"');
-    await document.fonts.load('600 11px "Chivo"');
-    await document.fonts.load('400 52px "Ultra"');
+    /** load() rejects when a matching FontFace is in the error state; that *is* the measurement. */
+    const settle = async (spec) => {
+      try {
+        const faces = await document.fonts.load(spec);
+        return faces.map((face) => `${face.family}/${face.status}`);
+      } catch (error) {
+        return `rejected: ${String(error)}`;
+      }
+    };
+
+    const loaded = {
+      chivoBody: await settle('400 13px "Chivo"'),
+      chivoLabel: await settle('600 11px "Chivo"'),
+      ultra: await settle('400 52px "Ultra"'),
+      bodyFallback: await settle('400 13px "Chivo Fallback"'),
+      labelFallback: await settle('600 11px "Chivo Label Fallback"'),
+      ultraFallback: await settle('400 52px "Ultra Fallback"'),
+    };
     await document.fonts.ready;
 
     const probe = (family, weight, size, text, letterSpacing = "normal", transform = "none") => {
@@ -111,16 +126,18 @@ const report = await page.evaluate(
     };
 
     const clicks = await Promise.all([
-      document.fonts.load('400 13px "Chivo"'),
-      document.fonts.load('400 13px "Chivo Fallback"'),
-      document.fonts.load('600 11px "Chivo Label Fallback"'),
-      document.fonts.load('400 52px "Ultra Fallback"'),
+      document.fonts.load('400 13px "Chivo"').catch(() => []),
+      document.fonts.load('400 13px "Chivo Fallback"').catch(() => []),
+      document.fonts.load('600 11px "Chivo Label Fallback"').catch(() => []),
+      document.fonts.load('400 52px "Ultra Fallback"').catch(() => []),
     ]);
+    const clickStatus = clicks.map((faces) => faces.map((face) => `${face.family}/${face.status}`));
 
     return {
       userAgent: navigator.userAgent,
       localResolved: resolved,
-      facesLoaded: clicks.map((faces) => faces.map((face) => `${face.family}/${face.status}`)),
+      facesLoaded: loaded,
+      clickStatus,
       fontChecks: {
         chivoBody: document.fonts.check('400 13px "Chivo"'),
         fallbackBody: document.fonts.check('400 13px "Chivo Fallback"'),
