@@ -15,6 +15,7 @@ import {
   resetTrigger,
 } from "./support/app";
 import { mockCatalogue, READY_MANIFEST } from "./support/manifest";
+import { mockElsaCatalogue } from "./support/detail-catalogue";
 
 const runningAnimations = (page: Page) =>
   page.evaluate(() =>
@@ -58,6 +59,18 @@ test.describe("reduced motion", () => {
 
     await page.keyboard.press("Escape");
     await expect(cardDialog(page)).toHaveCount(0);
+  });
+
+  test("E-RM-06: the flip is an instant swap and no face blends", async ({ page }) => {
+    await mockElsaCatalogue(page);
+    await page.goto("/?photo=elsa-01");
+    await page.locator(".card-dialog .card-face").click();
+    await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "true");
+    expect(
+      await page
+        .locator(".card-dialog .card-face")
+        .evaluate((element) => element.getAnimations({ subtree: true }).length),
+    ).toBe(0);
   });
 
   test("E-RM-05: the reset announcement still fires", async ({ page }) => {

@@ -28,3 +28,16 @@ test("an unknown id opens nothing, writes nothing, and leaves the URL alone", as
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get("photo")).toBe("missing");
 });
+
+test("the card is one toggle button with a composed name, and a tap flips it", async ({ page }) => {
+  await page.goto("/?photo=elsa-01");
+  const exhibit = page.locator(".card-dialog .card-face");
+  await expect(exhibit).toHaveAttribute("role", "button");
+  await expect(exhibit).toHaveAttribute("aria-pressed", "false");
+  await expect(exhibit).toHaveAccessibleName(/Holo-Pracht/);
+  await exhibit.click();
+  await expect(exhibit).toHaveAttribute("aria-pressed", "true");
+  await expect(exhibit).toHaveAttribute("data-face", "back");
+  await expect(page.locator(".card-dialog .card-back__brand")).toHaveText("Elsa the Explorer");
+  await expect(page.locator("#live-status")).toHaveText("Rückseite der Karte.");
+});

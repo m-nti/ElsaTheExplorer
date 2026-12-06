@@ -61,7 +61,13 @@
         ✕
       </button>
     </div>
-    <CardFace {model} />
+    <CardFace
+      model={model}
+      face={detail.face}
+      flippable
+      tiltStep={detail.tiltSteps}
+      onflip={() => detail.flip()}
+    />
   {/if}
 </dialog>
 

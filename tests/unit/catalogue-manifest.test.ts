@@ -63,6 +63,7 @@ describe("normalizeCatalogue", () => {
       demo: false,
       set: null,
       chase: false,
+      rarityOverride: null,
     });
   });
 

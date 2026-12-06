@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { CardFaceModel } from "$lib/domain/card";
+  import type { CardFaceModel, CardFaceSide } from "$lib/domain/card";
+  import CardBack from "$lib/components/CardBack.svelte";
   import { plateRows } from "$lib/domain/card-plate";
   import { STAR_SCALE_MAX, starLabel } from "$lib/domain/card-stars";
   import { focusToObjectPosition } from "$lib/domain/card-photo";
@@ -18,15 +19,29 @@
 
   interface Props {
     model: CardFaceModel;
+    /** Which face is showing. The dialog owns the state; the face renders it. */
+    face?: CardFaceSide;
+    /** The reading room's exhibit: one toggle button, tap flips (B6). */
+    flippable?: boolean;
+    /** The dialog's keyboard tilt rack; replaces the local QA steps. */
+    tiltStep?: number;
     /**
-     * Opt-in keyboard tilt for the QA matrix only. The product card is not
-     * interactive until B6 adds the flip action; giving it `role="button"`
-     * without an action is a false affordance (review B-1).
+     * Opt-in keyboard tilt for the QA matrix only. The product exhibit's key
+     * map arrives from the one resolver in `App.svelte` (ADR-0010 §5).
      */
     keyboardTilt?: boolean;
+    /** Fired by a tap/click on the exhibit. Never a swipe (Task 10). */
+    onflip?: () => void;
   }
 
-  let { model, keyboardTilt = false }: Props = $props();
+  let {
+    model,
+    face = "front",
+    flippable = false,
+    tiltStep,
+    keyboardTilt = false,
+    onflip,
+  }: Props = $props();
 
   const rarityClass = $derived(rarityRecipe({ rarity: model.rarity }));
   const titleId = $derived(`card-title-${model.id}`);
@@ -46,12 +61,25 @@
    * the card focused, `↑`/`↓` step the pitch. The motion store decides whether
    * it may, never a direct OS query. Reduced motion returns the rest frame from
    * the domain, so there is no second code path.
+   *
+   * `pointerTilt` is the live pointer position; when the pointer leaves, the
+   * card falls back to the keyboard rack (the dialog's `tiltStep`, or the QA
+   * matrix's local steps).
    */
-  let tiltTarget = $state<TiltTarget>(ZERO_TILT);
-  const tilt = $derived(motion.reduce ? ZERO_TILT : tiltTarget);
+  let pointerTilt = $state<TiltTarget | null>(null);
+  let keyTiltSteps = $state(0);
+  const tiltSteps = $derived(tiltStep ?? keyTiltSteps);
+  const tilt = $derived(
+    motion.reduce ? ZERO_TILT : (pointerTilt ?? tiltFor(0, tiltSteps, false)),
+  );
   /** Keyboard steps held at the pitch rack: `↓` is +1, `↑` is −1. */
   const KEY_TILT_STEPS = Math.ceil(TILT_MAX_PITCH / TILT_STEP);
-  let keyTiltSteps = $state(0);
+
+  // A new card, or a new external tilt step, drops a stale pointer tilt.
+  $effect(() => {
+    const identity = `${model.id}|${tiltStep ?? "local"}`;
+    if (identity !== "") pointerTilt = null;
+  });
 
   function handlePointerMove(event: PointerEvent): void {
     if (motion.reduce) return;
@@ -61,7 +89,7 @@
     if (!bounds || bounds.width === 0 || bounds.height === 0) return;
     // The pointer takes over from the keyboard rack; do not keep stale steps.
     keyTiltSteps = 0;
-    tiltTarget = tiltForPointer(
+    pointerTilt = tiltForPointer(
       (event.clientX - bounds.left) / bounds.width,
       (event.clientY - bounds.top) / bounds.height,
       false,
@@ -73,28 +101,73 @@
     event.preventDefault();
     const direction = event.key === "ArrowDown" ? 1 : -1;
     keyTiltSteps = Math.min(KEY_TILT_STEPS, Math.max(-KEY_TILT_STEPS, keyTiltSteps + direction));
-    tiltTarget = tiltFor(0, keyTiltSteps, motion.reduce);
   }
 
   /** Pointer leaves, focus leaves, or the gesture is cancelled: back to rest. */
   function restTilt(): void {
     keyTiltSteps = 0;
-    tiltTarget = ZERO_TILT;
+    pointerTilt = null;
+  }
+
+  function handleClick(): void {
+    if (!flippable) return;
+    onflip?.();
   }
 
   /**
    * The keyboard surface exists only in the QA matrix. Spreading the
    * attributes keeps the static a11y checker from treating the product card
-   * as an interactive element; the slice alone gets the focus target for the
-   * arrow-key tilt. B3 deletes this surface.
+   * as an interactive element. The product exhibit's keys arrive from the one
+   * resolver in `App.svelte`, never a local handler (ADR-0010 §5).
    */
   const interaction = $derived(
-    keyboardTilt
+    keyboardTilt && !flippable
       ? {
           role: "button",
           tabindex: 0,
           "aria-labelledby": titleId,
           onkeydown: handleKeydown,
+        }
+      : {},
+  );
+
+  /**
+   * The exhibit's accessible name, written in the card's reading order so the
+   * visible bands are a contiguous part of it (WCAG 2.5.3 "label in name"). The
+   * back face's own visible text follows, because both sides live in the DOM
+   * and a full-motion scan sees both; `aria-pressed` states which is showing.
+   * The `card-detail` §12 composed line is announced on open and carried by the
+   * dialog's sr-only title.
+   */
+  const exhibitLabel = $derived(
+    [
+      rows.name,
+      rows.meta[0],
+      rows.meta[1],
+      rows.meta[2],
+      model.edition,
+      model.story,
+      model.printLine,
+      ...model.stats.map((stat) => `${stat.label} ${stat.value}`),
+      model.serial,
+      model.credit,
+      model.edition,
+      "Elsa the Explorer",
+    ]
+      .filter((part) => part.trim().length > 0)
+      .join(" ")
+      .replace(/\s+/g, " "),
+  );
+
+  const exhibitAttrs = $derived(
+    flippable
+      ? {
+          role: "button",
+          tabindex: 0,
+          "aria-label": exhibitLabel,
+          "aria-pressed": face === "back",
+          "data-card-exhibit": "",
+          "data-face": face,
         }
       : {},
   );
@@ -105,6 +178,8 @@
     class="card-face {rarityClass}"
     data-rarity={model.rarity}
     data-render={mode}
+    {...exhibitAttrs}
+    onclick={handleClick}
     {...interaction}
     style:--elsa-tilt-x={`${tilt.x}deg`}
     style:--elsa-tilt-y={`${tilt.y}deg`}
@@ -113,78 +188,87 @@
     onpointercancel={restTilt}
     onfocusout={restTilt}
   >
-    <div class="plate">
-    <header class="zone header">
-      <h2 class="name" id={titleId}>{rows.name}</h2>
-      <div class="plate-meta">
-        <span class="number">{rows.meta[0]}</span>
-        <span class="mood">{rows.meta[1]}</span>
-        <span class="chip">
-          <span class="chip-label">{rows.meta[2]}</span>
-          <span class="foil-chip" aria-hidden="true"></span>
-        </span>
-      </div>
-    </header>
+    <div class="card-flip" class:flipped={face === "back"}>
+      <div class="side side--front" aria-hidden={face === "back"}>
+        <div class="plate">
+        <header class="zone header">
+          <h2 class="name" id={titleId}>{rows.name}</h2>
+          <div class="plate-meta">
+            <span class="number">{rows.meta[0]}</span>
+            <span class="mood">{rows.meta[1]}</span>
+            <span class="chip">
+              <span class="chip-label">{rows.meta[2]}</span>
+              <span class="foil-chip" aria-hidden="true"></span>
+            </span>
+          </div>
+        </header>
 
-    <div class="zone photo-zone">
-      <figure class="window">
-        {#if mode === "printed"}
-          <!--
-            Printed frame (renderable:false): the archive holds no photograph.
-            No image element, no CSS image reference, no request - E-IMG-09.
-            The crest is decoration; the caption is the photo alt, so the band
-            still has a text carrier.
-          -->
-          <span class="printed-plate" aria-hidden="true">
-            <span class="printed-mark"><span class="printed-mark-text">ELSA</span></span>
-          </span>
-          <figcaption class="printed-caption">
-            <span class="printed-caption-text">{model.photo.alt}</span>
-          </figcaption>
-        {:else}
-          <img
-            class="photo"
-            src={model.photo.src}
-            alt={model.photo.alt}
-            width={model.photo.width}
-            height={model.photo.height}
-            loading="eager"
-            fetchpriority="high"
-            style:object-position={focusToObjectPosition(model.photo.focus)}
-            decoding="async"
-          />
-          <span class="foil-photo" aria-hidden="true"></span>
-        {/if}
-      </figure>
-    </div>
-
-    <div class="zone strip">
-      <span class="edition">{model.edition}</span>
-      <span class="stars" role="img" aria-label={starsLabel}>
-        {#each starSlots as filled, index (index)}
-          <span class={filled ? "star star-filled" : "star star-empty"} aria-hidden="true">★</span>
-        {/each}
-      </span>
-    </div>
-
-    <div class="zone story">
-      <p class="copy">{model.story}</p>
-      <p class="print-line">{model.printLine}</p>
-    </div>
-
-    <div class="zone stats">
-      {#each model.stats as stat (stat.label)}
-        <div class="stat">
-          <span class="stat-key">{stat.label}</span>
-          <span class="stat-value">{stat.value}</span>
+        <div class="zone photo-zone">
+          <figure class="window">
+            {#if mode === "printed"}
+              <!--
+                Printed frame (renderable:false): the archive holds no photograph.
+                No image element, no CSS image reference, no request - E-IMG-09.
+                The crest is decoration; the caption is the photo alt, so the band
+                still has a text carrier.
+              -->
+              <span class="printed-plate" aria-hidden="true">
+                <span class="printed-mark"><span class="printed-mark-text">ELSA</span></span>
+              </span>
+              <figcaption class="printed-caption">
+                <span class="printed-caption-text">{model.photo.alt}</span>
+              </figcaption>
+            {:else}
+              <img
+                class="photo"
+                src={model.photo.src}
+                alt={model.photo.alt}
+                width={model.photo.width}
+                height={model.photo.height}
+                loading="eager"
+                fetchpriority="high"
+                style:object-position={focusToObjectPosition(model.photo.focus)}
+                decoding="async"
+              />
+              <span class="foil-photo" aria-hidden="true"></span>
+            {/if}
+          </figure>
         </div>
-      {/each}
-    </div>
 
-    <footer class="zone foot">
-      <span class="serial">{model.serial}</span>
-      <span class="credit">{model.credit}</span>
-    </footer>
+        <div class="zone strip">
+          <span class="edition">{model.edition}</span>
+          <span class="stars" role="img" aria-label={starsLabel}>
+            {#each starSlots as filled, index (index)}
+              <span class={filled ? "star star-filled" : "star star-empty"} aria-hidden="true">★</span>
+            {/each}
+          </span>
+        </div>
+
+        <div class="zone story">
+          <p class="copy">{model.story}</p>
+          <p class="print-line">{model.printLine}</p>
+        </div>
+
+        <div class="zone stats">
+          {#each model.stats as stat (stat.label)}
+            <div class="stat">
+              <span class="stat-key">{stat.label}</span>
+              <span class="stat-value">{stat.value}</span>
+            </div>
+          {/each}
+        </div>
+
+        <footer class="zone foot">
+          <span class="serial">{model.serial}</span>
+          <span class="credit">{model.credit}</span>
+        </footer>
+        </div>
+      </div>
+
+      <div class="side side--back" aria-hidden={face === "front"}>
+        <CardBack edition={model.edition} />
+      </div>
+    </div>
 
       <span class="foil-rim" aria-hidden="true"></span>
       <span class="foil-etch" aria-hidden="true"></span>
@@ -192,7 +276,6 @@
         <span class="rays" aria-hidden="true"></span>
         <span class="glint" aria-hidden="true"></span>
       </span>
-    </div>
   </div>
 </div>
 
@@ -243,7 +326,37 @@
       perspective(var(--elsa-tilt-perspective))
       rotateX(var(--elsa-tilt-x))
       rotateY(var(--elsa-tilt-y));
+    transform-style: preserve-3d;
     transition: transform var(--elsa-dur-settle) var(--elsa-ease-soft);
+  }
+
+  /*
+   * The flip wrapper: the tilt lives on `.card-face`, the 180° rotation here.
+   * Both faces are real nodes; the inactive one is `aria-hidden` and, under
+   * reduced motion, `display: none` (no movement may carry the face state).
+   */
+  .card-flip {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform var(--elsa-dur-flip) var(--elsa-ease-flip);
+  }
+
+  .card-flip.flipped {
+    transform: rotateY(180deg);
+  }
+
+  .side {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: calc(var(--elsa-card-radius) - var(--elsa-card-space-1));
+    backface-visibility: hidden;
+  }
+
+  .side--back {
+    transform: rotateY(180deg);
   }
 
   .card-face::after {
@@ -666,6 +779,17 @@
     .card-face {
       transform: none;
       transition: none;
+    }
+
+    .card-flip,
+    .card-flip.flipped {
+      transform: none;
+      transition: none;
+    }
+
+    /* Instant face swap: only the visible side is rendered. */
+    .side[aria-hidden="true"] {
+      display: none;
     }
 
     /*

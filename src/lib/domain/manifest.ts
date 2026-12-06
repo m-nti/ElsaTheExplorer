@@ -8,6 +8,7 @@
  * ratio, flags) so B3 cannot invent a second card model.
  */
 import type { Locale } from "$lib/stores/dictionary";
+import { isRarityTier } from "./rarity";
 
 export type Localized = string | { readonly de: string; readonly en?: string };
 
@@ -28,6 +29,8 @@ export interface CataloguePhoto {
   readonly demo: boolean;
   /** Editorial room slug (ADR-0004); unknown slugs fall back in `roomOf`. */
   readonly set?: string | null;
+  /** ADR-0004 §`rarity`: a valid override wins; absent derives from the id hash. */
+  readonly rarityOverride?: string | null;
   /** The one chase card marker (ADR-0004); content only. */
   readonly chase?: boolean;
 }
@@ -240,6 +243,7 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
         demo,
         set,
         chase,
+        rarityOverride: isRarityTier(entry.rarity) ? entry.rarity : null,
       }),
     );
   }
