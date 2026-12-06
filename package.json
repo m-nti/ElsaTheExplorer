@@ -17,7 +17,7 @@
     "test:unit": "vitest run --coverage --project unit",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "e2e": "playwright test",
+    "e2e": "playwright test --project=chromium --project=webkit --project=mobile-chrome --project=mobile-safari",
     "pree2e": "npm run build",
     "axe": "playwright test tests/e2e/a11y.axe.spec.ts --project=chromium",
     "preaxe": "npm run build",
@@ -80,6 +80,7 @@
     "vite": "8.3.8",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.1",
+    "workbox-core": "7.4.1",
     "workbox-precaching": "7.4.1"
   },
   "packageManager": "npm@11.6.2"

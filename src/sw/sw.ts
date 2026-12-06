@@ -11,6 +11,7 @@
  * `skipWaiting()` only from the `SKIP_WAITING` message a confirmed gesture
  * posts.
  */
+import { setCacheNameDetails } from "workbox-core";
 import { precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
 import { CACHE_PREFIX, PRECACHE_PREFIX, dataCacheNames } from "$lib/pwa/schema";
 
@@ -34,9 +35,15 @@ declare const self: WorkerScope;
 
 export const BUILD_HASH = __BUILD_HASH__;
 
-precacheAndRoute(self.__WB_MANIFEST, {
-  cacheName: `${PRECACHE_PREFIX}${BUILD_HASH}`,
+// The precache cache is named for the build, not the schema: a new deploy is a
+// new cache, and `activate` deletes the old one.
+setCacheNameDetails({
+  prefix: CACHE_PREFIX.slice(0, -1),
+  precache: "precache",
+  suffix: BUILD_HASH,
 });
+
+precacheAndRoute(self.__WB_MANIFEST);
 
 /** Everything `elsa-`-prefixed that this build does not own is stale. */
 function isCurrentCache(name: string): boolean {

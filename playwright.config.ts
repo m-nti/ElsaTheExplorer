@@ -12,6 +12,17 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 const baseURL = `http://127.0.0.1:${port}`;
 
+/**
+ * The PWA suite has its own origin: the two-build fixture server flips a served
+ * build, and one origin's Cache Storage and IDB index must not leak into the
+ * journey suites (docs/test-plan.md §3.2).
+ */
+const pwaPort = Number(process.env.ELSA_PWA_PORT ?? 4180);
+if (!Number.isInteger(pwaPort) || pwaPort < 1 || pwaPort > 65_535) {
+  throw new Error(`ELSA_PWA_PORT must be a TCP port, got ${process.env.ELSA_PWA_PORT}`);
+}
+const pwaURL = `http://127.0.0.1:${pwaPort}`;
+
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
@@ -53,12 +64,21 @@ export default defineConfig({
     timeout: 10_000,
     toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
   },
-  webServer: {
-    command: `npm run preview -- --port ${port}`,
-    url: baseURL,
-    reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "1",
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: `npm run preview -- --port ${port}`,
+      url: baseURL,
+      reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "1",
+      timeout: 120_000,
+    },
+    {
+      command: `node scripts/pwa-fixture-server.mjs --port ${pwaPort}`,
+      url: `${pwaURL}/__fixture/health`,
+      // Never reuse: a sibling checkout's fixture build would answer for ours.
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
   projects: [
     /**
      * FreeType hinting quantises glyph advances to the pixel grid, so a 5.57 %
@@ -73,13 +93,33 @@ export default defineConfig({
      */
     {
       name: "chromium",
+      testIgnore: ["**/pwa/**"],
       use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--font-render-hinting=none"] } },
     },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "webkit", testIgnore: ["**/pwa/**"], use: { ...devices["Desktop Safari"] } },
     {
       name: "mobile-chrome",
+      testIgnore: ["**/pwa/**"],
       use: { ...devices["Pixel 7"], launchOptions: { args: ["--font-render-hinting=none"] } },
     },
-    { name: "mobile-safari", use: { ...devices["iPhone 13"] } },
+    { name: "mobile-safari", testIgnore: ["**/pwa/**"], use: { ...devices["iPhone 13"] } },
+    /**
+     * The PWA project (docs/test-plan.md §6.12): its own origin, its own port,
+     * service workers allowed, one worker because every test shares one origin's
+     * Cache Storage and one registration. Zero retries: PWA flake must be seen.
+     */
+    {
+      name: "pwa",
+      testDir: "tests/e2e/pwa",
+      fullyParallel: false,
+      workers: 1,
+      retries: 0,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: pwaURL,
+        serviceWorkers: "allow",
+        launchOptions: { args: ["--font-render-hinting=none"] },
+      },
+    },
   ],
 });
