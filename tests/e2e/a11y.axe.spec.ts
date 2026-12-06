@@ -78,6 +78,7 @@ test.describe("axe", () => {
   });
 
   test("E-AXE-03: the card dialog has no blocking violation", async ({ page }) => {
+    await mockCatalogue(page);
     await page.goto("/");
     await page.locator("#katalog .tile").first().click();
     await expect(cardDialog(page)).toBeVisible();
@@ -97,7 +98,31 @@ test.describe("axe", () => {
     expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
   });
 
+  test("E-AXE-02: the pack surface has no blocking violation mid-reveal and settled", async ({
+    page,
+  }) => {
+    // The desktop audit; the compressed 2 × 2's clipping is covered by
+    // pack-overflow. Axe's visible-text pixel scan would otherwise treat the
+    // stage-clipped lower row as a partial label.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    // This describe runs the suite in reduced motion; the pack's mid-reveal
+    // state only exists at no-preference, so opt this page out before loading.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/?pack=1");
+    await expect(page.locator("dialog[open]")).toBeVisible();
+
+    const midReveal = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(midReveal.violations))).toEqual([]);
+
+    await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+      timeout: 8_000,
+    });
+    const settled = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(settled.violations))).toEqual([]);
+  });
+
   test("E-AXE-07/08: targets meet 44 px and focus is never obscured", async ({ page }) => {
+    await mockCatalogue(page);
     await page.goto("/");
 
     for (const target of await targetSizes(page)) {

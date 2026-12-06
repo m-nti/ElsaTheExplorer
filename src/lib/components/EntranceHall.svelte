@@ -12,8 +12,8 @@
     readonly total: number;
     readonly newCount: number;
     readonly cover: CataloguePhoto | null;
-    readonly onopen: () => void;
-    readonly onseal: () => void;
+    readonly onopen: (opener: HTMLElement) => void;
+    readonly onseal: (opener: HTMLElement) => void;
     readonly onbrowse: (event: MouseEvent) => void;
   }
 
@@ -40,7 +40,7 @@
         data-focus-id="open-pack"
         type="button"
         {disabled}
-        onclick={onopen}
+        onclick={(event) => onopen(event.currentTarget)}
       >
         {ctaLabel}
       </button>

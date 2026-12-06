@@ -163,8 +163,15 @@ test("P emits one pack request only when the catalogue is ready", async ({ page 
 
   await page.keyboard.press("p");
   await expect.poll(() => page.evaluate(() => window.__pack)).toEqual(["keyboard"]);
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 
   await CTA(page).click();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
   await SEAL(page).click();
   await expect.poll(() => page.evaluate(() => window.__pack)).toEqual([
     "keyboard",
