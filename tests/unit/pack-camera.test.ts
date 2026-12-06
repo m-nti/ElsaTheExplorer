@@ -1,0 +1,28 @@
+import { expect, it } from "vitest";
+import { CAMERA, cameraCss, cameraFrame, focusScale, photoCentreY } from "$lib/domain/pack-camera";
+
+/** The 144 px card of the 2 × 2 at a 390 × 420 stage (§5.1). */
+const CARD = { x: 12, y: 8, width: 144, height: 144 / 0.7 };
+const STAGE = { width: 390, height: 420 };
+
+it("puts the photo-window centre on 50% / 42% at the mobile focus scale", () => {
+  // Independent arithmetic from the rendered geometry: the face padding is
+  // 0.588em against the 4cqw root, so it is 3.38688 px at 144 px — not 8 px —
+  // and the plate's inner height excludes both paddings.
+  expect(photoCentreY(CARD)).toBeCloseTo(75.5028, 3);
+  expect(0.3625 * CARD.height).toBeCloseTo(74.5714, 3);
+  expect(photoCentreY({ width: 340, height: 340 / 0.7 })).toBeCloseTo(178.2705, 3);
+
+  const frame = cameraFrame(STAGE, CARD);
+  expect(frame.scale).toBeCloseTo(2.00417, 4);
+  expect(frame.tx + frame.scale * (CARD.x + CARD.width / 2)).toBeCloseTo(195, 5);
+  // 75.5028 is the literal pinned above, not a second call to photoCentreY.
+  expect(frame.ty + frame.scale * (CARD.y + 75.5028)).toBeCloseTo(176.4, 3);
+  expect(cameraCss(frame)["--cam-scale"]).toBe(frame.scale.toFixed(4));
+});
+
+it("derives the row scale and clamps at both ends", () => {
+  expect(focusScale({ width: 1100, height: 420 }, 239)).toBeCloseTo(1.3004, 3);
+  expect(focusScale({ width: 100, height: 100 }, 10)).toBe(CAMERA.max);
+  expect(focusScale({ width: 2000, height: 1000 }, 2000)).toBe(CAMERA.min);
+});

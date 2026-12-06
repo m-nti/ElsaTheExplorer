@@ -1,0 +1,86 @@
+/**
+ * The solved camera — `pack-opening.md` §5.1 and `motion-sheet.md` §2.
+ *
+ * The camera is one `translate3d() scale()` on the world plane. It is solved,
+ * never tuned: the world point that must land on the stage anchor (50 % / 42 %)
+ * is the focused card's **photo-window centre**, and the focus scale falls out
+ * of the card width. One geometry batch before the sequence feeds these
+ * functions; nothing here reads the DOM.
+ */
+import { CARD_GEOMETRY } from "../../../design/tokens/card-geometry";
+import { CARD_ZONES } from "$lib/domain/card-zones";
+
+export const CAMERA = Object.freeze({
+  anchorX: 0.5,
+  anchorY: 0.42,
+  /** The focused plate fills 74 % of the stage's short edge. */
+  fill: 0.74,
+  min: 1.25,
+  max: 2.4,
+});
+
+export interface StageSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** `x`/`y` are relative to the world plane's top-left. */
+export interface CardRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface CameraFrame {
+  readonly tx: number;
+  readonly ty: number;
+  readonly scale: number;
+}
+
+/** The photo band as a fraction of the plate's inner height (`CARD_ZONES`). */
+const PHOTO_BAND = (CARD_ZONES.plate + CARD_ZONES.photo / 2) / 100;
+
+/** The face padding in px, derived from the card's width — never a literal. */
+function facePadding(cardWidth: number): number {
+  return (CARD_GEOMETRY.facePaddingEm * CARD_GEOMETRY.rootCqw * cardWidth) / 100;
+}
+
+/** The photo-window centre in card coordinates (origin: the card's top-left). */
+export function photoCentreY(card: Pick<CardRect, "width" | "height">): number {
+  const pad = facePadding(card.width);
+  return pad + PHOTO_BAND * (card.height - 2 * pad);
+}
+
+function clamp(min: number, value: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/** §5.1: `clamp(1.25, 0.74 * min(stage.w, stage.h) / card.w, 2.40)`. */
+export function focusScale(stage: StageSize, cardWidth: number): number {
+  const derived = (CAMERA.fill * Math.min(stage.width, stage.height)) / cardWidth;
+  return clamp(CAMERA.min, derived, CAMERA.max);
+}
+
+export function cameraFrame(
+  stage: StageSize,
+  card: CardRect,
+  scale: number = focusScale(stage, card.width),
+): CameraFrame {
+  return {
+    tx: CAMERA.anchorX * stage.width - scale * (card.x + card.width / 2),
+    ty: CAMERA.anchorY * stage.height - scale * (card.y + photoCentreY(card)),
+    scale,
+  };
+}
+
+/** The inline custom properties the world plane consumes. */
+export function cameraCss(
+  frame: CameraFrame,
+): Record<"--cam-tx" | "--cam-ty" | "--cam-scale", string> {
+  return {
+    "--cam-tx": `${frame.tx.toFixed(3)}px`,
+    "--cam-ty": `${frame.ty.toFixed(3)}px`,
+    "--cam-scale": frame.scale.toFixed(4),
+  };
+}

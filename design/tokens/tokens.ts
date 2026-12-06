@@ -22,6 +22,7 @@ import type { ContrastPair } from "../../src/lib/domain/contrast";
 import type { StarCount } from "../../src/lib/domain/card-stars";
 import type { RarityTier } from "../../src/lib/domain/rarity";
 import { motionCssVars } from "./motion";
+import { CARD_GEOMETRY } from "./card-geometry";
 
 const value = <T>(input: T): { value: T } => ({ value: input });
 
@@ -366,7 +367,7 @@ export const tokens = defineTokens({
     "photo-anchor": value("center 42%"),
     "photo-focus-x": value("50%"),
     "photo-focus-y": value("42%"),
-    "card-root": value("4cqw"),
+    "card-root": value(`${CARD_GEOMETRY.rootCqw}cqw`),
     "glitter-size": value("10em 7.5em"),
     "glitter-mask-stop": value("70%"),
     "glint-from": value("-35%"),
@@ -453,7 +454,7 @@ export const cardScale = {
   /** 4 px — plate gaps, chip padding, story row gap. */
   "space-1": "0.294em",
   /** 8 px — band padding, the card face's own padding, flex gaps. */
-  "space-2": "0.588em",
+  "space-2": `${CARD_GEOMETRY.facePaddingEm}em`,
   /** 12 px — the printed frame's inset. */
   "space-3": "0.882em",
   /** 32 px — the printed crest's diameter. */
