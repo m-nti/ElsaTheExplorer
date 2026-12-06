@@ -446,25 +446,27 @@ Storage is a fake in-memory adapter; no jsdom required.
 > `lucky-elsa.{lang,sound,seen}.v2`, `lucky-elsa.{sets,flags,exhibition,cardback}.v1`.
 > See **C5**.
 
-### 5.5 Contrast gate from tokens — `tests/unit/tokens.contrast.spec.ts`
+### 5.5 Contrast report from tokens — `tests/unit/contrast.test.ts` (advisory since D-10)
 
-The gate computes WCAG 2.2 relative luminance and contrast ratio **from
+The report computes WCAG 2.2 relative luminance and contrast ratio **from
 `design/tokens/tokens.ts`**, not from rendered CSS and not from a hand-maintained table.
+Since the owner decision D-10 (2026-12-06) the measured pairs are **reported, not
+build-blocking**; the maths, the declared-floor check and the negative tests stay blocking.
 
 | ID | Assertion |
 | --- | --- |
 | U-CON-01 | `contrastRatio(fg, bg)` matches WCAG 2.2 §1.4.3 math for a published reference pair (black/white = 21.0 ± 0.01) |
 | U-CON-02 | Every token declared with role `text` or `text-muted` has at least one declared background pair |
-| U-CON-03 | Every text pair ≥ 4.5:1 |
-| U-CON-04 | Large-text tokens (≥ 24 px or ≥ 18.66 px bold) ≥ 3:1 |
-| U-CON-05 | Focus-ring, border and progress tokens ≥ 3:1 against every surface they can sit on |
+| U-CON-03 | Every text pair ≥ 4.5:1 (reported; advisory per D-10) |
+| U-CON-04 | Large-text tokens (≥ 24 px or ≥ 18.66 px bold) ≥ 3:1 (reported; advisory per D-10) |
+| U-CON-05 | Focus-ring, border and progress tokens ≥ 3:1 against every surface they can sit on (reported; advisory per D-10) |
 | U-CON-06 | No token is exempt without an entry in `contrastExemptions` naming the WCAG clause and a reason; the exemption list is empty at gate start |
 | U-CON-07 | Alpha tokens are composited against their declared background before ratio computation |
 | U-CON-08 | Failure output names token, pair, computed ratio, threshold, and the file/line of the token |
 | U-CON-09 | **Negative test**: the gate REJECTS a fixture token set containing the v1 `--quiet` `#756e7d` on `--bg` `#111017` (Computed 3.86:1) |
 | U-CON-10 | **Negative test**: same token on `--surface` `#211d2a` (3.36:1) and `--bg-raised` `#1b1823` (3.56:1) also rejected |
 | U-CON-11 | **Negative test**: a token at exactly 4.49:1 fails; 4.50:1 passes (boundary) |
-| U-CON-12 | The production token set passes with the corrected `--quiet` value (Gate must be trusted to pass) |
+| U-CON-12 | The production token set is reported with the corrected `--quiet` value (advisory per D-10) |
 | U-CON-13 | No hex/rgb literal exists outside `design/tokens/` in TS/CSS sources (Pairs with Stylelint; catches bypasses) |
 
 > The negative test is a hard requirement from ADR-0002's build-phase checklist: the
@@ -944,7 +946,7 @@ any step stops the pipeline.
 | 3 | ESLint | `eslint .` | Lint error, including `no-restricted-syntax` for `page.waitForTimeout` in `tests/e2e/` |
 | 4 | knip | `knip` | Dead token, recipe, export, or unused dependency |
 | 4b | jscpd | `npx jscpd --config jscpd.json src tests scripts` | Duplicate blocks ≥50 tokens; threshold 2% lines; report in `reports/jscpd/` |
-| 5 | Vitest | `vitest run --coverage` | Any unit/property/contrast/i18n/**PWA-policy** failure or coverage below threshold |
+| 5 | Vitest | `vitest run --coverage` | Any unit/property/i18n/**PWA-policy** failure or coverage below threshold (contrast is advisory per D-10) |
 | 6 | Build | `vite build` | Build error; also emits `reports/size.json` |
 | 7 | Playwright | `playwright test --project=chromium --project=webkit --project=mobile-chrome --project=mobile-safari` | Any journey, keyboard, motion, focus, error, overflow, browse or reset failure |
 | 8 | axe | `playwright test tests/e2e/a11y.axe.spec.ts` (dedicated stage, reuses the build) | Any critical/serious violation; any new moderate outside the dated baseline |

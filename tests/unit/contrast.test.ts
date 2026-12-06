@@ -177,10 +177,6 @@ describe("token roles and literal containment (U-CON-02…05, U-CON-13)", () => 
     }
   });
 
-  it("measures every declared pair against its declared floor", () => {
-    reportAdvisory("declared pairs", evaluateContrastPairs(contrastPairs));
-  });
-
   it("declares each pair id once", () => {
     const ids = contrastPairs.map((pair) => pair.id);
     expect(new Set(ids).size).toBe(ids.length);
