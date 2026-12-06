@@ -60,6 +60,10 @@ test("a backdrop click is ignored mid-reveal and closes only after the settle", 
 });
 
 test("a skip during the pull-back collects all four", async ({ page }) => {
+  // The desktop composition gives the 760 ms pull-back its full window; the
+  // compressed phone layout can be slow enough that the clock-anchored finish
+  // is reached in the same task as the fourth settle.
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(() => {
     (window as unknown as { __closed: unknown }).__closed = null;
     document.addEventListener("pack:closed", (event) => {
