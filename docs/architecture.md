@@ -469,7 +469,8 @@ rejected without ever becoming a 240 MB GD bitmap:
 - compressed file ≤ **20 MiB** (configured constant) → else `413`
 - **≤ 32 MP acceptance** and either edge ≤ **8000 px** → else `413`
 - decode-memory guard: need ≈ `w × h × 4 × (3.2 oriented | 2.2 unrotated)`; if that exceeds
-  **70 % of a 512 MiB `memory_limit`** → `413` (or Imagick when the source is between the
+  **70 % of a fixed 512 MiB working budget** — not a fraction of `memory_limit`, which is
+  `-1` on IONOS — → `413` (or Imagick when the source is between the
   **28.5 MP GD rendering ceiling** and the 32 MP acceptance cap) instead of a fatal error
   mid-response; the computed `gd_max_pixels` is published by `?capabilities=1`
 - `GET`/`HEAD` only; `HEAD` returns the same headers with a zero-length body

@@ -608,7 +608,8 @@ the budget problem, not the art.
 not targets (KB = 1,000 bytes): the encoder searches quality/effort per image until the
 ceiling is met, and no rung ships above its number. These are **delivery budgets**. They are
 distinct from the **safety caps** — 20 MiB compressed input, 32 MP acceptance, 8000 px edge,
-28.5 MP GD rendering ceiling at a 512 MiB host — which bound input and render cost and live in
+28.5 MP GD rendering ceiling against a fixed 512 MiB working budget (not a fraction of
+`memory_limit`) — which bound input and render cost and live in
 `docs/photo-pipeline-implementation.md` §10. A safety cap is never a delivery number.
 
 | Rung | Longest edge | Served to | WebP ceiling | JPEG ceiling | Loading |
