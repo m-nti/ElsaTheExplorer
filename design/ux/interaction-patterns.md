@@ -512,7 +512,7 @@ implementation change.
 
 **Structure** (Confirmation Dialog — these strings are canon / SSOT; the confirm button is labelled with the action, never "OK" / "Ja"):
 - Title: "Von vorn?" / "Start over?"
-- Body (one line, listing what is lost): DE: *"Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine und Elsas Ehrenmensch — Ton und Sprache kehren auf Standard zurück."* / EN: *"This clears the Collection, room progress, the milestones and Elsa's Honorary Human — sound and language go back to default."* (copy-deck sync 2026-11-22)
+- Body (one line, listing what is lost): DE: *"Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine, Elsas Ehrenmensch, die Sonderausstellung und die Kartenrücken. Ton und Sprache kehren auf Standard zurück."* / EN: *"This clears the Collection, room progress, the milestones, Elsa's Honorary Human, the special exhibition and the card backs. Sound and language go back to default."* (copy-deck sync 2026-11-22; B7 extension 2026-12-06)
 - Confirm button: Primary-styled **destructive** — DE: *"Alles löschen"* / EN: *"Delete everything"* — labeled with the action, never "OK" / "Ja".
 - Cancel button: Secondary — "Abbrechen" / "Cancel". **Default focus here.**
 - Scope note (binding, per project facts): reset clears **all** `lucky-elsa.*`

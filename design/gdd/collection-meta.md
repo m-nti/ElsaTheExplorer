@@ -196,7 +196,7 @@ absent), shareable and savable through the existing share/save plumbing. **Per-s
 earns frames only — per-set diplomas do not exist.** Beside it unlocks **"Das
 Gesamtverzeichnis" / "The Master Index"**: one additional plaque card — Elsa's roster-wide
 Fantasiewerte aggregated (see Formulas), museum-plaque framed, still explicitly labelled
-"Fantasiewerte · nur zum Spaß" per PRD F2a.
+"Fantasiewerte · mit voller Überzeugung" per PRD F2a.
 
 **R-J · Reset (owner canon).** "Von vorn" clears **every `lucky-elsa.*` key** — collection
 state (`seen.v2`, `sets.v1`, `flags.v1`) *and* preferences (`lang.v2`, the sound key
@@ -413,9 +413,10 @@ manifest handling, feel knobs in the copy deck / CSS, so the Vitest and Playwrig
   confirmation names exactly what is cleared — the collection, room progress (which takes the
   unlocked frames with it), the milestones, the Ehrenmensch, **language and sound**. The
   confirmation body *is* the deck's `reset.body`, quoted in full and never re-worded:
-  **"Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine und Elsas
-  Ehrenmensch — Ton und Sprache kehren auf Standard zurück." / "This clears the Collection,
-  room progress, the milestones and Elsa's Honorary Human — sound and language go back to
+  **"Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine, Elsas
+  Ehrenmensch, die Sonderausstellung und die Kartenrücken. Ton und Sprache kehren auf
+  Standard zurück." / "This clears the Collection, room progress, the milestones, Elsa's
+  Honorary Human, the special exhibition and the card backs. Sound and language go back to
   default."** A shorter button label is not this string and would need its own key. Confirm
   clears every `lucky-elsa.*` key; cancel leaves everything
   untouched; the control is reachable by keyboard and announced by the live region on
