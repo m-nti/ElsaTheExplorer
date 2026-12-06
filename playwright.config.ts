@@ -60,9 +60,26 @@ export default defineConfig({
     timeout: 120_000,
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    /**
+     * FreeType hinting quantises glyph advances to the pixel grid, so a 5.57 %
+     * `size-adjust` does not scale a hinted width by 5.57 %: at 13 px on
+     * ubuntu-latest the same fallback measures 440 px hinted and 424.69 px
+     * unhinted against Chivo's 429 / 424.88 (#127). The metric contract is a
+     * property of advances, not of a rasteriser's grid, so the Chromium projects
+     * run with fractional advances — the mode Windows already uses. The CLS
+     * assertions still run in this mode and still catch a *dropped* face (the
+     * #127 Ultra defect measured 0.0118 here); the flag is a FreeType switch and
+     * is ignored by WebKit.
+     */
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--font-render-hinting=none"] } },
+    },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
-    { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
+    {
+      name: "mobile-chrome",
+      use: { ...devices["Pixel 7"], launchOptions: { args: ["--font-render-hinting=none"] } },
+    },
     { name: "mobile-safari", use: { ...devices["iPhone 13"] } },
   ],
 });

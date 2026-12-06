@@ -195,7 +195,7 @@ const DE: Dictionary = {
   "reset.trigger": "Von vorn",
   "reset.title": "Von vorn?",
   "reset.body":
-    "Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine und Elsas Ehrenmensch — Ton und Sprache kehren auf Standard zurück.",
+    "Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine, Elsas Ehrenmensch, die Sonderausstellung und die Kartenrücken. Ton und Sprache kehren auf Standard zurück.",
   "reset.confirm": "Alles löschen",
   "reset.cancel": "Abbrechen",
   "reset.unavailable": "Dieses Gerät kann gerade nichts speichern. Von vorn bleibt gesperrt.",
@@ -292,7 +292,7 @@ const EN: Dictionary = {
   "reset.trigger": "Start over",
   "reset.title": "Start over?",
   "reset.body":
-    "This clears the Collection, room progress, the milestones and Elsa's Honorary Human — sound and language go back to default.",
+    "This clears the Collection, room progress, the milestones, Elsa's Honorary Human, the special exhibition and the card backs. Sound and language go back to default.",
   "reset.confirm": "Delete everything",
   "reset.cancel": "Cancel",
   "reset.unavailable": "This device cannot save right now. Starting over stays locked.",

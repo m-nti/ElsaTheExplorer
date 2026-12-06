@@ -467,7 +467,7 @@ implementation change.
 
 **Animation spec**: status line fades in 200 ms ease-out, out 200 ms ease-in; reduced motion: instant set/clear.
 
-**Implementation Notes** (Svelte 5): Keep the three-layer fallback (`navigator.share` → `clipboard.writeText` → hidden-textarea `execCommand`) exactly as proven in v1; it is the correct vanilla stack. One shared `setShareStatus()` in the exhibit store with its clear timer — never two competing status writers.
+**Implementation Notes** (Svelte 5): Keep the three-layer fallback (`navigator.share` → `clipboard.writeText` → hidden-textarea `execCommand`) exactly as proven in v1; it is the correct vanilla stack. One status writer per owning surface: the detail store writes the card dialog's visible `#share-status` and its announcement; the exhibition view writes its own `#exhibition-share-status` and announces once. Never two competing status writers for one event, and never a second clipboard module.
 
 ---
 
@@ -512,7 +512,7 @@ implementation change.
 
 **Structure** (Confirmation Dialog — these strings are canon / SSOT; the confirm button is labelled with the action, never "OK" / "Ja"):
 - Title: "Von vorn?" / "Start over?"
-- Body (one line, listing what is lost): DE: *"Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine und Elsas Ehrenmensch — Ton und Sprache kehren auf Standard zurück."* / EN: *"This clears the Collection, room progress, the milestones and Elsa's Honorary Human — sound and language go back to default."* (copy-deck sync 2026-11-22)
+- Body (one line, listing what is lost): DE: *"Das löscht die Sammlung, die Räume samt Fortschritt, die Meilensteine, Elsas Ehrenmensch, die Sonderausstellung und die Kartenrücken. Ton und Sprache kehren auf Standard zurück."* / EN: *"This clears the Collection, room progress, the milestones, Elsa's Honorary Human, the special exhibition and the card backs. Sound and language go back to default."* (copy-deck sync 2026-11-22; B7 extension 2026-12-06)
 - Confirm button: Primary-styled **destructive** — DE: *"Alles löschen"* / EN: *"Delete everything"* — labeled with the action, never "OK" / "Ja".
 - Cancel button: Secondary — "Abbrechen" / "Cancel". **Default focus here.**
 - Scope note (binding, per project facts): reset clears **all** `lucky-elsa.*`

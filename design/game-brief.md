@@ -101,7 +101,7 @@ pack under a spotlight, "Elsa the Explorer — das Archiv eines Hundelebens.", o
 One tap (or `P`): the wrapper tears, four cards rise one at a time — commons first, a rare,
 and the holographic card lands last, at the peak. A chime, a confetti burst in the set's own
 colours. The visitor taps one card big, reads "Wächterin der Keksdose" and its
-"Fantasiewerte · nur zum Spaß", laughs, and shares it straight back into the chat. Taught by
+"Fantasiewerte · mit voller Überzeugung", laughs, and shares it straight back into the chat. Taught by
 doing; the only text is the card's own voice.
 
 ## Challenge
