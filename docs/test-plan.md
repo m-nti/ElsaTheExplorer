@@ -1273,7 +1273,7 @@ Run in full before a release candidate; the starred items are the 10-minute smok
 | F14 source resolution | P-NORM-* | E-ERR-01..06 |
 | F15 empty state, right language | U-I18N-08 | E-ERR-07/08/11 |
 | F16 privacy defaults | — | E-PRV-01..07, E-PRV-20 |
-| F17 no horizontal overflow | U-CV-01..03 | E-OVF-01..12, E-OVF-20 |
+| F17 no horizontal overflow | U-CV-01..03 | E-OVF-01..12, E-OVF-20, E-OVF-20b |
 | F18 detail with save/share/another pack | — | E-JRN-06..09, E-FOC-09 |
 | F19 audio + toggle | — | E-RM-10, manual |
 | F20 keyboard + focus return | — | E-KBD-01..10, E-FOC-01..15 |
@@ -1287,7 +1287,7 @@ Run in full before a release candidate; the starred items are the 10-minute smok
 | **ADR-0009 §4/§9 — bounded, weighted cache; originals inadmissible** | U-PWA-03..07 | E-PWA-05, E-PWA-06, U-PWA-07 parity |
 | **ADR-0009 §6 — prompt update, no automatic reload** | U-PWA-08/09 | E-PWA-04 |
 | **ADR-0009 §8/§9 — one quiet install offer, cache privacy** | U-PWA-10 | E-PWA-07, E-PWA-08, E-PWA-09, E-PWA-10, E-PWA-11 |
-| **B7 meta surfaces (#18)** — Der Aushang, Sonderausstellung, Sammelbogen, Kartenrücken, capstones | B7 plan units (bulletin, exhibition, print-sheet, card-backs, capstone) | E-AXE-20..23, E-OVF-20, E-PRV-20 |
+| **B7 meta surfaces (#18)** - Der Aushang, Sonderausstellung, Sammelbogen, Kartenrücken, capstones | B7 plan units (bulletin, exhibition, print-sheet, card-backs, capstone) | E-AXE-20..23, E-OVF-20, E-OVF-20b, E-PRV-20 |
 | AGENTS water canon | U-I18N-15 | manual content audit |
 
 ---
