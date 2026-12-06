@@ -32,6 +32,7 @@ import {
   settleFiniteAnimations,
 } from "./support/app";
 import { mockCatalogue } from "./support/manifest";
+import { mockElsaCatalogue } from "./support/detail-catalogue";
 
 async function expectFocusInsideViewport(page: Page): Promise<void> {
   const geometry = await page.evaluate(() => {
@@ -83,6 +84,16 @@ test.describe("axe", () => {
     await expect(cardDialog(page)).toBeVisible();
     await settleFiniteAnimations(page);
 
+    const report = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
+  });
+
+  test("E-AXE-03: the flipped exhibit has no blocking violation", async ({ page }) => {
+    await mockElsaCatalogue(page);
+    await page.goto("/?photo=elsa-01");
+    await page.locator(".card-dialog .card-face").click();
+    await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "true");
+    await settleFiniteAnimations(page);
     const report = await analyzeA11y(page);
     expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
   });

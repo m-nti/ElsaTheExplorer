@@ -14,10 +14,8 @@
     readDeepLinkLocale,
     readPhotoParam,
     resolveDeepLink,
-    withPhotoParam,
   } from "$lib/a11y/deep-link";
   import { announcer } from "$lib/a11y/announcer.svelte";
-  import { focusReturn } from "$lib/a11y/focus.svelte";
   import { resolveShortcut, type Scope } from "$lib/a11y/keys";
   import { motion } from "$lib/a11y/motion.svelte";
   import { activeGrid } from "$lib/a11y/roving-grid";
@@ -27,6 +25,7 @@
   import { binder } from "$lib/stores/binder.svelte";
   import { catalogue } from "$lib/stores/catalogue.svelte";
   import { collection } from "$lib/stores/collection.svelte";
+  import { detail } from "$lib/stores/detail.svelte";
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
 
@@ -63,6 +62,10 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-01.jpg" },
+      },
       set: "portrait-room",
       chase: true,
     },
@@ -93,6 +96,10 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-02.jpg" },
+      },
       set: "nap-wing",
     },
     {
@@ -122,6 +129,10 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-03.jpg" },
+      },
     },
     {
       id: "elsa-04",
@@ -149,6 +160,10 @@
         width: 540,
         height: 720,
         focus: { x: 0.5, y: 0.42 },
+      },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-04.jpg" },
       },
       set: "departure-hall",
     },
@@ -195,8 +210,6 @@
   const previouslySeen = storedSeen();
   const lastManifestStamp = storedManifestStamp();
 
-  let selectedId = $state<string | null>(null);
-
   /** Count only ids the current catalogue knows; stale storage is not progress. */
   const seenInCatalogue = $derived(
     catalogue.photos.filter((photo) => collection.has(photo.id)).length,
@@ -216,6 +229,12 @@
    */
   const slice = new URLSearchParams(window.location.search).get("slice") === "1";
   const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture";
+  /**
+   * B6 QA route: narrow the shipped list to one card so E-BRW-02's hidden-chevron
+   * branch is provable. This is not a product surface — #16 removes it when the
+   * collection surface lands. It narrows the data; it does not swap the tree.
+   */
+  const solo = new URLSearchParams(window.location.search).get("solo") === "1";
   /** The fixture stand-in for #14's arrival set (`?new=elsa-04`, comma-separated). */
   const newIds: ReadonlySet<string> = new Set(
     (new URLSearchParams(window.location.search).get("new") ?? "").split(",").filter(Boolean),
@@ -228,8 +247,14 @@
     );
   }
   const catalogueCards = $derived(mapCatalogueCards());
-  const activeCards = $derived(binderOnly ? fixtures : catalogueCards);
-  const selected = $derived(activeCards.find((model) => model.id === selectedId) ?? null);
+  /** The whole shipped list, optionally narrowed by the `?solo=1` QA route. */
+  const activeCards = $derived(
+    solo
+      ? (binderOnly ? fixtures : catalogueCards).slice(0, 1)
+      : binderOnly
+        ? fixtures
+        : catalogueCards,
+  );
 
   function storedProgress() {
     return {
@@ -246,9 +271,9 @@
     // catalogue (B3 seam): `startCatalogue` hydrates the same binder from the
     // resolved cards, so the hall and Die Sammlung never disagree.
     if (binderOnly) {
-      collection.hydrate(previouslySeen, fixtures.length);
-      binder.hydrate(fixtures, collection.seen, storedProgress());
-      openDeepLink(fixtures);
+      collection.hydrate(previouslySeen, activeCards.length);
+      binder.hydrate(activeCards, collection.seen, storedProgress());
+      openDeepLink(activeCards);
       return;
     }
 
@@ -261,8 +286,8 @@
     if (catalogue.phase === "ready") {
       const ids = new Set(catalogue.photos.map((photo) => photo.id));
       const seen = new Set([...previouslySeen, ...collection.seen].filter((id) => ids.has(id)));
-      const cards = mapCatalogueCards();
-      collection.hydrate(seen, catalogue.total);
+      const cards = activeCards;
+      collection.hydrate(seen, cards.length);
       // The plan's B3 seam: hydrate after the catalogue resolves, then settle
       // once against the same cards the shelf renders.
       binder.hydrate(cards, collection.seen, storedProgress());
@@ -284,11 +309,11 @@
   function openDeepLink(cards: readonly BinderCard[]): void {
     const linked = resolveDeepLink(readPhotoParam(window.location.search), cards);
     if (!linked) return;
-    // A deep link has no invoker: the ladder falls back to the CTA on close.
-    focusReturn.capture("card", null);
     collection.markSeen(linked.id);
     binder.settle(cards, collection.seen);
-    selectedId = linked.id;
+    // A deep link has no invoker: the ladder falls back to the CTA on close,
+    // and the URL already carries `?photo=`, so no second push.
+    detail.open(cards, linked.id, null, { url: "none" });
   }
 
   /** One write, at most two sentences: count, then the arrivals line. */
@@ -322,33 +347,41 @@
       (element.isContentEditable ||
         ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName));
     const inGrid = element !== null && element.closest("[data-tile]") !== null;
-    const scope: Scope =
-      document.querySelector("dialog[open]") !== null
-        ? "dialog"
-        : inGrid
-          ? "grid"
-          : "page";
+    const onExhibit = element !== null && element.closest("[data-card-exhibit]") !== null;
+    const modifiers = event.metaKey || event.ctrlKey || event.altKey;
+    const scope: Scope = detail.isOpen ? "card" : inGrid ? "grid" : "page";
+
     const action = resolveShortcut({
       key: event.key,
-      modifiers: event.metaKey || event.ctrlKey || event.altKey,
+      modifiers,
       scope,
       inGrid,
       typing,
+      hasCards: detail.cards.length > 1,
       hasPhotos: activeCards.length > 0,
       opening: false,
       reduce: motion.reduce,
+      onExhibit,
     });
 
-    if (action?.kind === "grid") {
+    if (action !== null) {
+      // Every non-null action owns the key: an arrow must never scroll the modal.
       event.preventDefault();
-      activeGrid()?.move(action.key, action.reduce);
+      if ("kind" in action) {
+        activeGrid()?.move(action.key, action.reduce);
+        return;
+      }
+      if (action.type === "flip") detail.flip();
+      else if (action.type === "navigate") detail.step(action.delta);
+      else detail.tilt(action.delta);
       return;
     }
 
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // The page scope has no resolver row yet (#15/#16); `P` keeps its shipped path.
+    if (modifiers) return;
     if (event.key.toLowerCase() !== "p") return;
     if (typing) return;
-    if (document.querySelector("dialog[open]") !== null) return;
+    if (detail.isOpen) return;
     if (catalogue.ctaDisabled) return;
 
     event.preventDefault();
@@ -366,33 +399,19 @@
     document.getElementById("stage")?.focus();
   }
 
-  function activateCard(id: string, origin: HTMLElement): void {
-    focusReturn.capture("card", origin);
+  function openCard(id: string, origin: HTMLElement): void {
     const isNew = collection.markSeen(id);
     if (isNew) catalogue.clearZuwachs();
-    // One settle per collection transaction, right after the single seen write.
+    // Announce the opened card first, then settle: a room completion or a
+    // milestone is the last thing the visitor hears, not an overwritten line.
+    detail.open(activeCards, id, origin);
     binder.settle(activeCards, collection.seen);
-    selectedId = id;
-    history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
-  }
-
-  function handleClosed(): void {
-    selectedId = null;
-    // An empty string does not clear the query: `replaceState` resolves "" to
-    // the current URL, `?photo=` included. Fall back to the pathname.
-    history.replaceState(
-      {},
-      "",
-      withPhotoParam(window.location.search, null) || window.location.pathname,
-    );
-    // After the native close reset (ADR-0010 §3, E-FOC-15).
-    queueMicrotask(() => focusReturn.restore("card"));
   }
 
   /** Back while a card is open is a route change: close and restore. */
   function handlePopState(): void {
-    if (selectedId && readPhotoParam(window.location.search) === null) {
-      selectedId = null;
+    if (detail.isOpen && readPhotoParam(window.location.search) === null) {
+      detail.closed();
     }
   }
 
@@ -409,13 +428,12 @@
 </script>
 
 <!--
-  The two live regions (ADR-0010 §1): mounted once, empty at first paint,
-  outside every conditional, clipped rather than hidden. `#live-status` is the
-  only region with a writer; `#live-alert` ships empty on purpose.
+  The two live regions (ADR-0010 §1): mounted once, empty at first paint, and
+  relocated into the topmost open dialog by `announcer.follow` so a modal
+  cannot make them inert. Their home is the reading room, immediately before
+  `<main>`. `#live-status` is the only region with a writer; `#live-alert`
+  ships empty on purpose.
 -->
-<div id="live-status" class="sr-only" role="status" aria-atomic="true"></div>
-<div id="live-alert" class="sr-only" role="alert" aria-atomic="true"></div>
-
 {#if slice}
   <CardFaceSlice />
 {:else}
@@ -425,6 +443,9 @@
     {/if}
 
     <Masthead phase={catalogue.phase} seen={stageSeen} total={stageTotal} />
+
+    <div id="live-status" class="sr-only" role="status" aria-atomic="true"></div>
+    <div id="live-alert" class="sr-only" role="alert" aria-atomic="true"></div>
 
     <main class="reading-room__main">
       {#if !binderOnly}
@@ -446,10 +467,10 @@
         {newIds}
         loading={!binderOnly && catalogue.phase === "loading"}
         empty={catalogue.phase === "empty"}
-        onopen={activateCard}
+        onopen={openCard}
       />
 
-      <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
+      <CardDialog />
     </main>
   </div>
 {/if}
@@ -457,18 +478,6 @@
 <svelte:window on:popstate={handlePopState} on:keydown={handleKeydown} />
 
 <style>
-  .sr-only {
-    position: absolute;
-    width: var(--elsa-border-widths-hairline);
-    height: var(--elsa-border-widths-hairline);
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-
   .reading-room {
     display: grid;
     align-content: start;

@@ -1,6 +1,15 @@
 import type { StarCount } from "./card-stars";
 import type { FocusPoint } from "./card-photo";
+import type { CardRenditions } from "./card-renditions";
 import type { RarityTier } from "./rarity";
+
+/** The card's two faces (B6). `front` is the printed plate; `back` is the reverse. */
+export type CardFaceSide = "front" | "back";
+
+/** The other face — the only flip transition a two-sided card has. */
+export function nextFace(face: CardFaceSide): CardFaceSide {
+  return face === "front" ? "back" : "front";
+}
 
 /** The card face's fixed zone content. Mirrors `CardFace.svelte`'s zone order. */
 export interface CardFaceModel {
@@ -28,6 +37,8 @@ export interface CardFaceModel {
    * `renderable`, ADR-0004). Absent is treated as renderable.
    */
   readonly renderable?: boolean;
+  /** The detail/download rungs; absent renders the face and offers no save. */
+  readonly renditions?: CardRenditions | undefined;
   readonly photo: CardPhoto;
 }
 
