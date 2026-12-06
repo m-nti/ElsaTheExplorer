@@ -1,0 +1,203 @@
+/**
+ * Catalogue domain — the bounded manifest view the entrance hall consumes.
+ *
+ * ADR-0004 is the contract: one normalizer, every malformed entry dropped and
+ * counted, and no path that turns a legacy original (`photos/<file>`) into a
+ * rendered URL. The full CardView pipeline arrives with the collection phase;
+ * this module deliberately keeps only what the stage needs (identity, cover,
+ * ratio, flags) so B3 cannot invent a second card model.
+ */
+import type { Locale } from "$lib/stores/dictionary";
+
+export type Localized = string | { readonly de: string; readonly en?: string };
+
+export interface CataloguePhoto {
+  readonly id: string;
+  readonly name: Localized;
+  readonly alt: Localized;
+  readonly width: number;
+  readonly height: number;
+  /** Tile-rung URL, or null when the archive has no renderable picture. */
+  readonly tile: string | null;
+  readonly focus: { readonly x: number; readonly y: number } | null;
+  readonly renderable: boolean;
+  readonly demo: boolean;
+}
+
+export interface Catalogue {
+  readonly generated: string;
+  readonly source: string;
+  readonly photos: readonly CataloguePhoto[];
+  /** Entries rejected by the guards below, never half-kept. */
+  readonly dropped: number;
+}
+
+export class ManifestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ManifestError";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asLocalized(value: unknown): Localized | null {
+  if (typeof value === "string") return value.trim() === "" ? null : value;
+  if (!isRecord(value)) return null;
+  const de = value.de;
+  if (typeof de !== "string" || de.trim() === "") return null;
+  const en = value.en;
+  if (en === undefined) return { de };
+  return typeof en === "string" && en.trim() !== "" ? { de, en } : { de };
+}
+
+function isSafeTileUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim() === "") return false;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith("//")) return false;
+
+  const path = value.split(/[?#]/, 1)[0] ?? "";
+  // The original file is metadata, never a URL (ADR-0004 §3.2/§3.3).
+  if (path.startsWith("photos/") && !path.startsWith("photos/thumbs/")) return false;
+  if (path.startsWith("/photos/") && !path.startsWith("/photos/thumbs/")) return false;
+  return true;
+}
+
+function tileOf(entry: Record<string, unknown>): string | null {
+  const images = entry.images;
+  if (isRecord(images)) {
+    const tile = images.tile;
+    if (isRecord(tile)) {
+      for (const format of ["webp", "jpeg"] as const) {
+        const url = tile[format];
+        if (isSafeTileUrl(url)) return url;
+      }
+    }
+  }
+  const thumb = entry.thumb;
+  return isSafeTileUrl(thumb) ? thumb : null;
+}
+
+function focusOf(value: unknown): { x: number; y: number } | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const x = value.x;
+  const y = value.y;
+  if (typeof x !== "number" || typeof y !== "number") return undefined;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  const clamp = (coordinate: number): number => Math.min(1, Math.max(0, coordinate));
+  return { x: clamp(x), y: clamp(y) };
+}
+
+function optionalBoolean(value: unknown, fallback: boolean): boolean | undefined {
+  if (value === undefined) return fallback;
+  return typeof value === "boolean" ? value : undefined;
+}
+
+/**
+ * Normalize a raw manifest body. Throws only when the manifest itself is
+ * unusable; a single malformed photo is dropped and counted (ADR-0004 §3.4).
+ */
+export function normalizeCatalogue(raw: unknown): Catalogue {
+  if (!isRecord(raw)) throw new ManifestError("Manifest is not an object");
+
+  const generated = raw.generated;
+  if (typeof generated !== "string" || generated.trim() === "") {
+    throw new ManifestError("Manifest has no generated stamp");
+  }
+  const source = raw.source;
+  if (typeof source !== "string" || source.trim() === "") {
+    throw new ManifestError("Manifest has no source");
+  }
+  const entries = raw.photos;
+  if (!Array.isArray(entries)) throw new ManifestError("Manifest has no photos array");
+
+  const seen = new Set<string>();
+  const photos: CataloguePhoto[] = [];
+  let dropped = 0;
+
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      dropped += 1;
+      continue;
+    }
+
+    const id = entry.id;
+    if (typeof id !== "string" || id.trim() === "" || seen.has(id)) {
+      dropped += 1;
+      continue;
+    }
+
+    const width = entry.width;
+    const height = entry.height;
+    if (
+      typeof width !== "number" ||
+      typeof height !== "number" ||
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width <= 0 ||
+      height <= 0
+    ) {
+      dropped += 1;
+      continue;
+    }
+
+    const focus = focusOf(entry.focus);
+    const renderable = optionalBoolean(entry.renderable, true);
+    const demo = optionalBoolean(entry.demo, false);
+    if (focus === undefined || renderable === undefined || demo === undefined) {
+      dropped += 1;
+      continue;
+    }
+
+    seen.add(id);
+    const name = asLocalized(entry.name) ?? id;
+    const alt = asLocalized(entry.alt) ?? name;
+    photos.push(
+      Object.freeze({
+        id,
+        name,
+        alt,
+        width,
+        height,
+        tile: tileOf(entry),
+        focus,
+        renderable,
+        demo,
+      }),
+    );
+  }
+
+  return Object.freeze({
+    generated,
+    source,
+    photos: Object.freeze(photos),
+    dropped,
+  });
+}
+
+export function localized(value: Localized | undefined, locale: Locale): string {
+  if (value === undefined) return "";
+  if (typeof value === "string") return value;
+  return locale === "en" ? (value.en ?? value.de) : value.de;
+}
+
+export function coverPhoto(photos: readonly CataloguePhoto[]): CataloguePhoto | null {
+  return photos.find((photo) => photo.renderable && photo.tile !== null) ?? null;
+}
+
+/**
+ * GDD R8: a returning visitor sees the line only when the stored stamp differs
+ * from the current manifest and at least one current id is unseen. A missing
+ * stamp is a first visit and stays silent.
+ */
+export function newArrivalCount(
+  photos: readonly CataloguePhoto[],
+  seen: ReadonlySet<string>,
+  lastStamp: string | null,
+  currentStamp: string,
+): number {
+  if (lastStamp === null || lastStamp === currentStamp) return 0;
+  return photos.reduce((count, photo) => (seen.has(photo.id) ? count : count + 1), 0);
+}
