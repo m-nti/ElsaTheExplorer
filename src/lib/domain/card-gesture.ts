@@ -7,10 +7,6 @@
  * does not scroll, so a vertical drag may only tilt. Non-finite input is a tap
  * rather than a navigation.
  */
-import type { CardFaceSide } from "./card";
-
-export type { CardFaceSide };
-
 export type CardGesture =
   | { readonly kind: "tap" }
   | { readonly kind: "tilt" }

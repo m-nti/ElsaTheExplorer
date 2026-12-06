@@ -2,8 +2,8 @@
  * The reading-room session store (#17).
  *
  * One rune store owns the open card, the face, the keyboard tilt rack and the
- * share status. It calls injected ports for every side effect — announcement,
- * seen-write, opener capture/restore, URL patch, share — so the whole session
+ * share status. It calls injected ports for every side effect â€” announcement,
+ * seen-write, opener capture/restore, URL patch, share â€” so the whole session
  * is testable in the node project and no component reaches storage, history or
  * the announcer itself.
  *
@@ -42,7 +42,7 @@ export interface DetailPorts {
 /** The visible status lives this long; the announcement is not timed. */
 const STATUS_MS = 3_400;
 
-/** Three presses of 7° satisfies the ±18° keyboard rack. */
+/** Three presses of 7Â° satisfies the Â±18Â° keyboard rack. */
 const MAX_TILT_STEPS = Math.ceil(TILT_MAX_PITCH / TILT_STEP);
 
 export interface OpenOptions {
@@ -54,7 +54,7 @@ export class DetailStore {
   readonly #ports: DetailPorts;
   #cards = $state<readonly CardFaceModel[]>([]);
   #index = $state(-1);
-  #face = $state<CardFaceSide>("front");
+  #faceSide = $state<CardFaceSide>("front");
   #tiltSteps = $state(0);
   #status = $state("");
   #sharing = $state(false);
@@ -81,7 +81,7 @@ export class DetailStore {
   }
 
   get face(): CardFaceSide {
-    return this.#face;
+    return this.#faceSide;
   }
 
   get tiltSteps(): number {
@@ -120,7 +120,7 @@ export class DetailStore {
 
     this.#cards = cards;
     this.#index = index;
-    this.#face = "front";
+    this.#faceSide = "front";
     this.#tiltSteps = 0;
     this.#clearStatus();
     this.#sharing = false;
@@ -139,7 +139,7 @@ export class DetailStore {
     this.#sharing = false;
     this.#index = -1;
     this.#cards = [];
-    this.#face = "front";
+    this.#faceSide = "front";
     this.#tiltSteps = 0;
     this.#ports.patchUrl(null, "replace");
     this.#ports.restore();
@@ -152,7 +152,7 @@ export class DetailStore {
 
     const index = (this.#index + delta + total) % total;
     this.#index = index;
-    this.#face = "front";
+    this.#faceSide = "front";
     this.#tiltSteps = 0;
     this.#clearStatus();
 
@@ -164,8 +164,8 @@ export class DetailStore {
 
   flip(): void {
     if (this.#index < 0) return;
-    this.#face = nextFace(this.#face);
-    this.#ports.announce(flipLine(this.#face, i18n.locale));
+    this.#faceSide = nextFace(this.#faceSide);
+    this.#ports.announce(flipLine(this.#faceSide, i18n.locale));
   }
 
   tilt(delta: -1 | 1): void {
@@ -200,7 +200,7 @@ export class DetailStore {
     });
   }
 
-  /** The label a screen reader hears on open — exposed for the dialog title. */
+  /** The label a screen reader hears on open â€” exposed for the dialog title. */
   ariaLabel(): string {
     const model = this.model;
     return model === null ? "" : cardAriaLabel(model, i18n.locale);

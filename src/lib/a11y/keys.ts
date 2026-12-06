@@ -11,9 +11,6 @@ import type { GridKey } from "$lib/domain/grid-nav";
 
 export type Scope = "page" | "card" | "grid" | "dialog";
 
-/** Alias used by the plan's interface; `Scope` is the shipped name. */
-export type ShortcutScope = Scope;
-
 export interface ShortcutInput {
   readonly key: string;
   readonly modifiers: boolean;
@@ -41,9 +38,6 @@ export type CardAction =
   | { readonly type: "flip" }
   | { readonly type: "navigate"; readonly delta: -1 | 1 }
   | { readonly type: "tilt"; readonly delta: -1 | 1 };
-
-/** Alias used by the plan's interface. */
-export type ShortcutAction = CardAction;
 
 export type Action = GridAction | CardAction;
 

@@ -36,14 +36,16 @@ describe("CardFace printed frame (#13, T8)", () => {
   const source = readCardFace();
   const markup = markupOf(source);
 
+  const PRINTED_BRANCH = '{#if mode === "printed" || failedPhotoId === model.id}';
+
   it("branches the photo band on the mode", () => {
     expect(source).toContain('renderMode(model)');
-    expect(markup).toContain('{#if mode === "printed"}');
+    expect(markup).toContain(PRINTED_BRANCH);
     expect(markup).toContain("data-render={mode}");
   });
 
   it("requests no image in the printed branch", () => {
-    const start = markup.indexOf('{#if mode === "printed"}');
+    const start = markup.indexOf(PRINTED_BRANCH);
     const elseAt = markup.indexOf("{:else}", start);
     expect(start).toBeGreaterThan(-1);
     expect(elseAt).toBeGreaterThan(start);
