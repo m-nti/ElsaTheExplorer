@@ -688,25 +688,14 @@ git commit -m "test(#124): E-OVF-06 max-strings card zone contract"
 
 **Interfaces:**
 - Consumes: `READY_MANIFEST`, `tile(page, id)`, `cardDialog(page)`.
-- Produces: `openRoom(page, id)` (focus the tile and press `Enter`) and `swipe(page, { dx, dy, steps })` built on real pointer events; three rows: E-BRW-05 (a horizontal delta ≥ 40 px navigates; a vertical-dominant gesture scrolls the page), E-BRW-08 (`?photo=` updates via `replaceState` and Back does not close the dialog), E-BRW-12 (the input path is a `PointerEvent`, not a synthetic `TouchEvent`).
+- Produces: `openRoom(page, id)` (focus the tile and press `Enter`) and `swipe(page, { dx, dy, steps })` built on real pointer events; three rows: E-BRW-05 (a horizontal delta ≥ 40 px navigates), E-BRW-08 (`?photo=` updates via `replaceState` and Back does not close the dialog), E-BRW-12 (the input path is a `PointerEvent`, not a synthetic `TouchEvent`).
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 const first = READY_MANIFEST.photos[0].id;
 
-test("E-BRW-05/07: a 40 px horizontal drag navigates, a vertical one scrolls", async ({ page }) => {
-  await page.goto("/");
-  await openRoom(page, first);
-  const before = new URL(page.url()).searchParams.get("photo");
-  await swipe(page, { dx: 48, dy: 4, steps: 4 });
-  await expect.poll(() => new URL(page.url()).searchParams.get("photo")).not.toBe(before);
-  const scrollBefore = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
-  await swipe(page, { dx: 4, dy: 60, steps: 4 });
-  await expect.poll(() => page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBeGreaterThan(scrollBefore);
-});
-
-test("E-BRW-08/12: history updates in place, Back keeps the dialog, the input is a pointer", async ({ page }) => {
+test("E-BRW-05/12: a 40 px pointer drag navigates and the input is a pointer", async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __inputs: string[] }).__inputs = [];
     window.addEventListener("pointerdown", () => (window as unknown as { __inputs: string[] }).__inputs.push("pointer"), true);
@@ -714,14 +703,24 @@ test("E-BRW-08/12: history updates in place, Back keeps the dialog, the input is
   });
   await page.goto("/");
   await openRoom(page, first);
+  const before = new URL(page.url()).searchParams.get("photo");
+  await swipe(page, { dx: 48, dy: 4, steps: 4 });
+  await expect.poll(() => new URL(page.url()).searchParams.get("photo")).not.toBe(before);
+  expect(await page.evaluate(() => (window as unknown as { __inputs: string[] }).__inputs)).toContain("pointer");
+});
+
+test("E-BRW-08: history updates in place and Back keeps the dialog", async ({ page }) => {
+  await page.goto("/");
+  await openRoom(page, first);
   const firstUrl = new URL(page.url()).href;
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => page.url()).not.toBe(firstUrl);
   await page.goBack();
   await expect(page.getByRole("dialog")).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as { __inputs: string[] }).__inputs)).toContain("pointer");
 });
 ```
+
+E-BRW-07 (a vertical gesture scrolls the page instead of navigating) is **B6's row**, not this ticket's; it is not claimed here.
 
 - [ ] **Step 2: Run it to verify it fails**
 
@@ -838,7 +837,7 @@ git commit -m "test(#124): adopt the PWA rows in the coverage table"
 - [ ] **Step 1: Run the ledger green**
 
 Run: `npx vitest run --project unit tests/unit/e2e-coverage.test.ts`
-Expected: PASS, 3 cases. If a Wave-2 ID is still blocked, its row names the defect ticket and the ID is removed from `WAVE2_OWNED` **with the ledger entry**; the plan does not pretend it is covered.
+Expected: PASS, 4 cases. If a Wave-2 ID is still blocked, its row names the defect ticket and the ID is removed from `WAVE2_OWNED` **with the ledger entry**; the plan does not pretend it is covered.
 
 - [ ] **Step 2: Run the two gates**
 
