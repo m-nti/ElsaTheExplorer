@@ -14,6 +14,7 @@
 export interface ResetPorts {
   wipe(): number;
   resetCollection(): void;
+  resetProgress(): void;
   resetPreferences(): void;
   translate(key: "live.reset.done"): string;
   announce(message: string): void;
@@ -27,6 +28,7 @@ export interface ResetOutcome {
 export function performReset(ports: ResetPorts): ResetOutcome {
   const clearedKeys = ports.wipe();
   ports.resetCollection();
+  ports.resetProgress();
   ports.resetPreferences();
   // Rendered after the locale reset: an English line read on the German
   // first-visit state is the defect the deck's §8 rule forbids.
