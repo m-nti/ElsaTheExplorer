@@ -452,7 +452,7 @@ Expected: PASS.
 
 ```bash
 git add src/lib/domain/collection-cards.ts src/App.svelte tests/unit/collection-cards.test.ts
-git commit -m "feat(binder): map real catalogue cards' editorial fields (#158)"
+git commit -m "feat(binder): map real collection cards' editorial fields (#158)"
 ```
 
 ---
