@@ -39,6 +39,11 @@ const FACES = [
     'local("Georgia"), local("Times New Roman")',
     { weight: "400", sizeAdjust: "140.41%", ascentOverride: "71.9%", descentOverride: "19.2%", lineGapOverride: "0%" },
   ],
+  [
+    "Ultra Fallback Linux",
+    'local("Liberation Serif")',
+    { weight: "400", sizeAdjust: "154.24%", ascentOverride: "65.48%", descentOverride: "17.5%", lineGapOverride: "0%" },
+  ],
   ["Liberation Sans raw (100 %)", 'local("Liberation Sans")', { weight: "400" }],
   ["Liberation Serif raw (100 %)", 'local("Liberation Serif")', { weight: "400" }],
   ["Arial raw (100 %)", 'local("Arial")', { weight: "400" }],
@@ -101,6 +106,7 @@ async function probePage(browser, label) {
         labelFallback: await settle('600 11px "Chivo Label Fallback"'),
         ultra: await settle('400 52px "Ultra"'),
         ultraFallback: await settle('400 52px "Ultra Fallback"'),
+        ultraFallbackLinux: await settle('400 52px "Ultra Fallback Linux"'),
       };
       await document.fonts.ready;
 
@@ -154,9 +160,10 @@ async function probePage(browser, label) {
         bodyBySize,
         wordmark52: {
           ultra: width('"Ultra"', 400, 52, "Elsa the Explorer"),
-          fallback: width('"Ultra Fallback", serif', 400, 52, "Elsa the Explorer"),
+          georgiaFallback: width('"Ultra Fallback", Georgia, serif', 400, 52, "Elsa the Explorer"),
+          linuxFallback: width('"Ultra Fallback Linux", serif', 400, 52, "Elsa the Explorer"),
+          linuxChain: width('"Ultra Fallback", "Ultra Fallback Linux", Georgia, serif', 400, 52, "Elsa the Explorer"),
           generic: width("serif", 400, 52, "Elsa the Explorer"),
-          liberationSerif: width('"Liberation Serif raw (100 %)", serif', 400, 52, "Elsa the Explorer"),
         },
       };
     },
@@ -179,53 +186,60 @@ if (url) {
     ["default renderer", plain],
     ["--font-render-hinting=none", unhinted],
   ]) {
-    const live = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
-    await live.addInitScript(() => {
-      window.__shifts = [];
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (entry.hadRecentInput) continue;
-          window.__shifts.push({
-            value: entry.value,
-            startTime: entry.startTime,
-            sources: (entry.sources ?? []).map((source) => ({
-              node: source.node
-                ? `${source.node.nodeName}${source.node.className ? `.${String(source.node.className).split(" ")[0]}` : ""}`
-                : "#text",
-              previousRect: source.previousRect,
-              currentRect: source.currentRect,
-            })),
-          });
+    for (const [width, height, dpr] of [
+      [390, 844, 2],
+      [1280, 720, 1],
+    ]) {
+      const live = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
+      await live.addInitScript(() => {
+        window.__shifts = [];
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry.hadRecentInput) continue;
+            window.__shifts.push({
+              value: entry.value,
+              startTime: entry.startTime,
+              sources: (entry.sources ?? []).map((source) => ({
+                node: source.node
+                  ? `${source.node.nodeName}${source.node.className ? `.${String(source.node.className).split(" ")[0]}` : ""}`
+                  : "#text",
+                previousRect: source.previousRect,
+                currentRect: source.currentRect,
+              })),
+            });
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      await live.goto(url, { waitUntil: "load" });
+      await live.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      await live.waitForTimeout(500);
+
+      const shifts = await live.evaluate(() => window.__shifts);
+      const total = shifts.reduce((sum, shift) => sum + shift.value, 0);
+      console.log(`=== LIVE LAYOUT SHIFTS (${width}x${height}@${dpr}, ${label}) CLS=${total} ===`);
+      console.log(JSON.stringify(shifts, null, 2));
+
+      const client = await live.context().newCDPSession(live);
+      await client.send("DOM.enable");
+      await client.send("CSS.enable");
+      const { root } = await client.send("DOM.getDocument");
+      const platforms = {};
+      for (const selector of [".eyebrow", ".wordmark", ".tagline"]) {
+        const { nodeId } = await client.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+        if (!nodeId) {
+          platforms[selector] = "not found";
+          continue;
         }
-      }).observe({ type: "layout-shift", buffered: true });
-    });
-    await live.goto(url, { waitUntil: "load" });
-    await live.evaluate(async () => {
-      await document.fonts.ready;
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
-    await live.waitForTimeout(500);
-
-    console.log(`=== LIVE LAYOUT SHIFTS (1280x720, ${label}) ===`);
-    console.log(JSON.stringify(await live.evaluate(() => window.__shifts), null, 2));
-
-    const client = await live.context().newCDPSession(live);
-    await client.send("DOM.enable");
-    await client.send("CSS.enable");
-    const { root } = await client.send("DOM.getDocument");
-    const platforms = {};
-    for (const selector of [".eyebrow", ".wordmark", ".tagline"]) {
-      const { nodeId } = await client.send("DOM.querySelector", { nodeId: root.nodeId, selector });
-      if (!nodeId) {
-        platforms[selector] = "not found";
-        continue;
+        const { fonts } = await client.send("CSS.getPlatformFontsForNode", { nodeId });
+        platforms[selector] = fonts;
       }
-      const { fonts } = await client.send("CSS.getPlatformFontsForNode", { nodeId });
-      platforms[selector] = fonts;
+      console.log(`=== PLATFORM FONTS (${width}x${height}, ${label}) ===`);
+      console.log(JSON.stringify(platforms, null, 2));
+      await live.close();
     }
-    console.log(`=== PLATFORM FONTS (${label}) ===`);
-    console.log(JSON.stringify(platforms, null, 2));
-    await live.close();
   }
 }
 
