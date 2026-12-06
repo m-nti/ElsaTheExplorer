@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   assertContrastPairs,
@@ -145,3 +148,49 @@ describe("the production token set", () => {
     }
   });
 });
+
+/**
+ * The token set must also be the only place colour values live (U-CON-13) and
+ * every role must carry its own floor (U-CON-02…05). These are structural
+ * checks beside the measured ratio gate above.
+ */
+describe("token roles and literal containment (U-CON-02…05, U-CON-13)", () => {
+  it("gives every role at least its WCAG floor", () => {
+    for (const pair of contrastPairs) {
+      const floor = pair.role === "text" ? 4.5 : 3;
+      expect(pair.minimum, `${pair.id} (${pair.role})`).toBeGreaterThanOrEqual(floor);
+    }
+  });
+
+  it("measures every declared pair against its declared floor", () => {
+    for (const pair of contrastPairs) {
+      expect(contrastRatio(pair.fg, pair.bg), pair.id).toBeGreaterThanOrEqual(pair.minimum);
+    }
+  });
+
+  it("declares each pair id once", () => {
+    const ids = contrastPairs.map((pair) => pair.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("keeps hex and rgb literals out of src/ (the token file is the only source)", () => {
+    const root = fileURLToPath(new URL("../../src/", import.meta.url));
+    const files = readdirSync(root, { recursive: true })
+      .filter((entry): entry is string => typeof entry === "string")
+      .filter((entry) => /\.(ts|svelte|css)$/.test(entry))
+      .map((entry) => join(root, entry));
+
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const code = stripComments(readFileSync(file, "utf8"));
+      expect(code, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(code, file).not.toMatch(/\brgba?\(/);
+    }
+  });
+});
+
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
+}

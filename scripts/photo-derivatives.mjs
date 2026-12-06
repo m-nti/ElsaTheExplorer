@@ -55,6 +55,7 @@ import {
 import { basename, dirname, extname, join, parse as parsePath, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { defaultUrlPrefix } from "./photo-urls.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -114,7 +115,8 @@ const USAGE = `Static derivative ladder (sharp) — local dev/QA only.
   --out DIR         derivative output (default: <source>/derived, i.e. photos/derived)
   --manifest FILE   manifest v2 path (default: photos.json)
   --captions FILE   caption metadata (default: <source>/captions.json)
-  --url-prefix P    public prefix for manifest URLs (default: <out> relative to the repo root)
+  --url-prefix P    public prefix for manifest URLs (default: <out> relative to the repo root,
+                    or <out>'s directory name when it lives outside the repository)
   --check           read-only: verify the ladder and the manifest, exit 1 on drift
   --verbose         one line per written file
   --help            this text
@@ -186,18 +188,8 @@ function resolvePaths(options) {
     out,
     manifest: resolve(ROOT, options.manifest),
     captions: options.captions === null ? join(source, "captions.json") : resolve(ROOT, options.captions),
-    urlPrefix: stripTrailingSlash(options.urlPrefix ?? defaultUrlPrefix(out)),
+    urlPrefix: stripTrailingSlash(options.urlPrefix ?? defaultUrlPrefix(ROOT, out)),
   };
-}
-
-/**
- * Manifest URLs must be deployable and repo-relative (§13.3: `photos/derived/tile/<id>.jpg`).
- * A QA run into a temp directory keeps a neutral prefix instead of leaking an absolute path.
- */
-function defaultUrlPrefix(out) {
-  const rel = relative(ROOT, out);
-  if (rel === "" || rel.startsWith("..") || resolve(ROOT, rel) !== out) return basename(out);
-  return rel.split("\\").join("/");
 }
 
 function stripTrailingSlash(value) {
@@ -295,8 +287,11 @@ function listSources(dir) {
   return { photos, skipped };
 }
 
-/** Mirrors photos.php slugify(): umlauts transliterated, ASCII, lowercase, single dashes, ≤ 80. */
-function slugify(value) {
+/**
+ * Mirrors photos.php slugify(): umlauts transliterated, ASCII, lowercase, single dashes, ≤ 80.
+ * Exported for the fold-parity test, which re-derives every id photos.php can emit (#114).
+ */
+export function slugify(value) {
   return value
     .replace(/ä/g, "ae")
     .replace(/ö/g, "oe")
@@ -1073,17 +1068,21 @@ function writeState(out, { ladder, manifest, photos }) {
   writeAtomic(target, serialized);
 }
 
-main(process.argv.slice(2))
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((error) => {
-    if (error instanceof UsageError) {
-      console.error(`photo-derivatives: ${error.message}\n\n${USAGE}`);
-      process.exitCode = 2;
-      return;
-    }
-    console.error(`photo-derivatives: ${error instanceof Error ? error.message : String(error)}`);
-    if (process.env.PHOTO_DEBUG === "1" && error instanceof Error && error.stack) console.error(error.stack);
-    process.exitCode = 1;
-  });
+// A test imports `slugify` to re-derive the fold; importing must not run the CLI (#114).
+if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error) => {
+      if (error instanceof UsageError) {
+        console.error(`photo-derivatives: ${error.message}\n\n${USAGE}`);
+        process.exitCode = 2;
+        return;
+      }
+      console.error(`photo-derivatives: ${error instanceof Error ? error.message : String(error)}`);
+      if (process.env.PHOTO_DEBUG === "1" && error instanceof Error && error.stack) console.error(error.stack);
+      process.exitCode = 1;
+    });
+}
+

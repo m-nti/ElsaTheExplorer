@@ -14,6 +14,34 @@
 
 export const STORAGE_PREFIX = "lucky-elsa.";
 
+/** The three state concerns this phase owns, keyed by their v2 envelope name. */
+export type StorageKey = "lang" | "sound" | "seen";
+
+export const STORAGE_KEYS = {
+  lang: "lucky-elsa.lang.v2",
+  sound: "lucky-elsa.sound.v2",
+  seen: "lucky-elsa.seen.v2",
+} as const satisfies Record<StorageKey, string>;
+
+export const LEGACY_STORAGE_KEYS = {
+  lang: "lucky-elsa.lang.v1",
+  sound: "lucky-elsa.sound.v1",
+  seen: "lucky-elsa.seen.v1",
+} as const satisfies Record<StorageKey, string>;
+
+const ENVELOPE_VERSION = 2;
+const STATE_KEYS = ["lang", "sound", "seen"] as const;
+
+function parseSeenData(raw: unknown): readonly string[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.every((entry) => typeof entry === "string") ? raw : null;
+}
+
+/** `{ v: 2, data }` — the one envelope shape ADR-0003 ratifies. */
+function envelope(data: unknown): string {
+  return JSON.stringify({ v: ENVELOPE_VERSION, data });
+}
+
 /** The four `Storage` members this module needs; a fake satisfies it in tests. */
 export interface StorageLike {
   readonly length: number;
@@ -56,6 +84,65 @@ export class PersistenceStore {
   }
 
   /**
+   * Read a v2 envelope and hand its data to the caller's parser. Malformed JSON,
+   * wrong types, a higher version and storage exceptions all return `null`:
+   * the caller proceeds with defaults, never with a guess (ADR-0003 §3).
+   */
+  read<T>(key: StorageKey, parse: (raw: unknown) => T | null): T | null {
+    const raw = this.#raw(key);
+    if (raw === null) return null;
+    const parsed = this.#parseEnvelope(raw);
+    if (parsed === null || parsed.v !== ENVELOPE_VERSION) return null;
+    return parse(parsed.data);
+  }
+
+  /**
+   * Write a v2 envelope. A higher envelope version already on disk is never
+   * overwritten (forward safety across two tabs on different builds).
+   */
+  write(key: StorageKey, value: unknown): void {
+    const version = this.#versionOf(key);
+    if (version !== null && version > ENVELOPE_VERSION) return;
+    this.#writeRaw(key, envelope(value));
+  }
+
+  /**
+   * One boot pass: v1 bare values become v2 envelopes, and the v1 key is
+   * deleted only after the v2 write succeeded. An existing v2 always wins.
+   */
+  migrate(): void {
+    for (const key of STATE_KEYS) {
+      const version = this.#versionOf(key);
+      if (version !== null && version > ENVELOPE_VERSION) continue;
+      if (version === ENVELOPE_VERSION) {
+        this.#removeLegacy(key);
+        continue;
+      }
+
+      const legacy = this.#readLegacy(key);
+      if (legacy === undefined) continue;
+      if (this.#writeRaw(key, envelope(legacy))) this.#removeLegacy(key);
+    }
+  }
+
+  /**
+   * Drop seen ids that are no longer in the manifest (the owner removed a
+   * photo). Returns how many ids were removed; ids never resurrect.
+   */
+  pruneSeen(manifestIds: Iterable<string>): number {
+    const seen = this.read("seen", parseSeenData);
+    if (seen === null) return 0;
+
+    // A plain Set: this module owns no reactive state (persistence.svelte.ts).
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const present = new Set(manifestIds);
+    const kept = seen.filter((id) => present.has(id));
+    const removed = seen.length - kept.length;
+    if (removed > 0) this.write("seen", kept);
+    return removed;
+  }
+
+  /**
    * Remove every `lucky-elsa.*` key. Returns how many removals succeeded.
    * Never throws: a refusing key must not stop the rest of the reset, and the
    * app must keep running with storage unavailable (ADR-0003 §3).
@@ -88,8 +175,100 @@ export class PersistenceStore {
     return removed;
   }
 
+  #raw(key: StorageKey): string | null {
+    const backend = this.#storage();
+    if (backend === null) return null;
+    try {
+      return backend.getItem(STORAGE_KEYS[key]);
+    } catch {
+      return null;
+    }
+  }
+
+  #rawLegacy(key: StorageKey): string | null {
+    const backend = this.#storage();
+    if (backend === null) return null;
+    try {
+      return backend.getItem(LEGACY_STORAGE_KEYS[key]);
+    } catch {
+      return null;
+    }
+  }
+
+  #parseEnvelope(raw: string): { readonly v: number; readonly data: unknown } | null {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== "object" || parsed === null) return null;
+      const record = parsed as { readonly v?: unknown; readonly data?: unknown };
+      if (typeof record.v !== "number" || !Number.isInteger(record.v)) return null;
+      return { v: record.v, data: record.data };
+    } catch {
+      return null;
+    }
+  }
+
+  #versionOf(key: StorageKey): number | null {
+    const raw = this.#raw(key);
+    if (raw === null) return null;
+    return this.#parseEnvelope(raw)?.v ?? null;
+  }
+
+  #writeRaw(key: StorageKey, raw: string): boolean {
+    const backend = this.#storage();
+    if (backend === null) {
+      this.#available = false;
+      return false;
+    }
+    try {
+      backend.setItem(STORAGE_KEYS[key], raw);
+      return true;
+    } catch {
+      this.#available = false;
+      return false;
+    }
+  }
+
+  #readLegacy(key: StorageKey): unknown {
+    const raw = this.#rawLegacy(key);
+    if (raw === null) return undefined;
+
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+
+    switch (key) {
+      case "lang":
+        return value === "de" || value === "en" ? value : undefined;
+      case "sound":
+        return typeof value === "boolean" ? value : undefined;
+      case "seen": {
+        if (!Array.isArray(value)) return undefined;
+        // A plain Set for dedupe only; no component reads this collection.
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
+        const ids = new Set<string>();
+        for (const entry of value) {
+          if (typeof entry === "string" && entry.length > 0) ids.add(entry);
+        }
+        return [...ids];
+      }
+    }
+  }
+
+  #removeLegacy(key: StorageKey): void {
+    const backend = this.#storage();
+    if (backend === null) return;
+    try {
+      backend.removeItem(LEGACY_STORAGE_KEYS[key]);
+    } catch {
+      // A refusing key is not a reason to abort the rest of the migration.
+    }
+  }
+
   #storage(): StorageLike | null {
-    this.#backend ??= resolveDefaultStorage();
+    if (this.#backend === undefined) this.#backend = resolveDefaultStorage();
     return this.#backend;
   }
 

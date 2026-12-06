@@ -375,7 +375,7 @@ File paths below are contractual. Test IDs are stable and referenced by story Do
 | U-PACK-11 | Fewer than 4 photos yields all of them, no placeholders | 1, 2 and 3 photos |
 | U-PACK-12 | Draw is deterministic given the same `(photos, seen, seed)` | Same seed twice → identical output |
 | U-PACK-13 | Different seeds produce different orders across 100 draws (not a fixed shuffle) | Guards against a constant rng |
-| U-PACK-14 | Draw complexity stays linear-ish: 500 photos × 200 draws under 250 ms (node) | Advisory threshold, generous |
+| U-PACK-14 | Draw cost is bounded and catalogue-independent: the rng call count for one pack is ≤ `2 × PACK_SIZE + 1` and identical for an 8-photo and a 500-photo catalogue | Structural, not wall-clock (host timing made the old 250 ms case flaky) |
 
 ### 5.2 Promotion rule and reveal order — `tests/unit/pack.promotion.spec.ts`
 
@@ -386,11 +386,12 @@ File paths below are contractual. Test IDs are stable and referenced by story Do
 | U-PROMO-03 | Never more than one promoted slot per pack |
 | U-PROMO-04 | Promotion is `holo` **presentation** only; the slot's intrinsic rarity is unchanged |
 | U-PROMO-05 | A one-card pack of a common card is promoted (F4 holds at minimum size) |
-| U-PROMO-06 | Promotion choice is uniform over the four slots across 10,000 seeded draws (no positional bias) |
+| U-PROMO-06 | Promotion choice is uniform over the drawn cards across 10,000 seeded draws (no id bias); `promotionSlot` indexes the settled pack |
 | U-PROMO-07 | Reveal order: the four slots are sorted ascending by presented rarity, so the holo/rare **climax is in slot 4**; **slot 3** carries a rare/holo only when the pack holds two of them; slot 1 never carries the promoted or highest-rarity card (with ≥ 1 common drawn, no holo is revealed first) |
 | U-PROMO-08 | Two non-commons: the higher rarity is last; ties resolved deterministically by the injected rng |
 | U-PROMO-09 | The ordered array is a permutation of the drawn set (no card added/dropped by ordering) |
 | U-PROMO-10 | Chase card (`chase: true`) follows the same ordering rule and never outranks by rarity mutation |
+| U-PROMO-11 | `promotionSlot` is an index into the settled `slots` array: `slots[promotionSlot].promoted === true` (never the pre-sort draw index) |
 
 ### 5.3 Rarity single source of truth — `tests/unit/rarity.spec.ts`
 
@@ -405,7 +406,7 @@ File paths below are contractual. Test IDs are stable and referenced by story Do
 | U-RAR-07 | `presentedRarity(photo, {promoted:true}) === 'holo'` |
 | U-RAR-08 | `presentedRarity(photo, {promoted:false}) === intrinsicRarity(photo)` |
 | U-RAR-09 | Promotion of a rare card (defensive) never downgrades it |
-| U-RAR-10 | **Single-source invariant**: for every pack draw, for every photo, `binderCardView(photo).rarity === intrinsicRarity(photo)` (The v1 copy-bug test) |
+| U-RAR-10 | **Single-source invariant**: for every pack draw, a promoted slot shows `holo` in `packCardView` while `binderCardView(photo).rarity` stays the intrinsic tier (The v1 copy-bug test) |
 | U-RAR-11 | Promotion cannot survive the pack: after `packs.clear()`, no binder view reports holo from promotion |
 | U-RAR-12 | `PhotoRecord` is frozen: `Object.isFrozen(record)` and `Reflect.set` returns `false` |
 | U-RAR-13 | Snapshot hash of the whole `photos` array is identical before and after 1,000 draws (No mutation anywhere in the draw path) |
@@ -697,6 +698,7 @@ net for the refactor, because v1 passed focus checks only by accident.
 | E-IMG-06 | No image response ever triggers an error dialog or a toast | Error State pattern: no modal errors |
 | E-IMG-07 | Image failure does not block collection, progress or navigation | Core loop survives |
 | E-IMG-08 | Broken image alt text is the photo's localized alt, never the filename | F2/F10 |
+| E-IMG-09 | Manifest `renderable: false` → the card renders the **printed frame** and makes **no image request** for `photo.src` (assert on the request log), with no `<img>`, no broken-image icon and the photo's alt shown as the caption. Distinct from E-IMG-04: the HEIC converter is not involved — the archive simply has no photograph | ADR-0004; `src/lib/domain/render-mode.ts` |
 
 ### 6.7 Overflow matrix — `tests/e2e/overflow.spec.ts`
 
@@ -990,11 +992,13 @@ bytes.
 
 ### 8.3 Branch protection
 
-Required checks: every gate `.github/gates.json` declares **enforced** — eighteen today
+Required checks: every gate `.github/gates.json` declares **enforced** — nineteen today
 (canon, canon self-tests, table integrity, art bible token parity, internal paths, plan
 status, typecheck,
 svelte-check, stylelint, selector diff, unused CSS, ESLint, knip, jscpd, Vitest, build,
-font byte budget). `npm run ci:gates` fails when that
+font byte budget, axe). Gate 7 (`e2e`, four projects) stays **pending** on #127 until the
+Linux Chivo fallback is metric-compatible; it is declared pending, never reported green.
+`npm run ci:gates` fails when that
 list, the `npm run` scripts and the `ci.yml` steps disagree, so the count cannot drift
 again. No `continue-on-error`, no `|| true`, no `--passWithNoTests`. Gate 10 runs on every
 PR (the `pwa` project plus two byte checks —

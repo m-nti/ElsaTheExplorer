@@ -2,7 +2,18 @@
 # Verify credential-file hygiene without reading or printing the password.
 set -eu
 
-netrc="$HOME/.netrc"
+# The deploy script checks the exact file it read; default to the lftp location.
+netrc=${NETRC:-${HOME:-}/.netrc}
+
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    # NTFS ignores chmod; the ACL is the security boundary, so delegate.
+    here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+    ps1=$(cygpath -w "$here/check.ps1" 2>/dev/null || printf '%s' "$here/check.ps1")
+    netrc_win=$(cygpath -w "$netrc" 2>/dev/null || printf '%s' "$netrc")
+    exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ps1" -Path "$netrc_win"
+    ;;
+esac
 
 if [ ! -f "$netrc" ]; then
   echo "missing: $netrc" >&2

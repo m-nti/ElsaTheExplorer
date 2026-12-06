@@ -1,0 +1,122 @@
+/**
+ * Reduced motion — shipped subset of `docs/test-plan.md` §6.3 (#24).
+ *
+ * Shipped rows: E-RM-02 (no sachet/confetti/stagger exists; the card's foil
+ * layers and the dialog open are the motion this build has), E-RM-03 (static
+ * foil), E-RM-05 (announcements still fire), E-RM-08 (content parity), E-RM-09
+ * (runtime preference change). Flip, progress fill and sound state are blocked
+ * with the detail/collection surfaces; see `tests/e2e/README.md`.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import {
+  CARDS,
+  CARD_DIALOG,
+  cardDialog,
+  CTA_ID,
+  resetDialog,
+  resetTrigger,
+} from "./support/app";
+
+const runningAnimations = (page: Page) =>
+  page.evaluate(() =>
+    document.getAnimations().filter((animation) => animation.playState === "running").length,
+  );
+
+const glintAnimationName = (page: Page) =>
+  page.locator(".glint").first().evaluate((element) => getComputedStyle(element).animationName);
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("E-RM-02/E-RM-03: no running animation and static foil on the card and dialog", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    expect(await runningAnimations(page)).toBe(0);
+
+    await page.locator(`#${CTA_ID}`).click();
+    await page.keyboard.press("Enter");
+    await expect(cardDialog(page)).toBeVisible();
+
+    expect(await runningAnimations(page)).toBe(0);
+    await expect(cardDialog(page).locator(".glint")).toHaveCSS("animation-name", "none");
+    await expect(cardDialog(page).locator(".glint")).toHaveCSS("opacity", "0");
+
+    // E-RM-03: the five foil layers are present and static — the reduced-motion
+    // contract is "no animation", not "no foil" (main's five-layer rename).
+    for (const layer of ["foil-rim", "foil-chip", "foil-photo", "foil-etch", "foil-glitter"]) {
+      await expect(cardDialog(page).locator(`.${layer}`), layer).toHaveCount(1);
+    }
+    expect(
+      await cardDialog(page)
+        .locator(".card-face")
+        .evaluate((element) => element.getAnimations({ subtree: true }).length),
+      "no animation may run inside the card under reduced motion",
+    ).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await expect(cardDialog(page)).toHaveCount(0);
+  });
+
+  test("E-RM-05: the reset announcement still fires", async ({ page }) => {
+    await page.goto("/");
+    await resetTrigger(page).click();
+    await expect(resetDialog(page)).toBeVisible();
+    await page.getByRole("button", { name: "Alles löschen", exact: true }).click();
+    await expect(resetDialog(page)).toBeHidden();
+    await expect(page.locator("#live-status")).toHaveText(
+      "Von vorn. Alle Karten können wieder kommen.",
+    );
+  });
+
+  test("E-RM-09: a runtime preference change is picked up live", async ({ page }) => {
+    await page.goto("/");
+    await page.locator(`#${CTA_ID}`).click();
+    await page.keyboard.press("Enter");
+    await expect(cardDialog(page)).toBeVisible();
+    await expect.poll(() => glintAnimationName(page)).toBe("none");
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect.poll(() => glintAnimationName(page)).not.toBe("none");
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(() => glintAnimationName(page)).toBe("none");
+    expect(await runningAnimations(page)).toBe(0);
+  });
+});
+
+test.describe("reduced-motion content parity", () => {
+  test("E-RM-08: the same names, ids and rarities as full motion", async ({ browser }) => {
+    const baseURL = test.info().project.use.baseURL as string;
+
+    const read = async (reducedMotion: "reduce" | "no-preference") => {
+      const context = await browser.newContext({
+        baseURL,
+        reducedMotion,
+        locale: "de-DE",
+        timezoneId: "Europe/Berlin",
+        colorScheme: "dark",
+      });
+      const page = await context.newPage();
+      await page.goto("/");
+      const names = await page.locator(".tile__name").allInnerTexts();
+      const ids = await page.locator("#katalog .tile").evaluateAll((tiles) =>
+        tiles.map((tile) => tile.getAttribute("data-focus-id")),
+      );
+      await page.locator('[data-focus-id="elsa-01"]').click();
+      await expect(page.locator(CARD_DIALOG)).toBeVisible();
+      const dialogName = await page
+        .locator(CARD_DIALOG)
+        .evaluate((dialog) => {
+          const labelledBy = dialog.getAttribute("aria-labelledby");
+          return labelledBy ? (document.getElementById(labelledBy)?.textContent ?? "") : "";
+        });
+      const rarity = await page.locator(`${CARD_DIALOG} .card-face`).getAttribute("data-rarity");
+      await context.close();
+      return { names, ids, dialogName, rarity };
+    };
+
+    expect(await read("reduce")).toEqual(await read("no-preference"));
+    expect((await read("reduce")).ids).toEqual(CARDS.map((card) => card.id));
+  });
+});

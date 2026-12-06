@@ -357,6 +357,13 @@
       "reason": "D-04b rule declaration itself: defines where the archival concept survives."
     },
     {
+      "file": "docs/decisions.md",
+      "match": "Catalogue\". Applies to the binder title",
+      "status": "allowed",
+      "rule": "entity-en",
+      "reason": "D-04b rule declaration: names the rejected form in order to define the entity (history/rule row, not live copy). The quote wraps, so #79's reader now sees it."
+    },
+    {
       "file": "docs/lessons.md",
       "match": "the \"Heft\" retirement",
       "status": "allowed",

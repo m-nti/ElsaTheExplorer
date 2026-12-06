@@ -11,6 +11,16 @@ import { join, resolve } from "node:path";
  * the suites must not each rediscover it.
  */
 
+/**
+ * Hang guard for the hook suites (`pre-push-refs`, `pre-commit-lint`), not an assertion.
+ *
+ * Each case builds a repository, spawns `sh` and, for the pre-commit suite, ESLint: under a
+ * second on Linux CI, 9-12 s on the owner's Windows box, well past Vitest's 5 s default.
+ * The `canon` project already carries a 30 s guard for the same reason (`vitest.config.ts`);
+ * without one here `npm run verify` cannot be green locally.
+ */
+export const HOOK_TEST_TIMEOUT_MS = 60_000;
+
 export interface GitOutput {
   status: number | null;
   stdout: string;
