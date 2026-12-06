@@ -239,8 +239,29 @@ through to Arial in one lookup.
 
 ### After — both platforms
 
-The e2e job's run URL and its per-project pass counts are recorded in the PR that closes
-#127; the numbers this audit fixes are the face ladder and the launch option above.
+| Measurement (ubuntu-latest) | before | after |
+|---|---:|---:|
+| `Ultra Fallback` face state | error: `local("Georgia")` and `local("Times New Roman")` reject | unchanged (still correct where Georgia exists) |
+| `Ultra Fallback Linux` | absent | loaded (`local("Liberation Serif")` resolves) |
+| Wordmark 52 px, fallback advance | 360.98 px (generic serif) | 556.66 px |
+| Wordmark 52 px, Ultra advance | 558 px | 556.80 px unhinted |
+| Wordmark 52 px, fallback line box | 59 px | 67 px vs Ultra 66 px (0.44 px, inside the 0.5 px bound) |
+| CLS, 390 × 844 DPR 2 | 0.044 (CI) | **0** unhinted and hinted |
+| CLS, 1280 × 720 | 0.01175 | **0** unhinted (the gate); 0.00028 hinted |
+| Chivo 400 13 px advance Δ | 11 px (+2.56 %) | 0.19 px (−0.044 %) unhinted |
+| Chivo label 600 11 px advance Δ | 5 px (2.27 %, inside the 2.5 % tolerance) | 0.14 px unhinted |
+
+The 0.00028 under hinting is Defect 2 at the display size: the face resolves and the
+line box matches, but hinted advances still quantise per glyph (masthead 727 px against
+Ultra's 734 px). It is below the 0.005 guardrail and is not a metric defect, so the
+audit states it rather than rounding it away; the gate measures the unhinted metric,
+where the two faces are 0.14 px apart.
+
+The CI run for this branch
+([run 47648825205](https://github.com/m-nti/ElsaTheExplorer/actions/runs/47648825205/job/146079930461),
+job `e2e`) reports **266 passed, 14 skipped, 0 failed in 3.4 min** on ubuntu-latest; the
+same commit is green on Windows (266 passed, 14 skipped) and passes `verify`,
+`verify-windows` and `axe`.
 
 | Gate | Where | Catches |
 |---|---|---|
