@@ -315,20 +315,34 @@ interface RunResult {
  * Git Bash cannot shadow npm with a `.cmd` when a real extensionless `npm` is
  * later on PATH, so those directories are removed for this child only.
  *
+ * Name patterns are not enough on a hosted runner: it installs Node under
+ * `…\hostedtoolcache\windows\node\<version>\x64`, which matches none of them,
+ * so the real npm stayed reachable and every case failed with
+ * `npm error Missing script: "build"` (PR #110 run 47640692761). The contract is
+ * "no real npm", so test that directly whenever the entries are native paths.
+ *
  * The separator is whatever the parent inherited. Under PowerShell it is `;`
  * and entries are native paths; under Git Bash (which is how the pre-push hook
  * runs) it is `:` and entries are MSYS paths, where `C:\...` must become
- * `/c/...` or the drive colon would split the list.
+ * `/c/...` or the drive colon would split the list. Only native entries can be
+ * probed with `existsSync`, so MSYS runs keep the name patterns.
  */
 function fixturePath(bin: string): string {
   const raw = process.env.PATH ?? "";
   const separator = raw.includes(";") ? ";" : ":";
+  const native = separator === ";";
   const entries = raw
     .split(separator)
-    .filter((entry) => entry !== "" && !/nodejs|node26|Roaming[\\/]npm/i.test(entry));
+    .filter((entry) => entry !== "" && !/nodejs|node26|Roaming[\\/]npm/i.test(entry))
+    .filter((entry) => !(native && shipsNpm(entry)));
   return [process.platform === "win32" && separator === ":" ? msysPath(bin) : bin, ...entries].join(
     separator,
   );
+}
+
+/** A directory that would resolve a real `npm` if it stayed on PATH. */
+function shipsNpm(dir: string): boolean {
+  return ["npm", "npm.cmd", "npm.ps1"].some((name) => existsSync(join(dir, name)));
 }
 
 function msysPath(path: string): string {
