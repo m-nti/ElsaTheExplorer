@@ -84,7 +84,7 @@ export class PersistenceStore {
   }
 
   /**
-   * Read a v2 envelope and hand its data to the caller's parser. Bad JSON,
+   * Read a v2 envelope and hand its data to the caller's parser. Malformed JSON,
    * wrong types, a higher version and storage exceptions all return `null`:
    * the caller proceeds with defaults, never with a guess (ADR-0003 §3).
    */
