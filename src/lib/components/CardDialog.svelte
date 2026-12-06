@@ -67,6 +67,7 @@
       flippable
       tiltStep={detail.tiltSteps}
       onflip={() => detail.flip()}
+      onnavigate={(delta) => detail.step(delta)}
     />
   {/if}
 </dialog>

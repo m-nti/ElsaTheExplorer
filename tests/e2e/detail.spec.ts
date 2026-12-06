@@ -41,3 +41,43 @@ test("the card is one toggle button with a composed name, and a tap flips it", a
   await expect(page.locator(".card-dialog .card-back__brand")).toHaveText("Elsa the Explorer");
   await expect(page.locator("#live-status")).toHaveText("Rückseite der Karte.");
 });
+
+test("E-BRW-06: a 40 px horizontal drag navigates without flipping; a below-threshold drag does not navigate; a tap flips", async ({
+  page,
+}) => {
+  await page.goto("/?photo=elsa-01");
+  const box = await page.locator(".card-dialog .card-face").boundingBox();
+  await page.mouse.move(box!.x + 60, box!.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 105, box!.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-02");
+  await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "false");
+  await page.mouse.move(box!.x + 60, box!.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 68, box!.y + 60, { steps: 2 });
+  await page.mouse.up();
+  await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-02");
+  await page.locator(".card-dialog .card-face").click();
+  await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("E-BRW-07 (superseded clause): a vertical drag tilts, never navigates, and does not scroll the room", async ({
+  page,
+}) => {
+  await page.goto("/?photo=elsa-02");
+  const dialog = page.locator("dialog.card-dialog[open]");
+  const box = await page.locator(".card-dialog .card-face").boundingBox();
+  await page.mouse.move(box!.x + 60, box!.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 60, box!.y + 110, { steps: 4 });
+  await page.mouse.up();
+  await expect(dialog).toHaveAttribute("data-card-id", "elsa-02");
+  await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "false");
+  expect(
+    await page
+      .locator(".card-dialog .card-face")
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--elsa-tilt-x").trim()),
+  ).not.toBe("0deg");
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
+});

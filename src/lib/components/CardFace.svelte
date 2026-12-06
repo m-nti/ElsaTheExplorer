@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CardFaceModel, CardFaceSide } from "$lib/domain/card";
+  import { classifyGesture } from "$lib/domain/card-gesture";
   import CardBack from "$lib/components/CardBack.svelte";
   import { plateRows } from "$lib/domain/card-plate";
   import { STAR_SCALE_MAX, starLabel } from "$lib/domain/card-stars";
@@ -32,6 +33,8 @@
     keyboardTilt?: boolean;
     /** Fired by a tap/click on the exhibit. Never a swipe (Task 10). */
     onflip?: () => void;
+    /** Fired by a horizontal swipe on the exhibit (Task 10). */
+    onnavigate?: (delta: -1 | 1) => void;
   }
 
   let {
@@ -41,6 +44,7 @@
     tiltStep,
     keyboardTilt = false,
     onflip,
+    onnavigate,
   }: Props = $props();
 
   const rarityClass = $derived(rarityRecipe({ rarity: model.rarity }));
@@ -68,6 +72,12 @@
    */
   let pointerTilt = $state<TiltTarget | null>(null);
   let keyTiltSteps = $state(0);
+  /** The gesture start, in client coordinates; null outside a press. */
+  let pressStart = $state<{ x: number; y: number } | null>(null);
+  /** A tilt or swipe consumes the synthetic click that follows pointerup. */
+  let suppressClick = $state(false);
+  /** The card whose photo failed; it renders the printed frame (E-IMG-02/06/08). */
+  let failedPhotoId = $state<string | null>(null);
   const tiltSteps = $derived(tiltStep ?? keyTiltSteps);
   const tilt = $derived(
     motion.reduce ? ZERO_TILT : (pointerTilt ?? tiltFor(0, tiltSteps, false)),
@@ -78,7 +88,11 @@
   // A new card, or a new external tilt step, drops a stale pointer tilt.
   $effect(() => {
     const identity = `${model.id}|${tiltStep ?? "local"}`;
-    if (identity !== "") pointerTilt = null;
+    if (identity !== "") {
+      pointerTilt = null;
+      pressStart = null;
+      failedPhotoId = null;
+    }
   });
 
   function handlePointerMove(event: PointerEvent): void {
@@ -111,7 +125,49 @@
 
   function handleClick(): void {
     if (!flippable) return;
+    if (suppressClick) {
+      // A tilt or swipe already answered this press; never flip as well.
+      suppressClick = false;
+      return;
+    }
     onflip?.();
+  }
+
+  function handlePointerDown(event: PointerEvent): void {
+    if (!flippable) return;
+    suppressClick = false;
+    pressStart = { x: event.clientX, y: event.clientY };
+    const node = event.currentTarget;
+    if (node instanceof HTMLElement) node.setPointerCapture?.(event.pointerId);
+  }
+
+  /**
+   * Release decides once: tap flips (through the click), a tilt consumes the
+   * press, a 40 px dominant-horizontal drag navigates. A vertical-dominant
+   * movement never navigates — the room does not scroll.
+   */
+  function handlePointerUp(event: PointerEvent): void {
+    if (!flippable || pressStart === null) return;
+    const dx = event.clientX - pressStart.x;
+    const dy = event.clientY - pressStart.y;
+    pressStart = null;
+
+    const gesture = classifyGesture(dx, dy);
+    if (gesture.kind === "navigate") {
+      suppressClick = true;
+      onnavigate?.(gesture.delta);
+      return;
+    }
+    if (gesture.kind === "tilt") suppressClick = true;
+  }
+
+  function cancelPress(): void {
+    pressStart = null;
+    restTilt();
+  }
+
+  function handleImageError(): void {
+    failedPhotoId = model.id;
   }
 
   /**
@@ -183,9 +239,11 @@
     {...interaction}
     style:--elsa-tilt-x={`${tilt.x}deg`}
     style:--elsa-tilt-y={`${tilt.y}deg`}
+    onpointerdown={handlePointerDown}
+    onpointerup={handlePointerUp}
     onpointermove={handlePointerMove}
-    onpointerleave={restTilt}
-    onpointercancel={restTilt}
+    onpointerleave={cancelPress}
+    onpointercancel={cancelPress}
     onfocusout={restTilt}
   >
     <div class="card-flip" class:flipped={face === "back"}>
@@ -205,12 +263,12 @@
 
         <div class="zone photo-zone">
           <figure class="window">
-            {#if mode === "printed"}
+            {#if mode === "printed" || failedPhotoId === model.id}
               <!--
-                Printed frame (renderable:false): the archive holds no photograph.
-                No image element, no CSS image reference, no request - E-IMG-09.
-                The crest is decoration; the caption is the photo alt, so the band
-                still has a text carrier.
+                Printed frame (renderable:false or a failed detail image): the
+                archive holds no readable photograph. No image element, no CSS
+                image reference, no request - E-IMG-09. The crest is decoration;
+                the caption is the photo alt, so the band still has a text carrier.
               -->
               <span class="printed-plate" aria-hidden="true">
                 <span class="printed-mark"><span class="printed-mark-text">ELSA</span></span>
@@ -229,6 +287,7 @@
                 fetchpriority="high"
                 style:object-position={focusToObjectPosition(model.photo.focus)}
                 decoding="async"
+                onerror={handleImageError}
               />
               <span class="foil-photo" aria-hidden="true"></span>
             {/if}

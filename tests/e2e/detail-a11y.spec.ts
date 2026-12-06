@@ -55,3 +55,11 @@ test("E-LIVE-02/07/11/12: both regions follow the dialog and come home to their 
   });
   expect(home).toEqual({ sameParent: true, beforeMain: true, outsideDialog: true });
 });
+
+test("E-IMG-02/06/08: a failed detail image leaves a readable frame and no modal", async ({ page }) => {
+  await page.route("**/photo-unavailable-detail.webp", (route) => route.abort());
+  await page.goto("/?photo=elsa-01");
+  await expect(page.locator(".card-dialog .printed-plate")).toBeVisible();
+  await expect(page.locator(".card-dialog .name")).toHaveText("Blickkontakt-Expertin");
+  await expect(page.locator("dialog[role=alert]")).toHaveCount(0);
+});
