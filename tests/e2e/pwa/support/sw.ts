@@ -69,6 +69,11 @@ export async function deployBuildB(page: Page): Promise<void> {
   expect(response.ok()).toBe(true);
 }
 
+export async function deployBuildA(page: Page): Promise<void> {
+  const response = await page.request.get("/__fixture/deploy-a");
+  expect(response.ok()).toBe(true);
+}
+
 export async function deployBuildC(page: Page): Promise<void> {
   const response = await page.request.get("/__fixture/deploy-c");
   expect(response.ok()).toBe(true);

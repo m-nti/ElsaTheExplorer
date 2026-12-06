@@ -181,6 +181,15 @@ function route(request, response, url, dir) {
     response.end("ok");
     return;
   }
+  if (
+    pathname === "/manifest.webmanifest" &&
+    process.env.PWA_FIXTURE_MANIFEST === "broken"
+  ) {
+    // Seeded failure for E-PWA-11: a manifest the browser cannot fetch.
+    response.statusCode = 404;
+    response.end("not found");
+    return;
+  }
   if (pathname === "/__fixture/requests") {
     sendJson(response, 200, { count: state.served });
     return;

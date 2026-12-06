@@ -74,8 +74,9 @@ export default defineConfig({
     {
       command: `node scripts/pwa-fixture-server.mjs --port ${pwaPort}`,
       url: `${pwaURL}/__fixture/health`,
-      // Never reuse: a sibling checkout's fixture build would answer for ours.
-      reuseExistingServer: false,
+      // Never reuse by default: a sibling checkout's fixture build would answer
+      // for ours. The seed run (E-PWA-11) opts in to a manually served origin.
+      reuseExistingServer: process.env.PLAYWRIGHT_REUSE_FIXTURE === "1",
       timeout: 180_000,
     },
   ],

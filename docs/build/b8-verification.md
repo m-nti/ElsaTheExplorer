@@ -62,7 +62,24 @@ the header from a service worker, so the enforceable signal is the `Vary: Cookie
 mark an honest per-cookie response carries. The worker's own `Set-Cookie` check
 stays in place for engines that do expose it.
 
-## 5. Commands
+## 5. Installability (E-PWA-11)
+
+| Check | Result |
+| --- | --- |
+| Chromium CDP `Page.getInstallabilityErrors` | **`[]`** |
+| Chromium CDP `Page.getAppManifest` `errors` | **`[]`**, URL `/manifest.webmanifest` |
+| Parsed manifest | 3 icons (192 `any`, 512 `any`, 512 `maskable`) |
+| Seeded failure | `PWA_FIXTURE_MANIFEST=broken` (a 404 at `/manifest.webmanifest`) → `Page.getAppManifest().data` is empty, the parse assertion fails |
+
+Measured platform fact: in this Chromium build `Page.getInstallabilityErrors`
+returns `[]` even with the 192 icon removed **and** with `name` removed, so the
+icon-removal seed the plan proposed no longer produces a failure. The assertion
+that can still fail is the parseable manifest document, and the seed above uses
+it. The `pwa` project is Chromium-only; WebKit is **not applicable** to this
+probe (no installability CDP domain), which is a recorded limitation, not a
+skipped pass.
+
+## 6. Commands
 
 ```sh
 npm run build
