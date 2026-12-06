@@ -407,6 +407,77 @@ function isMarkupFile(file) {
   return isHtmlFile(file) || isSvelteFile(file);
 }
 
+/** Quote pairs that delimit live copy in prose. */
+const QUOTE_PAIRS = new Map([
+  ['"', '"'],
+  ["„", "“"],
+]);
+
+/** Same cap as the single-line reader: a longer "quote" is unbalanced prose. */
+const MAX_QUOTED = 500;
+
+/** Per-file quote state: set while a quote opened on an earlier line is open. */
+function createQuoteState() {
+  return { closer: null, length: 0 };
+}
+
+function findOpeningQuote(line, from) {
+  for (let at = from; at < line.length; at += 1) {
+    if (QUOTE_PAIRS.has(line[at])) return { char: line[at], at };
+  }
+  return null;
+}
+
+/**
+ * Quoted live segments of one prose line, with the quote carried across lines.
+ *
+ * A Markdown paragraph hard-wraps, so a quoted copy string can open on one line
+ * and close on the next (`design/player-journey.md:514-515` did exactly that and
+ * was read as prose, #79). The state is per file: an opening quote with no closer
+ * on its line leaves `closer` set, and every following line's text up to that
+ * closer is a live segment — the scope decision (quoted copy is live, prose is
+ * not) is unchanged; only what counts as a quote moves.
+ */
+function docQuoteSegments(line, state) {
+  const segments = [];
+  let index = 0;
+  while (index <= line.length) {
+    if (state.closer !== null) {
+      const end = line.indexOf(state.closer, index);
+      if (end !== -1 && state.length + (end - index) <= MAX_QUOTED) {
+        const text = line.slice(index, end);
+        if (text !== "") segments.push({ text, offset: index });
+        state.closer = null;
+        state.length = 0;
+        index = end + 1;
+        continue;
+      }
+      // No closer on this line: the rest of the line belongs to the quote.
+      const text = line.slice(index);
+      if (state.length + text.length > MAX_QUOTED) {
+        // Abandon an over-long "quote" rather than scan prose to end of file.
+        state.closer = null;
+        state.length = 0;
+        break;
+      }
+      if (text !== "") segments.push({ text, offset: index });
+      state.length += text.length;
+      break;
+    }
+    const open = findOpeningQuote(line, index);
+    if (open === null) break;
+    state.closer = QUOTE_PAIRS.get(open.char);
+    state.length = 0;
+    index = open.at + 1;
+  }
+  return segments;
+}
+
+function isProseDoc(file) {
+  const lower = file.toLowerCase();
+  return lower.endsWith(".md") || lower.endsWith(".mdx") || lower.endsWith(".txt");
+}
+
 /**
  * The live-copy surfaces of a line, as `{ text, offset }` segments.
  *
@@ -419,9 +490,11 @@ function isMarkupFile(file) {
  *   a `.ts` module where the literal reader above still reads it (#49).
  * - copy deck: the DE and EN value cells of a keyed row.
  * - HTML: copy-bearing attribute values and text nodes (see `htmlSegments`).
- * - other docs: quoted strings — `"…"`, `*"…"*`, and German „…“.
+ * - prose docs: quoted strings — `"…"`, `*"…"*`, and German „…“ — including a
+ *   quote that wraps across lines. `quoteState` carries the open quote per file.
+ * - other docs: quoted strings, single-line only.
  */
-function liveSegments(line, file, relativeFile) {
+function liveSegments(line, file, relativeFile, quoteState) {
   if (isSvelteFile(file)) return htmlSegments(line);
   if (relativeFile === "src" || relativeFile.startsWith(`src${sep}`)) {
     const segments = [];
@@ -448,6 +521,7 @@ function liveSegments(line, file, relativeFile) {
     return segments;
   }
   if (file.endsWith(".html") || file.endsWith(".htm")) return htmlSegments(line);
+  if (isProseDoc(file) && quoteState) return docQuoteSegments(line, quoteState);
   const segments = [];
   const quoted = /"([^"\n]{1,500})"|„([^“\n]{1,500})“/g;
   let match;
@@ -459,10 +533,10 @@ function liveSegments(line, file, relativeFile) {
 }
 
 /** Collect rule hits for one line. */
-function scanLine(line, file, relativeFile, lineNumber) {
+function scanLine(line, file, relativeFile, lineNumber, quoteState) {
   const hits = [];
   const fullSpans = exemptSpans(line);
-  const live = liveSegments(line, file, relativeFile);
+  const live = liveSegments(line, file, relativeFile, quoteState);
 
   for (const rule of RULES) {
     const targets =
@@ -703,6 +777,7 @@ function main() {
     // with the state carried across lines. `sources` keeps the raw text for the
     // allowlist.
     let markupState = "text";
+    const quoteState = createQuoteState();
     for (let index = 0; index < lines.length; index += 1) {
       let line = lines[index];
       if (isMarkupFile(file)) {
@@ -714,7 +789,7 @@ function main() {
         if (isSvelteFile(file)) templates.add(toPosix(relativeFile));
       }
       const lineNumber = index + 1;
-      const hits = scanLine(line, file, firstSegment, lineNumber);
+      const hits = scanLine(line, file, firstSegment, lineNumber, quoteState);
       if (file.endsWith("copy-deck.md")) {
         const bang = copyDeckBangHit(line, file, lineNumber);
         if (bang) hits.push(bang);
