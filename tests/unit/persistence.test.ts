@@ -138,3 +138,87 @@ describe("PersistenceStore.available", () => {
     expect(new PersistenceStore().available).toBe(false);
   });
 });
+
+describe("PersistenceStore.read", () => {
+  const isStringArray = (value: unknown): string[] | null =>
+    Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : null;
+
+  const isFlags = (value: unknown): { lastManifestStamp?: string } | null =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as { lastManifestStamp?: string })
+      : null;
+
+  it("reads a versioned envelope when the suffix matches", () => {
+    const backend = new FakeStorage();
+    backend.seed({ "lucky-elsa.seen.v2": JSON.stringify({ v: 2, data: ["elsa-01"] }) });
+    const store = new PersistenceStore(backend);
+
+    expect(store.read("lucky-elsa.seen.v2", isStringArray)).toEqual(["elsa-01"]);
+  });
+
+  it("accepts a bare self-describing .v1 payload", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "2026-11-01T00:00:00.000Z" }),
+    });
+    const store = new PersistenceStore(backend);
+
+    expect(store.read("lucky-elsa.flags.v1", isFlags)?.lastManifestStamp).toBe(
+      "2026-11-01T00:00:00.000Z",
+    );
+  });
+
+  it("rejects an envelope whose version does not match the key suffix", () => {
+    const backend = new FakeStorage();
+    backend.seed({ "lucky-elsa.seen.v2": JSON.stringify({ v: 1, data: ["elsa-01"] }) });
+    const store = new PersistenceStore(backend);
+
+    expect(store.read("lucky-elsa.seen.v2", isStringArray)).toBeNull();
+  });
+
+  it("returns null for malformed JSON, a throwing parser and a throwing backend", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      "lucky-elsa.seen.v2": "not json",
+      "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "x" }),
+    });
+    const store = new PersistenceStore(backend);
+
+    expect(store.read("lucky-elsa.seen.v2", isStringArray)).toBeNull();
+    expect(
+      store.read("lucky-elsa.flags.v1", () => {
+        throw new Error("parser");
+      }),
+    ).toBeNull();
+
+    backend.getItem = () => {
+      throw new Error("denied");
+    };
+    expect(store.read("lucky-elsa.flags.v1", isFlags)).toBeNull();
+    expect(new PersistenceStore(null).read("lucky-elsa.flags.v1", isFlags)).toBeNull();
+  });
+});
+
+describe("PersistenceStore.write", () => {
+  it("writes an envelope with the key's version and reports success", () => {
+    const backend = new FakeStorage();
+    const store = new PersistenceStore(backend);
+
+    expect(store.write("lucky-elsa.lang.v2", "en")).toBe(true);
+    expect(JSON.parse(backend.getItem("lucky-elsa.lang.v2") ?? "{}")).toEqual({
+      v: 2,
+      data: "en",
+    });
+  });
+
+  it("never throws and reports false without storage", () => {
+    const backend = new FakeStorage();
+    backend.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    const store = new PersistenceStore(backend);
+
+    expect(store.write("lucky-elsa.lang.v2", "en")).toBe(false);
+    expect(new PersistenceStore(null).write("lucky-elsa.lang.v2", "en")).toBe(false);
+  });
+});

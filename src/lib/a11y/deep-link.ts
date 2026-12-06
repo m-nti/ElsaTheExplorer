@@ -6,8 +6,10 @@
  * error state — and closing a card removes the param without losing the
  * language choice.
  */
+import { isLocale, type Locale } from "$lib/stores/dictionary";
 
 export const PHOTO_PARAM = "photo";
+export const LANG_PARAM = "lang";
 
 /** The requested photo id, or `null` when absent/blank. */
 export function readPhotoParam(search: string): string | null {
@@ -34,4 +36,17 @@ export function resolveDeepLink<T extends { readonly id: string }>(
 ): T | null {
   if (!photoId) return null;
   return cards.find((card) => card.id === photoId) ?? null;
+}
+
+/** `?lang=` override, or `null` when absent/unknown (F7/F9). */
+export function readDeepLinkLocale(search: string): Locale | null {
+  const value = new URLSearchParams(search).get(LANG_PARAM);
+  return isLocale(value) ? value : null;
+}
+
+/** Build a search string with `lang` set, preserving every other param. */
+export function withLangParam(search: string, locale: Locale): string {
+  const params = new URLSearchParams(search);
+  params.set(LANG_PARAM, locale);
+  return `?${params.toString()}`;
 }

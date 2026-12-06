@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readPhotoParam, resolveDeepLink, withPhotoParam } from "$lib/a11y/deep-link";
+import {
+  readDeepLinkLocale,
+  readPhotoParam,
+  resolveDeepLink,
+  withLangParam,
+  withPhotoParam,
+} from "$lib/a11y/deep-link";
 
 const cards = [{ id: "a" }, { id: "b" }] as const;
 
@@ -34,5 +40,19 @@ describe("resolveDeepLink", () => {
   it("returns null for an unknown id so no dialog opens", () => {
     expect(resolveDeepLink("missing", cards)).toBeNull();
     expect(resolveDeepLink(null, cards)).toBeNull();
+  });
+});
+
+describe("language URL parameter", () => {
+  it("reads a valid lang and ignores an unknown value", () => {
+    expect(readDeepLinkLocale("?lang=en")).toBe("en");
+    expect(readDeepLinkLocale("?lang=de")).toBe("de");
+    expect(readDeepLinkLocale("?lang=fr")).toBeNull();
+    expect(readDeepLinkLocale("")).toBeNull();
+  });
+
+  it("sets lang while preserving other params and removes the stray question mark", () => {
+    expect(withLangParam("?photo=b", "en")).toBe("?photo=b&lang=en");
+    expect(withLangParam("", "de")).toBe("?lang=de");
   });
 });

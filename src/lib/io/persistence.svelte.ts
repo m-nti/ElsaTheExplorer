@@ -23,6 +23,13 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/** An envelope is `{ v: number, data: unknown }` (ADR-0003 §1). */
+function isEnvelope(value: unknown): value is { readonly v: number; readonly data: unknown } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const candidate = value as { v?: unknown; data?: unknown };
+  return typeof candidate.v === "number" && "data" in candidate;
+}
+
 /** An inaccessible `localStorage` (privacy mode, sandbox) throws on the getter. */
 function resolveDefaultStorage(): StorageLike | null {
   // `typeof window` first: Node 26 exposes a `localStorage` global that warns
@@ -86,6 +93,60 @@ export class PersistenceStore {
       }
     }
     return removed;
+  }
+
+  /**
+   * Read one `lucky-elsa.*` value. Never throws: bad JSON, a wrong envelope
+   * version, a failed type guard or a storage exception all yield `null`
+   * (ADR-0003 §3). A `.v1` key may carry a self-describing bare payload; a
+   * versioned key accepts `{v,data}`.
+   */
+  read<T>(key: string, parse: (value: unknown) => T | null): T | null {
+    const backend = this.#storage();
+    if (backend === null) return null;
+
+    let raw: string | null;
+    try {
+      raw = backend.getItem(key);
+    } catch {
+      return null;
+    }
+    if (raw === null) return null;
+
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+
+    let payload = decoded;
+    if (isEnvelope(decoded)) {
+      const expected = key.match(/\.v(\d+)$/)?.[1];
+      if (expected !== undefined && String(decoded.v) !== expected) return null;
+      payload = decoded.data;
+    }
+
+    try {
+      return parse(payload);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Write one `lucky-elsa.*` value as `{v,data}`; never throws. */
+  write(key: string, value: unknown, version?: number): boolean {
+    const backend = this.#storage();
+    if (backend === null) return false;
+
+    const suffix = key.match(/\.v(\d+)$/)?.[1];
+    const envelopeVersion = version ?? (suffix === undefined ? 1 : Number(suffix));
+    try {
+      backend.setItem(key, JSON.stringify({ v: envelopeVersion, data: value }));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   #storage(): StorageLike | null {
