@@ -1,0 +1,901 @@
+# B8 Hardening + PWA Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make Elsa the Explorer installable and offline-first with a bounded, versioned cache and a quiet update, and prove it with the byte, cache, accessibility and performance gates the ADRs commit to.
+
+**Architecture:** Three layers, each independently testable. The **policy** layer in `src/lib/pwa/` is pure TypeScript (admission, routing, eviction, install and update decisions) so Vitest can exhaust it at 100 % branches. The **worker** in `src/sw/` is a thin adapter that wires those decisions to `fetch`, `caches` and IndexedDB — Workbox does the precache only, because the 2.5 s deadline, the byte-bounded LRU and the five-gate admission are not expressible in its declarative options. The **page** layer (`register.ts`, `install.ts`, one `PwaStatus.svelte`) registers lazily after first paint and renders three reserved rows, so B3–B7 have one component to mount and no cache logic to copy.
+
+**Tech Stack:** Svelte 5.59.1, Vite 8.3.8, TypeScript 7.0.2, `vite-plugin-pwa` 2.0.0 (`injectManifest`), `workbox-precaching` 7.4.1, Vitest 5.1.1, Playwright 1.65.1, sharp 0.35.5, Node 26, GitHub Actions on `ubuntu-latest`.
+
+**Spec:** `docs/adr/ADR-0009-pwa.md` (binding), with `docs/adr/ADR-0007-release-deploy.md` §2–§3, `docs/test-plan.md` §5.9 + §6.12 + §8.1 gate 10, `docs/architecture.md` PWA Layer and Performance Budget, `docs/audits/perf-baseline.md`, `docs/audits/a11y-baseline.md`, `docs/audits/ionos-host-verification.md`, and ticket #19.
+
+## Global Constraints
+
+- Node ≥ 26 and npm 11. Every task must pass `npm run verify` on Windows and on `ubuntu-latest`; a gate that only runs on one host is not a gate.
+- Only two new dependencies, both pinned exactly and both build-time: `vite-plugin-pwa@2.0.0` (peer range includes Vite ^8) and `workbox-precaching@7.4.1`. No runtime dependency enters the page bundle.
+- Hard budgets, all CI-enforced: precache ≤ **400 KiB** gzip total; `dist/sw.js` ≤ **25 KiB** gzip; initial JS ≤ 60 KiB target / **100 KiB** cap gzip; CSS ≤ **30 KiB** gzip; manifest snapshot ≤ **2 MiB** / 2 entries; tile pool ≤ **400 entries / 20 MiB**; pack+detail pool ≤ **200 / 32 MiB**; device app data ≤ **57 032 704 B** (the exact sum 400 KiB + 2 MiB + 20 MiB + 32 MiB that ADR-0009 labels ≈ 54 MB); zero shell requests on a repeat visit; zero `sw.js` or precache request before first paint.
+- Derivative ceilings, JPEG / WebP per rendition: tile 55 000 / 36 000 B, pack 110 000 / 80 000 B, detail 210 000 / 150 000 B, each plus **8 192 B** slack. Over the ceiling is *serve but do not store*, which is a different outcome from *reject*.
+- Cache names, all enumerable and deletable: `elsa-precache-<buildHash>`, `elsa-cat-v<schema>`, `elsa-img-tile-v<schema>`, `elsa-img-large-v<schema>`, IndexedDB `elsa-cache-index`. `CACHE_SCHEMA` bump changes every runtime cache name and never the precache name.
+- Originals are inadmissible by construction: no cache key may address `photos/<file>`, and five admission gates run before any `cache.put`. `?download=`, `?view=`, `?capabilities=1`, `?thumb=`, non-GET, any `Range`, non-200, 206, opaque and cross-origin are never stored.
+- Privacy: same-origin only, zero third-party requests, zero cookies, zero analytics, no `Set-Cookie` response stored, `localStorage` keys only under `lucky-elsa.`. Nothing leaves the device.
+- Accessibility tier **Standard** (WCAG 2.2 AA): every new control ≥ 44 × 44 CSS px; a ≥ 2 px focus ring with ≥ 3:1 against its surroundings; focus returns to the opener; state is never colour-only; `prefers-reduced-motion` leaves no animation on row insertion; every new string exists in DE and EN; one polite announcement per transition; no auto-opening dialog; no new blocking axe finding.
+- Copy: `design/copy/copy-deck.md` is the record of every string. New keys carry DE and EN, stay inside the deck's character caps, contain no `!` in error, announcement, reset or aria copy, and use the canon name (Die Sammlung / The Collection). The writer owns the wording; the keys and caps are fixed by this plan.
+- Canon: the archive contains no water-themed content (owner ruling), the sixth room is **Der Abfahrtsaal**, and retired card-bank lines are not reintroduced. The canon gate scans this plan too.
+- Deploy is static FTP to IONOS. Order: `assets/` → `icons/` + `fonts/` → `manifest.webmanifest` → `sw.js` → `index.html` last. No build, shell, cron or database on the host. `photos/` is runtime data and is never overwritten, synced or deleted by a release.
+- Determinism: no `page.waitForTimeout`, no `networkidle`, no fixed sleeps. Waits are conditions, `expect.poll` or a measured in-page timestamp. The `pwa` Playwright project runs `workers: 1`, `retries: 0`, a fresh context per test, and its own port from `ELSA_PWA_PORT` (default 4180) with server reuse off.
+- Gates fail closed: no `--if-present`, `|| true`, `continue-on-error`, `test.fixme`, or a `test.skip` that hides a missing capability. A gate that cannot run stays `pending` in `.github/gates.json` with its issue and is named in the PR.
+
+## Review Focus
+
+Five failure modes the ADR implies, most likely first. Each names the task and the test that pins it.
+
+1. **An original, or a body over its ceiling, is stored because the URL shape slipped past the allowlist.** `?thumb=`, a numeric or `orig` size, `photos/derived/original/…`, a path without `&v=`, or a `Content-Length` that lies. A stored 4 MB source is silent: the page still looks fine. Pinned by the U-PWA-01/03/05 tables in Task 4 and by E-PWA-06 in Task 14 (a seeded 4 MB `/photos/…` response absent from every cache; every stored body ≤ ceiling + 8 192 B).
+2. **A forced reload interrupts a pack.** An unconditional `controllerchange` reload, `skipWaiting()` at install, or `registerType: "autoUpdate"`. The pack is the product's one ritual. Pinned by E-PWA-04 in Task 15 (no reload, one navigation entry, `skipWaiting` posted only after a gesture) and in Task 20 (open pack, DOM node identity unchanged, reveal completes), plus a repo assertion that `skipWaiting(` appears in exactly one message handler.
+3. **The owner's FTP drop goes stale.** Cache-first on `?list=1`, or a snapshot served while the network is healthy, breaks the one workflow the product depends on. Pinned by E-PWA-12 in Task 13 (the live body wins and refreshes the snapshot; a 3 s route paints the snapshot by 2.5 s and the late body lands for the next load; `online` revalidates in place with no reload).
+4. **A cache bound is exceeded silently.** An off-by-one on insert, a lost IndexedDB index entry, or one pool starving the other while the other is nominally fine. Pinned by U-PWA-06 in Task 6 (exact surviving key set, self-healing unindexed entry, per-pool isolation) and E-PWA-05 in Task 14 (400 / 20 MiB, 200 / 32 MiB, device total, and `elsa-cat-v1` never evicted).
+5. **The install affordance nags.** It appears on visit 1, returns after dismissal, opens a dialog unprompted, or shifts the layout when it appears. Pinned by E-PWA-07 in Task 17 (nothing on visit 1, one reserved row on visit 2, permanent dismissal, no shift attributable to the row, no auto-open dialog) and by the U-PWA install table in Task 7.
+
+## Task Order and Merge Gates
+
+The ticket's `Dependencies` field is empty, but the shipped tree only holds B2 (`App.svelte` still renders four fixture cards). The plan therefore lands in three mergeable slices on branches from `main`; none of them claims #19 done until the last.
+
+| Slice | Tasks | Branches from | What it proves | Ticket state |
+| --- | --- | --- | --- | --- |
+| 1 — policy, worker, build, byte gates | 1–15, 21–24 | `main` as it is today | Admission, routing, eviction, snapshot, precache, shell offline, cache bounds, no originals, deploy order, budgets | #19 stays open, `pwa` gate pending |
+| 2 — page surfaces | 16–18, 25 | slice 1 | Quiet update, install offer, reset-cache, axe rows on the new rows | #19 stays open, pack rows blocked |
+| 3 — blocked rows and closure | 19, 20, 26 | slices 1–2 plus #14, #15, #16 merged | Offline cold/warm/stale copy, image miss, pack interruption, gate flip | #19 closes here |
+
+Studio owners and cross-checks, per `AGENTS.md`: policy and worker are owned by `ui-programmer` and reviewd by `cs-code-auditor`; build/CI/deploy by `devops-engineer` with `cs-devops-engineer`; the byte and budget evidence by `performance-analyst` with `cs-qa-automation-lead`; the accessibility rows and audit by `accessibility-specialist` with `cs-accessibility-engineer`; copy by `writer` with `localization-lead`.
+
+---
+
+### Task 1: Byte budgets as one typed source
+
+**Files:**
+- Create: `src/lib/pwa/limits.ts`
+- Create: `tests/fixtures/image-budgets.json`
+- Test: `tests/unit/pwa.limits.test.ts`
+
+**Interfaces:**
+- Produces: `type Rendition = "tile" | "pack" | "detail"`, `type ImageFormat = "jpeg" | "webp"`, `type PoolName = "tile" | "large"`, `interface PoolBudget { entries: number; bytes: number }`, `const LIMITS` with `renditionBytes`, `slackBytes`, `pools`, `snapshotBytes`, `snapshotEntries`, `precacheBytes`, `workerBytes`, `deviceBytes`; `ceilingFor(rendition: Rendition, format: ImageFormat): number` (ceiling plus slack); `poolFor(rendition: Rendition): PoolName`.
+- Consumes: nothing. This is the source every later task reads.
+
+- [ ] **Step 1 — RED.** Write `tests/unit/pwa.limits.test.ts`:
+
+```ts
+it("places the ceiling exactly at ceiling + slack", () => {
+  expect(ceilingFor("tile", "jpeg")).toBe(63_192);
+  expect(ceilingFor("detail", "webp")).toBe(158_192);
+});
+it("routes pack and detail to the large pool, tile to its own", () => {
+  expect(["tile", "pack", "detail"].map(poolFor)).toEqual(["tile", "large", "large"]);
+});
+it("pins the four pool and device numbers", () => {
+  expect(LIMITS.pools).toEqual({ tile: { entries: 400, bytes: 20_971_520 }, large: { entries: 200, bytes: 33_554_432 } });
+  expect(LIMITS.deviceBytes).toBe(57_032_704);
+});
+it("matches tests/fixtures/image-budgets.json in both directions", () => {
+  const fixture = JSON.parse(readFileSync("tests/fixtures/image-budgets.json", "utf8"));
+  expect(fixture).toEqual(toFixture(LIMITS));
+});
+```
+
+- [ ] **Step 2 — Verify red.** Run: `npx vitest run --project unit tests/unit/pwa.limits.test.ts`. Expected: FAIL, `Cannot find module '$lib/pwa/limits'`.
+
+- [ ] **Step 3 — GREEN.** Create `limits.ts` with the exact values from Global Constraints and the fixture `image-budgets.json` in the same shape (`renditions`, `slackBytes`, `pools`, `snapshot`, `precacheBytes`, `workerBytes`, `deviceBytes`). `ceilingFor` returns `renditionBytes[rendition][format] + slackBytes`; no second table anywhere.
+
+- [ ] **Step 4 — Verify green.** Run the same command. Expected: PASS, 4 tests. Then `npm run test:unit` — no coverage regression.
+
+- [ ] **Step 5 — Commit.** `feat(#19): pin the PWA byte budgets and their parity fixture`
+
+---
+
+### Task 2: Cache schema, names and manifest-snapshot validation
+
+**Files:**
+- Create: `src/lib/pwa/schema.ts`
+- Test: `tests/unit/pwa.schema.test.ts`
+
+**Interfaces:**
+- Produces: `CACHE_SCHEMA = 1`; `CACHE_PREFIX = "elsa-"`; `PRECACHE_PREFIX = "elsa-precache-"`; `IDB_NAME = "elsa-cache-index"`; `IDB_VERSION = 1`; `dataCacheNames(schema: number): { collection: string; tile: string; large: string }`; `DATA_CACHES: readonly string[]`; `COLLECTION_CACHE`, `TILE_CACHE`, `LARGE_CACHE` (current schema); `precacheCacheName(buildHash: string): string`; `NEVER_CACHED_QUERY_KEYS = ["download", "view", "capabilities", "thumb"] as const`; `DERIVATIVE_SIZES = ["tile", "pack", "detail"] as const`; `interface ManifestBody { photos: readonly { id: string }[]; generated: string }`; `parseManifestBody(text: string): ManifestBody | null`; `isCurrentSnapshot(value: unknown): value is { schema: number; body: string }`.
+- Consumes: `Rendition` from Task 1.
+
+- [ ] **Step 1 — RED.**
+
+```ts
+it("derives every runtime name from the schema and never the precache name", () => {
+  expect(dataCacheNames(2)).toEqual({ collection: "elsa-cat-v2", tile: "elsa-img-tile-v2", large: "elsa-img-large-v2" });
+  expect(dataCacheNames(1)).toEqual({ collection: COLLECTION_CACHE, tile: TILE_CACHE, large: LARGE_CACHE });
+  expect(precacheCacheName("abc123")).toBe("elsa-precache-abc123");
+});
+it("refuses a body that is not a manifest", () => {
+  expect(parseManifestBody("{}")).toBeNull();
+  expect(parseManifestBody('{"photos":{}}')).toBeNull();
+  expect(parseManifestBody('{"generated":"x","photos":[{"id":1}]}')).toBeNull();
+  expect(parseManifestBody(readFileSync("photos.json", "utf8"))?.photos).toEqual([]);
+});
+it("discards a snapshot from an older schema instead of reading it", () => {
+  expect(isCurrentSnapshot({ schema: CACHE_SCHEMA - 1, body: '{"generated":"x","photos":[]}' })).toBe(false);
+});
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.schema.test.ts` → FAIL, module missing.
+
+- [ ] **Step 3 — GREEN.** Implement the names by template from `CACHE_SCHEMA` (no hard-coded `v1` literals outside `dataCacheNames`), the never-cached list once, and `parseManifestBody` as a guarded `JSON.parse` that accepts only a `photos` array of objects with a string `id` and a string `generated`. `isCurrentSnapshot` composes the schema check with `parseManifestBody`, so an older or corrupt snapshot is never read.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS. `npx vitest run --project unit --coverage` → `schema.ts` at 100 % branches.
+
+- [ ] **Step 5 — Commit.** `feat(#19): derive the cache names and validate the manifest snapshot`
+
+---
+
+### Task 3: Web app manifest from the palette token
+
+**Files:**
+- Create: `src/lib/pwa/manifest.ts`
+- Test: `tests/unit/pwa.manifest.test.ts`
+
+**Interfaces:**
+- Produces: `MANIFEST` — the object `vite-plugin-pwa` writes to `dist/manifest.webmanifest`; `MANIFEST_ICONS` (the four icon descriptors).
+- Consumes: `palette` from `@tokens`.
+- Deviation recorded: U-PWA-10 names `schema.ts` as the home of `theme_color`/`background_color`. They live in `manifest.ts` so the worker never bundles `design/tokens/tokens.ts` into a 25 KiB file. The test id and its assertion are unchanged.
+
+- [ ] **Step 1 — RED.**
+
+```ts
+it("takes both colours from the one palette value, not a retyped literal", () => {
+  expect(MANIFEST.theme_color).toBe(palette.bg);
+  expect(MANIFEST.background_color).toBe(palette.bg);
+  expect(palette.bg).toBe("#111017");
+});
+it("declares the install contract", () => {
+  expect(MANIFEST).toMatchObject({ name: "Elsa the Explorer", short_name: "Elsa", id: "/", start_url: "/", scope: "/", display: "standalone", lang: "de", dir: "ltr" });
+  expect(MANIFEST.launch_handler).toEqual({ client_mode: "navigate-existing" });
+  expect(MANIFEST).not.toHaveProperty("prefer_related_applications");
+});
+it("ships 192/512 any, 512 maskable and a 180 apple icon", () => {
+  expect(MANIFEST_ICONS.map((icon) => `${icon.sizes}:${icon.purpose ?? "any"}`)).toEqual(["192x192:any", "512x512:any", "512x512:maskable"]);
+  expect(MANIFEST_ICONS.every((icon) => icon.src.startsWith("/icons/"))).toBe(true);
+});
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.manifest.test.ts` → FAIL.
+
+- [ ] **Step 3 — GREEN.** Write the object with the field values above; derive both colours from `palette.bg`. Keep `short_name` short enough for a launcher (`"Elsa"`).
+
+- [ ] **Step 4 — Verify green.** Same command → PASS.
+
+- [ ] **Step 5 — Commit.** `feat(#19): declare the web app manifest from the palette token`
+
+---
+
+### Task 4: Derivative admission — the five gates
+
+**Files:**
+- Create: `src/lib/pwa/cachePolicy.ts`
+- Test: `tests/unit/pwa.cachepolicy.test.ts`
+
+**Interfaces:**
+- Produces: `interface RequestMeta { url: string; origin: string; method: string; credentials?: string; headers?: Readonly<Record<string, string>>; range?: boolean }`; `interface ResponseMeta { status: number; type?: string; contentType?: string | null; contentLength?: number | null; vary?: string | null; hasSetCookie?: boolean; measuredBytes?: number | null }`; `type RejectReason` (one code per gate, plus `"no-length"`); `type Admission = { kind: "store"; pool: PoolName; bytes: number } | { kind: "serve-only"; reason: "too-large" } | { kind: "reject"; reason: RejectReason }`; `shouldCache(request: RequestMeta, response: ResponseMeta, format: ImageFormat): Admission`.
+- Consumes: `LIMITS`, `ceilingFor`, `poolFor` from Task 1; `NEVER_CACHED_QUERY_KEYS` and `DERIVATIVE_SIZES` from Task 2.
+
+- [ ] **Step 1 — RED.** Table-driven, one row per rejection, each asserting the *reason code* (a bare `false` cannot be diagnosed in a trace):
+
+```ts
+it.each([
+  ["cross-origin", { ...req, origin: "https://cdn.example" }, ok, "cross-origin"],
+  ["post", { ...req, method: "POST" }, ok, "not-get"],
+  ["range", { ...req, range: true }, ok, "range"],
+  ["404", req, { ...ok, status: 404 }, "not-200"],
+  ["206", req, { ...ok, status: 206 }, "partial"],
+  ["opaque", req, { ...ok, type: "opaque" }, "opaque"],
+  ["download", withQuery("download=x"), ok, "never-cached"],
+  ["view", withQuery("view=x"), ok, "never-cached"],
+  ["thumb", withQuery("thumb=x"), ok, "never-cached"],
+  ["numeric size", withQuery("image=x&size=720"), ok, "not-a-derivative"],
+  ["no version", withQuery("image=x&size=tile"), ok, "not-a-derivative"],
+  ["html body", req, { ...ok, contentType: "text/html" }, "not-image"],
+  ["credentials", { ...req, credentials: "include" }, ok, "credentials"],
+  ["cookie", req, { ...ok, hasSetCookie: true }, "set-cookie"],
+  ["no length", req, { ...ok, contentLength: null }, "no-length"],
+  ["vary: *", req, { ...ok, vary: "*" }, "vary"],
+])("%s is rejected with %s", (_name, request, response, reason) => {
+  expect(shouldCache(request, response, "jpeg")).toEqual({ kind: "reject", reason });
+});
+it("maps each rendition to its pool and admits exactly at the ceiling", () => {
+  expect(shouldCache(tileReq, { ...tileRes, measuredBytes: 63_192 }, "jpeg")).toEqual({ kind: "store", pool: "tile", bytes: 63_192 });
+  expect(shouldCache(packReq, { ...packRes, measuredBytes: 158_192 }, "webp")).toEqual({ kind: "store", pool: "large", bytes: 158_192 });
+});
+it("serves an over-ceiling body without storing it", () => {
+  expect(shouldCache(tileReq, { ...tileRes, measuredBytes: 63_193 }, "jpeg")).toEqual({ kind: "serve-only", reason: "too-large" });
+});
+it("accepts Vary absent or Accept-Encoding only", () => {
+  expect(shouldCache(req, { ...ok, vary: "accept-encoding" }, "jpeg").kind).toBe("store");
+  expect(shouldCache(req, { ...ok, vary: "Accept-Encoding, Accept-Language" }, "jpeg")).toEqual({ kind: "reject", reason: "vary" });
+});
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.cachepolicy.test.ts` → FAIL, `shouldCache is not a function`.
+
+- [ ] **Step 3 — GREEN.** Order the gates exactly as ADR-0009 §9 lists them: allowlist, status/type/method, content type, size, cookie/Vary. Use `contentLength ?? measuredBytes`. When neither exists, return `{ kind: "reject", reason: "no-length" }`; the worker measures the cloned body and calls `shouldCache` again with `measuredBytes`. `bytes` is the number the worker will store.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS; coverage on `cachePolicy.ts` ≥ 95 % branches after Tasks 4–6 (100 % at the end of Task 6).
+
+- [ ] **Step 5 — Commit.** `feat(#19): admit derivatives through five independent gates`
+
+---
+
+### Task 5: Resource routing
+
+**Files:**
+- Modify: `src/lib/pwa/cachePolicy.ts`
+- Test: `tests/unit/pwa.cachepolicy.test.ts`
+
+**Interfaces:**
+- Produces: `type Strategy = { kind: "precache" } | { kind: "derivative" } | { kind: "network-first"; deadlineMs: 2500 } | { kind: "stale-while-revalidate" } | { kind: "pass-through"; reason: "unlisted" | "no-snapshot" } | { kind: "not-intercepted"; reason: "download" | "view" | "capabilities" | "thumb" }`; `pickStrategy(url: string, mode: string | undefined, hasSnapshot: boolean, origin?: string): Strategy`; `normalizeCatalogueKey(url: string): string`.
+- Consumes: Task 2's lists.
+
+- [ ] **Step 1 — RED.** One row per resource in the ADR's strategy table:
+
+```ts
+it.each([
+  ["/", "navigate", "/", { kind: "precache" }],
+  ["/assets/index-abc123.js", undefined, undefined, { kind: "precache" }],
+  ["/fonts/chivo-latin.woff2", undefined, undefined, { kind: "precache" }],
+  ["/icons/icon-192.png", undefined, undefined, { kind: "precache" }],
+  ["/manifest.webmanifest", undefined, undefined, { kind: "precache" }],
+  ["/photos.php?image=a.jpg&size=tile&format=webp&v=1", undefined, undefined, { kind: "derivative" }],
+  ["/photos/thumbs/a.jpg", undefined, undefined, { kind: "derivative" }],
+  ["/photos/derived/tile/a.webp", undefined, undefined, { kind: "derivative" }],
+  ["/photos.php?list=1&ts=9", undefined, true, { kind: "network-first", deadlineMs: 2500 }],
+  ["/photos.php?list=1", undefined, false, { kind: "pass-through", reason: "no-snapshot" }],
+  ["/photos.json", undefined, undefined, { kind: "stale-while-revalidate" }],
+  ["/photos.php?download=a.jpg", undefined, undefined, { kind: "not-intercepted", reason: "download" }],
+  ["/photos.php?capabilities=1", undefined, undefined, { kind: "not-intercepted", reason: "capabilities" }],
+  ["/api/other", undefined, undefined, { kind: "pass-through", reason: "unlisted" }],
+])("%s routes to %o", (url, mode, hasSnapshot, expected) => {
+  expect(pickStrategy(url, mode, Boolean(hasSnapshot))).toEqual(expected);
+});
+it("drops only the ignorable params from the snapshot key", () => {
+  expect(normalizeCatalogueKey("/photos.php?list=1&ts=99&_=3")).toBe("/photos.php?list=1");
+});
+```
+
+- [ ] **Step 2 — Verify red.** Same file → FAIL on `pickStrategy`.
+
+- [ ] **Step 3 — GREEN.** Match navigate first, then the precache prefixes by suffix (`-<hash>.js|css`), then the derivative shapes (mirroring the allowlist in Task 4 by calling one shared matcher), then `list=1`, then `photos.json`, then the not-intercepted query keys, then unlisted.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS, 15 rows.
+
+- [ ] **Step 5 — Commit.** `feat(#19): route each resource to one strategy`
+
+---
+
+### Task 6: LRU eviction planner
+
+**Files:**
+- Modify: `src/lib/pwa/cachePolicy.ts`
+- Test: `tests/unit/pwa.cachepolicy.test.ts`
+
+**Interfaces:**
+- Produces: `interface IndexEntry { url: string; pool: PoolName; bytes: number; lastAccess: number; indexed: boolean }`; `interface EvictionPlan { evict: readonly string[]; admit: boolean }`; `planEvictions(entries: readonly IndexEntry[], budget: PoolBudget & { pool: PoolName }): EvictionPlan`.
+- Consumes: Task 1's pool numbers.
+
+- [ ] **Step 1 — RED.**
+
+```ts
+const at = (url: string, lastAccess: number, bytes = 1_000, indexed = true): IndexEntry =>
+  ({ url, pool: "tile", bytes, lastAccess, indexed });
+
+it("evicts strictly ascending lastAccess until both bounds hold", () => {
+  const entries = [at("/a", 3), at("/b", 1), at("/c", 2), at("/new", 4)];
+  expect(planEvictions(entries, { pool: "tile", entries: 3, bytes: 1e9 })).toEqual({ evict: ["/b"], admit: true });
+});
+it("admits an exact fit without eviction", () => {
+  expect(planEvictions([at("/a", 1, 500)], { pool: "tile", entries: 1, bytes: 500 })).toEqual({ evict: [], admit: true });
+});
+it("evicts an entry the index does not know first", () => {
+  const entries = [at("/indexed", 1), at("/ghost", 9, 1_000, false), at("/new", 10)];
+  expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 }).evict).toEqual(["/ghost"]);
+});
+it("never plans an eviction in the other pool", () => {
+  const entries = [at("/tile", 1), { ...at("/large", 2), pool: "large" as const }, at("/new", 3)];
+  expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 }).evict).toEqual(["/tile"]);
+});
+```
+
+- [ ] **Step 2 — Verify red.** Same file → FAIL.
+
+- [ ] **Step 3 — GREEN.** Sort a filtered copy: unindexed first, then ascending `lastAccess`. Evict until `count <= entries` and `bytes <= bytes`. If the incoming entry alone exceeds the budget, return `{ evict: [], admit: false }` — the worker then serves without storing.
+
+- [ ] **Step 4 — Verify green.** `npx vitest run --project unit tests/unit/pwa.cachepolicy.test.ts --coverage` → PASS, `cachePolicy.ts` 100 % branches (Tasks 4–6 together).
+
+- [ ] **Step 5 — Commit.** `feat(#19): plan LRU eviction per pool, oldest first`
+
+---
+
+### Task 7: Install offer policy and visit counting
+
+**Files:**
+- Create: `src/lib/pwa/storage.ts`
+- Create: `src/lib/pwa/install.ts`
+- Test: `tests/unit/pwa.install.test.ts`
+
+**Interfaces:**
+- Produces: `interface KeyValueStore { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }`; `readEnvelope<T>(store, key, parse): T | null`; `writeEnvelope(store, key, data): boolean`; `interface InstallFacts { visits: number; dismissed: boolean; standalone: boolean; hasPrompt: boolean; ios: boolean; iosSheetShown: boolean }`; `shouldOfferInstall(facts: InstallFacts): boolean`; `shouldOfferIosSheet(facts: InstallFacts): boolean`; `nextVisitCount(previous: number, countedThisSession: boolean): { visits: number; counted: boolean }`; `class InstallStore` over `{ storage, session }` with `visit(): number`, `dismiss(): void`, `markIosShown(): void`, `facts(extra): InstallFacts`; keys `lucky-elsa.visits.v1`, `lucky-elsa.install.v1`, `lucky-elsa.session.v1`.
+- Consumes: nothing from earlier tasks (a `KeyValueStore` is structurally the `StorageLike` in `src/lib/io/persistence.svelte.ts`, which is why no rune module is imported here).
+
+- [ ] **Step 1 — RED.**
+
+```ts
+it("offers nothing on the first visit and one row from the second", () => {
+  const base = { dismissed: false, standalone: false, hasPrompt: true, ios: false, iosSheetShown: false };
+  expect(shouldOfferInstall({ ...base, visits: 1 })).toBe(false);
+  expect(shouldOfferInstall({ ...base, visits: 2 })).toBe(true);
+});
+it("is silent when dismissed, standalone, or with no prompt on a non-iOS device", () => {
+  expect(shouldOfferInstall({ visits: 9, dismissed: true, standalone: false, hasPrompt: true, ios: false, iosSheetShown: false })).toBe(false);
+  expect(shouldOfferInstall({ visits: 9, dismissed: false, standalone: true, hasPrompt: true, ios: false, iosSheetShown: false })).toBe(false);
+  expect(shouldOfferInstall({ visits: 9, dismissed: false, standalone: false, hasPrompt: false, ios: false, iosSheetShown: false })).toBe(false);
+  expect(shouldOfferInstall({ visits: 9, dismissed: false, standalone: false, hasPrompt: false, ios: true, iosSheetShown: false })).toBe(true);
+});
+it("counts one visit per tab session", () => {
+  expect(nextVisitCount(3, true)).toEqual({ visits: 3, counted: false });
+  expect(nextVisitCount(3, false)).toEqual({ visits: 4, counted: true });
+});
+it("writes the three namespaced keys and keeps dismissal across a locale change", () => {
+  const storage = memoryStore();
+  new InstallStore({ storage, session: memoryStore() }).dismiss();
+  expect(Object.keys(storage.snapshot()).sort()).toEqual(["lucky-elsa.install.v1", "lucky-elsa.visits.v1"]);
+});
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.install.test.ts` → FAIL.
+
+- [ ] **Step 3 — GREEN.** Envelope `{ v: 1, data }` for these keys (ADR-0009 §6/§8), parse defensively, and make `dismiss()` permanent — no re-offer for the same device, ever. The iOS sheet flag is separate and at most once.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS; 100 % branches on `install.ts` and `storage.ts`.
+
+- [ ] **Step 5 — Commit.** `feat(#19): one install offer, from the second visit, never renewed`
+
+---
+
+### Task 8: Update offer and the single-reload guard
+
+**Files:**
+- Create: `src/lib/pwa/register.ts`
+- Test: `tests/unit/pwa.update.test.ts`
+
+**Interfaces:**
+- Produces: `const SKIP_WAITING = "SKIP_WAITING"`; `interface WaitingState { waiting: boolean; dismissedBuild: string | null }`; `shouldOfferUpdate(state: WaitingState, buildHash: string): boolean`; `dismissKeyFor(buildHash: string): string`; `shouldReloadNow(buildHash: string, session: KeyValueStore): boolean` (marks and returns true exactly once per hash); `reloadGuardKey(buildHash: string): string`; `dismissBuild(storage: KeyValueStore, buildHash: string): void`.
+- Consumes: Task 7's `KeyValueStore`, `readEnvelope`, `writeEnvelope`.
+
+- [ ] **Step 1 — RED.**
+
+```ts
+it("offers a waiting build once and never again after dismissal", () => {
+  expect(shouldOfferUpdate({ waiting: true, dismissedBuild: null }, "b8b8")).toBe(true);
+  expect(shouldOfferUpdate({ waiting: true, dismissedBuild: "b8b8" }, "b8b8")).toBe(false);
+  expect(shouldOfferUpdate({ waiting: true, dismissedBuild: "b8b8" }, "c9c9")).toBe(true);
+  expect(shouldOfferUpdate({ waiting: false, dismissedBuild: null }, "b8b8")).toBe(false);
+});
+it("reloads exactly once per build hash per session", () => {
+  const session = memoryStore();
+  expect(shouldReloadNow("b8b8", session)).toBe(true);
+  expect(shouldReloadNow("b8b8", session)).toBe(false);
+  expect(shouldReloadNow("c9c9", session)).toBe(true);
+});
+it("names the dismissal key under the app prefix", () => {
+  expect(dismissKeyFor("b8b8")).toBe("lucky-elsa.update.v1");
+});
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.update.test.ts` → FAIL.
+
+- [ ] **Step 3 — GREEN.** Implement the three decisions only; the browser wiring (`register`, `message`, `controllerchange`) belongs to Task 15 and must call `shouldReloadNow` before any `location.reload()`.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS, 100 % branches.
+
+- [ ] **Step 5 — Commit.** `feat(#19): offer a waiting build once and reload only once`
+
+---
+
+### Task 9: The PWA byte gate as a script
+
+**Files:**
+- Create: `scripts/pwa-gate.mjs`
+- Create: `tests/fixtures/pwa-build/clean/`, `over-precache/`, `over-worker/`, `no-sw/`, `no-version/` (text fixtures: an `index.html`, a `sw.js` with a `"url":"…"` manifest literal, and small `assets/`)
+- Test: `tests/unit/pwa-gate.test.ts`
+
+**Interfaces:**
+- Produces: `node scripts/pwa-gate.mjs [distDir]` → exit 0/1, one line per failure; the checks as exported functions `precacheBytes`, `workerGzipBytes`, `readDataVersion`, `assertIdentityParity` so the test can call them.
+- Consumes: the budget numbers in `tests/fixtures/image-budgets.json` — the parity fixture Task 1 keeps equal to `limits.ts` — because this gate is a plain `.mjs` run with no TypeScript loader.
+
+- [ ] **Step 1 — RED.**
+
+```ts
+it.each([
+  ["over-precache", /precache .* over 409600/],
+  ["over-worker", /sw\.js .* over 25600/],
+  ["no-sw", /dist\/sw\.js is missing/],
+  ["no-version", /data-version is missing/],
+])("fails %s with a named reason", (fixture, message) => {
+  const result = run(join(FIXTURES, fixture));
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(message);
+});
+it("passes a clean build and prints both byte figures", () => {
+  const result = run(join(FIXTURES, "clean"));
+  expect(result.status).toBe(0);
+  expect(result.stdout).toMatch(/precache \d+ \/ 409600/);
+  expect(result.stdout).toMatch(/sw\.js \d+ \/ 25600/);
+});
+it("fails when the precache name and data-version disagree", () => { /* seeded parity fixture */ });
+it("fails when a precached URL is not on disk", () => { /* sw.js names a missing asset */ });
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa-gate.test.ts` → FAIL, script missing.
+
+- [ ] **Step 3 — GREEN.** Read `dist/sw.js`, extract every `"url":"…"` (the injected manifest), gzip each named file with `node:zlib` and sum, gzip `sw.js` itself, read `data-version` from `dist/index.html`, and assert the precache name (`elsa-precache-<hash>`) carries the same hash. Fail on the first broken invariant with the numbers in the message.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS, 7 tests.
+
+- [ ] **Step 5 — Commit.** `test(#19): gate the precache and worker byte budgets`
+
+---
+
+### Task 10: Icons and the manifest checker
+
+**Files:**
+- Create: `scripts/pwa-icons.mjs`
+- Create: `scripts/manifest-check.mjs`
+- Create: `public/icons/icon-192.png`, `public/icons/icon-512.png`, `public/icons/icon-512-maskable.png`, `public/icons/apple-touch-icon-180.png`
+- Test: `tests/unit/manifest-check.test.ts`
+
+**Interfaces:**
+- Produces: `npm run pwa:icons` (sharp renders the four PNGs from `public/favicon.svg`; the maskable one at 80 % content on the `#111017` field); `node scripts/manifest-check.mjs [distDir]` verifying fields, icon decode and declared dimensions.
+- Consumes: Task 3's `MANIFEST`.
+
+- [ ] **Step 1 — RED.**
+
+```ts
+it("renders all four icons at their declared size", async () => {
+  const sizes = { "icon-192.png": 192, "icon-512.png": 512, "icon-512-maskable.png": 512, "apple-touch-icon-180.png": 180 };
+  for (const [file, edge] of Object.entries(sizes)) {
+    expect((await sharp(join("public/icons", file)).metadata()).width).toBe(edge);
+  }
+});
+it("keeps the maskable safe zone: the outer 10 % is the field colour", async () => {
+  expect(await cornerPixel("public/icons/icon-512-maskable.png")).toBe("#111017");
+});
+it.each([
+  ["theme", { theme_color: "#000000" }, /theme_color must equal #111017/],
+  ["maskable", { icons: [] }, /maskable icon is missing/],
+  ["related", { prefer_related_applications: true }, /prefer_related_applications is forbidden/],
+])("fails a manifest with a wrong %s field", (_name, patch, message) => { /* fixture dist */ });
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/manifest-check.test.ts` → FAIL (icons and script missing).
+
+- [ ] **Step 3 — GREEN.** Generate the icons once and commit them (they are build inputs, not output). The checker parses `dist/manifest.webmanifest`, re-asserts Task 3's fields against the emitted file, decodes each icon with sharp, and compares declared to decoded dimensions.
+
+- [ ] **Step 4 — Verify green.** `npm run pwa:icons && node scripts/manifest-check.mjs && npx vitest run --project unit tests/unit/manifest-check.test.ts` → PASS.
+
+- [ ] **Step 5 — Commit.** `feat(#19): ship the install icons and check the emitted manifest`
+
+---
+
+### Task 11: Build identity, precache worker and size report
+
+**Files:**
+- Modify: `vite.config.ts`, `index.html`, `package.json`, `package-lock.json`, `knip.json`
+- Create: `src/sw/sw.ts`, `src/sw/env.d.ts`
+
+**Interfaces:**
+- Produces: `__BUILD_HASH__` (define) = `ELSA_BUILD_HASH` → `git rev-parse --short=12 HEAD` (+ `-dirty`) → sha256 of `package-lock.json` + `index.html` + `panda.config.ts`; `<html data-version="<hash>">`; `dist/sw.js` with `install` (precache, no `skipWaiting`), `activate` (purge stale `elsa-*`, `clients.claim()`), `message` (`SKIP_WAITING`), and `setCacheNameDetails({ prefix: "elsa", precache: "precache", suffix: BUILD_HASH })`; `reports/size.json` = `{ buildHash, chunks: [{ file, gzip }] }`.
+- Consumes: Task 3's `MANIFEST`; Task 2's `PRECACHE_PREFIX`.
+
+- [ ] **Step 1 — RED (the gate, on the current build).** Run: `npm run build && node scripts/pwa-gate.mjs`. Expected: FAIL, `dist/sw.js is missing`.
+
+- [ ] **Step 2 — GREEN.** Add `VitePWA({ strategies: "injectManifest", srcDir: "src", filename: "sw.ts", registerType: "prompt", injectRegister: false, manifest: MANIFEST, manifestFilename: "manifest.webmanifest", injectManifest: { globPatterns: ["index.html", "assets/*.{js,css}", "fonts/*.woff2", "icons/*", "favicon.svg", "manifest.webmanifest"] } })`. Add the `__BUILD_HASH__` define and a `transformIndexHtml` that writes `data-version`. Add a `generateBundle`-time size report writer. `sw.ts` imports `workbox-precaching` only; add `src/sw/env.d.ts` with `declare let __WB_MANIFEST: (PrecacheEntry | string)[]` and `declare const __BUILD_HASH__: string`. Add `src/sw/sw.ts` to `knip.json` `entry`.
+
+- [ ] **Step 3 — Verify the wiring.** `npm run build && node scripts/pwa-gate.mjs && node scripts/manifest-check.mjs` → PASS. Confirm `dist/sw.js` contains `elsa-precache-<hash>` with the same hash as `dist/index.html`'s `data-version` (the gate asserts it; read the two values into the commit message).
+
+- [ ] **Step 4 — Verify the page cost.** `node -e "const s=require('./reports/size.json');console.log(s)"` → initial JS gzip ≤ 60 KiB target, and `grep -c "serviceWorker" dist/index.html` → `0` (registration is lazy, Task 15).
+
+- [ ] **Step 5 — Commit.** `feat(#19): build the precache worker and a single build identity`
+
+---
+
+### Task 12: Two-build fixture server, the `pwa` project, and the offline shell
+
+**Files:**
+- Create: `scripts/pwa-fixture-server.mjs`
+- Create: `tests/e2e/pwa/support/sw.ts`
+- Create: `tests/e2e/pwa/offline.spec.ts`
+- Create: `tests/unit/pwa-fixture-server.test.ts`
+- Modify: `playwright.config.ts`, `package.json`
+
+**Interfaces:**
+- Produces: server on `ELSA_PWA_PORT` (default 4180) with `GET /__fixture/health`, `GET /__fixture/state` → `{ build: "a" | "b" }`, `POST /__fixture/deploy-b`, `GET /__fixture/deploy-c`, `GET /__fixture/delay?ms=&path=`; it serves `tests/fixtures/builds/a` and `b`, building each on first run with `ELSA_BUILD_HASH=fixture-a|fixture-b` (`--refresh` rebuilds); helpers `waitForController(page)`, `readCaches(page)`, `cacheStats(page)`, `goOffline(context)`, `goOnline(context)`, `storedHash(page, key)`, `deployBuildB(page)`, `deployBuildC(page)`, `seedCatalogue(page)`, `seedDerivatives(page, keys)`.
+- Consumes: Task 11's build.
+
+- [ ] **Step 1 — RED.** `tests/unit/pwa-fixture-server.test.ts` boots the server on port 0, fetches `/__fixture/state`, posts `deploy-b`, fetches it again, and asserts `a → b`; a second case asserts `/__fixture/delay?ms=300&path=/photos.php?list=1` takes ≥ 300 ms and returns the manifest body. Run: `npx vitest run --project unit tests/unit/pwa-fixture-server.test.ts` → FAIL.
+
+- [ ] **Step 2 — GREEN the server.** Statics with `Cache-Control: no-cache` for `sw.js`, `no-store` for `?list=1`, `image/*` for `/photos/**`. Build A and B lazily; write `tests/fixtures/builds/` as git-ignored output.
+
+- [ ] **Step 3 — GREEN the project.** Add the `pwa` project to `playwright.config.ts` (`testDir: "tests/e2e/pwa"`, `workers: 1`, `retries: 0`, `serviceWorkers: "allow"`, `baseURL` from `ELSA_PWA_PORT`) and a second `webServer` entry with `reuseExistingServer: false`.
+
+- [ ] **Step 4 — RED then GREEN E-PWA-01.** In `offline.spec.ts`: fresh context → `goto("/")` → `waitForController` → assert `elsa-precache-fixture-a` holds `index.html` and one hashed asset → `goOffline` → `reload()` → assert `/` renders with a non-empty `#app`, `performance.getEntriesByType("navigation").length === 1`, and zero console errors. Run: `ELSA_PWA_PORT=4191 npx playwright test --project=pwa tests/e2e/pwa/offline.spec.ts` → FAIL before the worker dispatch (no controller), PASS after Task 11's `sw.ts`. The copy row (`state.offline.nocache`) is Task 19.
+
+- [ ] **Step 5 — Commit.** `test(#19): two-build fixture origin and the offline shell row`
+
+---
+
+### Task 13: Snapshot runtime — network-first, 2.5 s deadline, validated write
+
+**Files:**
+- Create: `src/sw/catalogue.ts`
+- Modify: `src/sw/sw.ts`
+- Create: `tests/e2e/pwa/manifest.spec.ts`
+
+**Interfaces:**
+- Produces: `handleCatalogue(event: FetchEvent, deps: { cacheName: string }): Promise<Response>`; writes `{ schema, generated, fetchedAt, body }` under `/photos.php?list=1` in `elsa-cat-v1` only after `parseManifestBody` accepts the body; when the deadline fires, resolves with the stored snapshot while the network promise continues under `event.waitUntil`.
+- Consumes: Task 2's `parseManifestBody`/`isCurrentSnapshot`/`COLLECTION_CACHE`; Task 5's `network-first`.
+
+- [ ] **Step 1 — RED.** E-PWA-12 in `manifest.spec.ts`: (a) fetch `?list=1`, read the cache key and the stored `generated`; (b) `/__fixture/delay?ms=3000&path=/photos.php?list=1` — the in-page `performance.now()` delta around the fetch is < 2 600 ms **and** the body equals the previous snapshot; then the late body lands: a second fetch reads the newer `generated`; (c) an aborted route serves the snapshot; (d) `?list=1&ts=99` writes the same key. Run: `npx playwright test --project=pwa tests/e2e/pwa/manifest.spec.ts` → FAIL, nothing stored.
+
+- [ ] **Step 2 — GREEN.** `Promise.race([network, timeout(2500)])`; on timeout read the snapshot; keep the network promise alive with `event.waitUntil(network.then(store).catch(noop))`. A malformed body never replaces a good snapshot. No `skipWaiting`, no `clients.claim` here.
+
+- [ ] **Step 3 — Verify.** Same command → PASS, 4 tests. Confirm the cached entry is `elsa-cat-v1` and the snapshot count never exceeds 2.
+
+- [ ] **Step 4 — Seed the failure.** Make the handler cache-first for one run; E-PWA-12 (a) must fail on the stale body. Revert.
+
+- [ ] **Step 5 — Commit.** `feat(#19): serve the manifest network-first with a 2.5 s snapshot fallback`
+
+---
+
+### Task 14: Derivative runtime, IndexedDB index and the no-original proof
+
+**Files:**
+- Create: `src/sw/derivatives.ts`
+- Create: `src/sw/cacheIndex.ts`
+- Modify: `src/sw/sw.ts`, `scripts/pwa-fixture-server.mjs` (a 4 MB `/photos/huge.jpg` route)
+- Create: `tests/e2e/pwa/cache.spec.ts`
+
+**Interfaces:**
+- Produces: `handleDerivative(event, { caches, index }): Promise<Response>` — cache-first, `shouldCache` before `cache.put`, `planEvictions` before insert, one IDB transaction for the index; `cacheIndex` with `read()`, `write(entries)`, `remove(url)` over `elsa-cache-index`.
+- Consumes: Tasks 1, 4, 6, 2.
+
+- [ ] **Step 1 — RED.**
+
+```ts
+// E-PWA-05
+expect(tile.entries).toBeLessThanOrEqual(400);
+expect(tile.bytes).toBeLessThanOrEqual(20_971_520);
+expect(large.entries).toBeLessThanOrEqual(200);
+expect(large.bytes).toBeLessThanOrEqual(33_554_432);
+expect(deviceBytes).toBeLessThanOrEqual(57_032_704);
+expect(survivingKeys).toEqual(projectionFromPlanEvictions);
+expect(collectionEntries).toBe(2);
+// E-PWA-06
+expect(keys.some((key) => /^\/photos\/[^/]+\.(jpe?g|webp)$/.test(key))).toBe(false);
+expect(keys.some((key) => /(download|view|capabilities|thumb)=/.test(key))).toBe(false);
+expect(await cachedBytes(page, "/photos/huge.jpg")).toBeNull();
+```
+
+- [ ] **Step 2 — GREEN.** Overfill through in-page `fetch` of 450 tile URLs then 250 pack/detail URLs, in a deterministic access order; the test computes the expected surviving set with the same `planEvictions` inputs. The 4 MB route answers `image/jpeg`; the allowlist must reject it before size is even read.
+
+- [ ] **Step 3 — Verify.** `npx playwright test --project=pwa tests/e2e/pwa/cache.spec.ts` → PASS. Overfill runtime ≤ 90 s (record it; if slower, reduce to 420/210 and keep the caps).
+
+- [ ] **Step 4 — Seed the failure.** Disable the size gate (admit by URL only) and confirm E-PWA-06's ceiling assertion fails on the 4 MB body. Revert.
+
+- [ ] **Step 5 — Commit.** `feat(#19): cache derivatives under a byte-bounded LRU that cannot hold an original`
+
+---
+
+### Task 15: Lazy registration and the quiet update, page side
+
+**Files:**
+- Create: `src/lib/pwa/boot.ts`
+- Modify: `src/main.ts`, `src/lib/pwa/register.ts`
+- Create: `tests/e2e/pwa/update.spec.ts`
+
+**Interfaces:**
+- Produces: `bootPwa(win?: Window): void` — attaches the two `beforeinstallprompt`/`appinstalled` listeners immediately, then `requestIdleCallback` (2 s fallback) imports `register.ts` and registers with `{ scope: "/", updateViaCache: "none" }`; `register.ts` gains `startUpdateLoop(reg, { buildHash, session })` (boot + `visibilitychange` → visible, throttled to one check per 60 min), `confirmUpdate(reg)` posting `{ type: SKIP_WAITING }`, and `onControllerChange` calling `shouldReloadNow` before one `location.reload()`.
+- Consumes: Task 8's decisions.
+
+- [ ] **Step 1 — RED.** E-PWA-04 (non-pack rows): after `deployBuildB`, `navigator.serviceWorker.getRegistration()` reports a `waiting` worker; `data-version` is still `fixture-a`; `performance.getEntriesByType("navigation").length === 1`; a spy on `registration.waiting.postMessage` shows zero calls before `confirmUpdate`; after it, exactly one reload and `data-version === "fixture-b"`; a second `controllerchange` does not reload again. Run: `npx playwright test --project=pwa tests/e2e/pwa/update.spec.ts` → FAIL (no registration).
+
+- [ ] **Step 2 — GREEN.** Register after idle only; never at module top level. The message is posted from the confirm path only; the reload guard keys on `data-version`.
+
+- [ ] **Step 3 — Verify.** Same command → PASS, 4 tests. Then assert the perf seam: `page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/sw.js")))` is empty at first paint (the full row is Task 24).
+
+- [ ] **Step 4 — Seed the failure.** Call `skipWaiting()` inside `install` for one run; E-PWA-04 must fail with a changed `data-version`. Revert.
+
+- [ ] **Step 5 — Commit.** `feat(#19): register after first paint and reload only on confirmation`
+
+---
+
+### Task 16: Copy contract for the four PWA surfaces
+
+**Files:**
+- Modify: `src/lib/stores/dictionary.ts`, `design/copy/copy-deck.md`
+- Test: `tests/unit/pwa-copy.test.ts`
+
+**Interfaces:**
+- Produces: 15 new `MessageKey` members — `state.offline.nocache`, `state.offline.badge`, `state.offline.age`, `state.online.restored`, `update.ready`, `update.reload`, `update.dismiss`, `install.cta`, `install.dismiss`, `install.ios.title`, `install.ios.body`, `install.ios.close`, `reset.cache.cta`, `reset.cache.body`, `reset.cache.done`.
+- Consumes: `i18n.t` everywhere; no component writes a literal.
+
+Proposed values (writer may reword within the caps; keys and caps are fixed):
+
+| Key | DE | EN | Cap |
+| --- | --- | --- | --- |
+| `state.offline.nocache` | Noch nichts gespeichert. Eine Verbindung und ein Besuch, dann bleibt die Sammlung auf dem Gerät. | Nothing saved yet. One connection and one visit, then the Collection stays on the device. | 110 |
+| `state.offline.badge` | Offline. Sammlung vom {date}. | Offline. Collection from {date}. | 60 |
+| `state.offline.age` | Offline. Sammlung vom {date}, {hours} Stunden alt. | Offline. Collection from {date}, {hours} hours old. | 80 |
+| `state.online.restored` | Wieder verbunden. Die Sammlung ist aktuell. | Back online. The Collection is current. | 60 |
+| `update.ready` | Neue Fassung bereit. | A new version is ready. | 40 |
+| `update.reload` | Neu laden | Reload | 20 |
+| `update.dismiss` | Später | Later | 12 |
+| `install.cta` | Auf dem Gerät ablegen | Keep it on this device | 40 |
+| `install.dismiss` | Nicht jetzt | Not now | 16 |
+| `install.ios.title` | Auf dem Gerät ablegen | Keep it on this device | 40 |
+| `install.ios.body` | Teilen, dann Zum Home-Bildschirm. | Share, then Add to Home Screen. | 70 |
+| `install.ios.close` | Verstanden | Got it | 20 |
+| `reset.cache.cta` | Gespeicherte Sammlung entfernen | Remove the saved Collection | 40 |
+| `reset.cache.body` | Das entfernt die gespeicherte Sammlung von diesem Gerät. Die App bleibt installiert. | This removes the saved Collection from this device. The app stays installed. | 130 |
+| `reset.cache.done` | Gespeicherte Sammlung entfernt. | Saved Collection removed. | 50 |
+
+- [ ] **Step 1 — RED.**
+
+```ts
+it("has every key in both languages with identical placeholders", () => {
+  for (const key of PWA_KEYS) {
+    expect(DICTIONARIES.de[key]).toBeTruthy();
+    expect(placeholders(DICTIONARIES.en[key])).toEqual(placeholders(DICTIONARIES.de[key]));
+  }
+});
+it("carries a deck row for every key", () => {
+  const deck = readFileSync("design/copy/copy-deck.md", "utf8");
+  for (const key of PWA_KEYS) expect(deck).toContain("`" + key + "`");
+});
+it("never uses the bang in an error, announcement or reset string", () => {
+  for (const key of PWA_KEYS) expect(DICTIONARIES.de[key] + DICTIONARIES.en[key]).not.toContain("!");
+});
+it("stays inside its character cap", () => { /* caps table above */ });
+```
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa-copy.test.ts` → FAIL.
+
+- [ ] **Step 3 — GREEN.** Add the keys and both values; add the deck rows (a new `## 16. PWA` section with the same six columns as the other tables). No `!`, no water vocabulary, no retired product noun. Announcements go through `#live-status` only, never a second live region.
+
+- [ ] **Step 4 — Verify green.** Same command, then `npm run canon && npm run gate:tables && npm run test:unit` → PASS.
+
+- [ ] **Step 5 — Commit.** `feat(#19): add the PWA copy keys to the dictionary and the deck`
+
+---
+
+### Task 17: `PwaStatus` — three reserved rows, one quiet offer
+
+**Files:**
+- Create: `src/lib/stores/pwa.svelte.ts`
+- Create: `src/lib/components/PwaStatus.svelte`
+- Create: `tests/unit/pwa-surfaces.test.ts`
+- Modify: `src/lib/pwa/install.ts`, `src/lib/pwa/boot.ts`, `src/App.svelte`
+- Create: `tests/e2e/pwa/install.spec.ts`
+
+**Interfaces:**
+- Produces: `interface PwaStatusProps { offline: { kind: "warm" | "stale"; generatedAt: string; ageHours: number } | null; updateBuild: string | null; installKind: "prompt" | "ios" | null; onRefresh(): void; onReload(): void; onDismissUpdate(): void; onInstall(): void; onDismissInstall(): void; onIosAcknowledge(): void }`; three always-mounted rows with `data-pwa-row="badge|update|install"` at a reserved height; one `<dialog>` for the iOS sheet that opens only from `installKind === "ios"` and only after the row's button is activated; `pwa.svelte.ts` exports `pwa` with `offline`, `updateBuild`, `installKind` runes and `boot()`.
+- Consumes: Tasks 7, 8, 16.
+
+- [ ] **Step 1 — RED.** E-PWA-07: visit 1 → all three rows render with empty text, no `dialog[open]`, `#live-status` empty; dispatch a synthetic `beforeinstallprompt` (a `new Event` with `prompt` and `userChoice` attached) and reload → visit 2 shows exactly one install row, `prompt()` fires only on the row's click (instrumented), dismissal removes it permanently across reloads and a locale switch; standalone via `addInitScript` on `matchMedia("(display-mode: standalone)")` shows nothing; iOS `addInitScript` shows the sheet once, `Escape` closes it and focus returns to the row's control. Plus `tests/unit/pwa-surfaces.test.ts`: the component's rows have no computed animation on insertion (`getAnimations()` is not observable in node — assert instead that the stylesheet declares no `animation`/`transition` on `[data-pwa-row]`). Run: `npx playwright test --project=pwa tests/e2e/pwa/install.spec.ts` → FAIL.
+
+- [ ] **Step 2 — GREEN.** The store boots `bootPwa` on mount, increments the visit once per tab session, and exposes facts; the component renders rows from state and calls the handlers. Reserved heights from the token spacing scale (`--elsa-spacing-*`), `font-size` from `--elsa-font-sizes-md`, colour `--elsa-colors-muted` (not `quiet`) so contrast stays above 4.5:1.
+
+- [ ] **Step 3 — Verify.** Same command → PASS. Then measure CLS attributable to the row: a `PerformanceObserver` in the test filters `layout-shift` entries whose `sources` include the install row and asserts the sum is 0 (total CLS is #127's, do not assert it here).
+
+- [ ] **Step 4 — Seed the failure.** Render the row on visit 1; E-PWA-07 must fail on "nothing on visit 1". Revert.
+
+- [ ] **Step 5 — Commit.** `feat(#19): one quiet install row from the second visit`
+
+---
+
+### Task 18: Clear the offline data from the reset dialog
+
+**Files:**
+- Create: `src/lib/pwa/clearCaches.ts`
+- Modify: `src/lib/components/ResetConfirmDialog.svelte`, `src/lib/stores/dictionary.ts` (keys already added)
+- Create: `tests/e2e/pwa/state.spec.ts`
+- Test: `tests/unit/pwa-clear.test.ts`
+
+**Interfaces:**
+- Produces: `pickDataCaches(names: readonly string[]): string[]` (every `elsa-cat-*` and `elsa-img-*`, never `elsa-precache-*`); `clearAppData(ports: { caches: CacheStorageLike; idb: { delete(name: string): Promise<void> } }): Promise<{ caches: string[]; removed: number }>`; the dialog gains a second action (`reset.cache.cta`) with its own confirm, its own announcement (`reset.cache.done`), and `reset.body` untouched byte-for-byte.
+- Consumes: Task 2's names, Task 16's copy.
+
+- [ ] **Step 1 — RED.** Unit: `pickDataCaches(["elsa-precache-abc", "elsa-cat-v1", "elsa-img-tile-v1", "elsa-img-large-v1", "other"])` → the three data caches only; a rejecting `delete` does not abort the rest. E2E-09: warm the caches, open the reset dialog, cancel → all caches and the IDB index intact; confirm → data caches and `elsa-cache-index` gone, `elsa-precache-*` and the registration intact, an immediate offline reload still renders the shell, and `reset.body` matches the deck exactly.
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa-clear.test.ts` → FAIL; the e2e row → FAIL.
+
+- [ ] **Step 3 — GREEN.** Implement the pure selection, the IO wrapper, and the dialog action as a separate step (its own confirm button, not a checkbox).
+
+- [ ] **Step 4 — Verify green.** Both commands → PASS.
+
+- [ ] **Step 5 — Commit.** `feat(#19): clear the offline data from the reset dialog, shell kept`
+
+---
+
+### Task 19: Offline cold, warm and stale copy (blocked by #14 and #16)
+
+**Files:**
+- Modify: `src/lib/stores/pwa.svelte.ts`, `src/lib/components/PwaStatus.svelte`
+- Create: `tests/e2e/pwa/offline-copy.spec.ts`
+
+**Interfaces:**
+- Produces: `pwa.noteManifest({ source: "network" | "snapshot"; generatedAt: string; ageHours: number }): void` and `pwa.noteOffline(): void` — the two writers the manifest loader calls. `offline` in the store maps to `state.offline.nocache` when the loader reports no snapshot and the fetch failed, `catalogue-warm` copy plus `state.offline.badge` when a snapshot served, and `state.offline.age` beyond 24 h.
+- Consumes: the manifest loader from #14 and the collection surface from #16. If #14 names its port differently, add one adapter in `pwa.svelte.ts` and record it in `docs/build/b8-verification.md`; do not change #14.
+
+- [ ] **Step 1 — RED.** E-PWA-01 copy: shell cached, no snapshot, offline reload → `state.offline.nocache` visible, no spinner node, no `role="alert"`, the one retry action disabled for 10 s after a failure. E-PWA-02: online visit, pack opened, offline reload → full collection, badge with the server's `generated` date, pack opens, `naturalWidth > 0` for cached images, progress intact, `page.clock` advanced 25 h → `state.offline.age` and no error chrome. E-PWA-03: a card whose derivative was never fetched → frame, name, printed text and foil present, the art window has a non-zero box and a background, no broken-image node.
+
+- [ ] **Step 2 — Verify red.** `npx playwright test --project=pwa tests/e2e/pwa/offline-copy.spec.ts` → FAIL (no copy yet).
+
+- [ ] **Step 3 — GREEN.** Wire the loader's two calls; render the badge as text plus date (never colour alone); announce `state.online.restored` once per transition through `#live-status`.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS. Record the three states' screenshots under `reports/`.
+
+- [ ] **Step 5 — Commit.** `feat(#19): speak the offline state in both languages`
+
+---
+
+### Task 20: A pack is never interrupted (blocked by #15)
+
+**Files:**
+- Modify: `tests/e2e/pwa/update.spec.ts`
+
+**Interfaces:**
+- Consumes: Task 15's registration; #15's pack surface (`data-pack-open` on the open surface, the reveal completion announcement).
+
+- [ ] **Step 1 — RED.** Add the row: open a pack, leave it mid-reveal, `deployBuildB`, wait for `waiting` → the pack's DOM node identity is unchanged (`evaluate` returns a marker attribute set before deploy), the reveal completes, `data-version` is still A, navigation count is 1, and the update row is visible but not activated.
+
+- [ ] **Step 2 — Verify.** Run the file. If it fails, the defect is in the reload path (Task 15), not the test: fix there and keep the row as the regression net.
+
+- [ ] **Step 3 — Verify green** on both Chromium projects (`chromium` and `pwa`).
+
+- [ ] **Step 4 — Commit.** `test(#19): a pack survives a build arriving mid-reveal`
+
+---
+
+### Task 21: Deploy order and precache completeness
+
+**Files:**
+- Modify: `scripts/deploy-ionos.sh`, `tests/unit/deploy-ionos.test.ts`
+
+**Interfaces:**
+- Produces: the script refuses a stage that lacks `sw.js`, `manifest.webmanifest` or `icons/`; asserts every `"url":"…"` in the staged `sw.js` exists in the stage; keeps `index.html` last and `sw.js` after all asset/metadata files; prints the rank order it will use.
+- Consumes: Task 11's build shape.
+
+- [ ] **Step 1 — RED.** New describe in `tests/unit/deploy-ionos.test.ts`: a fixture build without `sw.js` → `deploy-ionos: sw.js is missing from the stage`; a `sw.js` naming `assets/missing.js` → `precaches a file that is not in the stage`; a clean fixture → the printed plan lists `assets/*`, `fonts/*`, `icons/*`, `manifest.webmanifest`, then `sw.js`, then `index.html`, and no other order. Run: `npx vitest run --project unit tests/unit/deploy-ionos.test.ts` → FAIL (the script has no such check; the fixture also needs the three new paths).
+
+- [ ] **Step 2 — GREEN.** Extend the fixture's build emitter with `sw.js` (a literal manifest), `manifest.webmanifest` and one icon; add the three checks to the script after the existing manifest checks and before `write_plan`; keep the no-delete assertions untouched.
+
+- [ ] **Step 3 — Verify green.** Same command → PASS. Then run `sh scripts/deploy-ionos.sh --dry-run` on the real tree and paste the order.
+
+- [ ] **Step 4 — Commit.** `feat(#19): refuse a deploy whose worker names a file it does not ship`
+
+---
+
+### Task 22: Bundle and image-ledger budget gate
+
+**Files:**
+- Create: `scripts/budget-check.mjs`
+- Test: `tests/unit/budget-check.test.ts`
+
+**Interfaces:**
+- Produces: `node scripts/budget-check.mjs` → exit 0/1; checks JS gzip ≤ 100 000 (reports the 60 000 target), CSS gzip ≤ 30 000, `image-budgets.json` parity with `LIMITS`, and no `/photos/<original>`-shaped reference in `dist/**/*.{html,js,css}`.
+- Consumes: Task 1's budgets and the `reports/size.json` Task 11 writes.
+
+- [ ] **Step 1 — RED.** Fixture `reports/size.json` with a 101 000 B chunk → FAIL naming the file and the number; a 61 000 B chunk → PASS with the target printed as a warning; a `dist/assets/x.js` containing `"/photos/elsa-01.jpg"` → FAIL naming the file; a drifted `image-budgets.json` → FAIL naming the field.
+
+- [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/budget-check.test.ts` → FAIL.
+
+- [ ] **Step 3 — GREEN.** Implement the four checks; read `reports/size.json`'s `buildHash` and compare it with `dist/index.html`'s `data-version` so a stale report cannot pass.
+
+- [ ] **Step 4 — Verify green.** Same command → PASS; then `npm run build && node scripts/budget-check.mjs` on the real tree with the measured numbers pasted into the commit.
+
+- [ ] **Step 5 — Commit.** `feat(#19): gate the bundle bytes and the image ledger`
+
+---
+
+### Task 23: Wire gate 10 and the budget step
+
+**Files:**
+- Modify: `package.json`, `.github/gates.json`, `.github/workflows/ci.yml`
+
+**Interfaces:**
+- Produces: scripts `pwa:icons`, `gate:pwa` (`node scripts/pwa-gate.mjs && node scripts/manifest-check.mjs && playwright test --project=pwa`), `pregate:pwa` (`npm run build`), `pwa:e2e` (`playwright test --project=pwa`), `gate:budget`; a `pwa` CI job (install, `npx playwright install --with-deps chromium`, `npm run gate:pwa`, artifact upload) and a `Budget gate` step in `verify` after `Build`.
+- Consumes: Tasks 9, 10, 12, 22.
+
+- [ ] **Step 1 — RED.** Add the `pwa` job and the budget step, run `npm run ci:gates`. Expected: FAIL — `gate:pwa` has no script yet (the ratchet catches the missing script exactly as designed).
+
+- [ ] **Step 2 — GREEN.** Add the scripts; keep `pwa` and `budget` in `pending` with their issues (#19, #25). `ci:gates` passes because enforced gates are unchanged, and the new steps still run (a red step fails the PR, which is the point).
+
+- [ ] **Step 3 — Verify.** `npm run ci:gates && npm run verify` → PASS; paste both outputs.
+
+- [ ] **Step 4 — Seed the failure.** Rename `gate:pwa` for one run; `npm run ci:gates` must fail with `package.json has no script "gate:pwa"`. Restore.
+
+- [ ] **Step 5 — Commit.** `ci(#19): add the pwa job and the budget step, gates still pending`
+
+---
+
+### Task 24: Performance evidence for the four PWA rows
+
+**Files:**
+- Create: `tests/e2e/pwa/perf.spec.ts`
+- Create: `docs/build/b8-verification.md`
+
+**Interfaces:**
+- Consumes: Task 11's identity, Task 12's helpers, `docs/audits/perf-baseline.md`'s method.
+
+- [ ] **Step 1 — RED.** Three measurements: (a) `performance.getEntriesByType("resource")` contains no `sw.js` whose `startTime` is earlier than the buffered LCP entry's `startTime`; (b) a repeat visit offline issues zero shell requests and one navigation entry; (c) precache and worker bytes read from `node scripts/pwa-gate.mjs` output. Record the measured values.
+
+- [ ] **Step 2 — Verify red.** Run against the current build before the lazy registration (temporarily import `register.ts` statically): row (a) must fail. Restore.
+
+- [ ] **Step 3 — GREEN.** No code change if Task 15 is correct; the task is the evidence. If (a) fails, the registration moved earlier and must be deferred again.
+
+- [ ] **Step 4 — Write `docs/build/b8-verification.md`** with four tables: budgets (budget / measured / status), cache bounds (pool / measured / cap), the two off-budget rows left NOT ASSESSED (real-device cold boot, iOS eviction), and the commands that produced each number. A row without a measurement is `NOT ASSESSED`, never a pass.
+
+- [ ] **Step 5 — Commit.** `docs(#19): record the PWA performance evidence`
+
+---
+
+### Task 25: Standard-tier accessibility audit of the new surfaces
+
+**Files:**
+- Create: `tests/e2e/pwa/a11y.spec.ts`
+- Create: `docs/audits/a11y-pwa-surfaces.md`
+- Modify: `tests/e2e/pwa/support/sw.ts` (a `setPwaState(page, state)` helper that seeds the three rows)
+
+**Interfaces:**
+- Produces: axe rows E-AXE-11 (install row, visit 2), E-AXE-12 (update row, build B waiting), E-AXE-13 (offline badge warm) with tags `wcag2a wcag2aa wcag21a wcag21aa wcag22aa`; target-size ≥ 44 for every new control; focus ring ≥ 2 px and ≥ 3:1; focus returns from the iOS sheet; reduced motion leaves no animation on the rows; one polite announcement per transition.
+- Consumes: `tests/e2e/support/a11y.ts` helpers (import them into the `pwa` project rather than copying).
+
+- [ ] **Step 1 — RED.** Write the three rows and the four geometry/motion assertions. Run: `npx playwright test --project=pwa tests/e2e/pwa/a11y.spec.ts` → FAIL on the missing state helper, then on any real finding (record it before "fixing" anything).
+
+- [ ] **Step 2 — GREEN.** Implement `setPwaState`; fix findings in the component, never by widening the axe tag set or adding a baseline entry without a date, reason and issue.
+
+- [ ] **Step 3 — Verify.** Same command → PASS. Paste the violation counts (0 critical, 0 serious, 0 moderate).
+
+- [ ] **Step 4 — Write `docs/audits/a11y-pwa-surfaces.md`** with the scope, the measured rows, the commands, and a NOT ASSESSED register (screen reader pass, forced-colors, iOS assistive tech, the EN rows if #16 has not merged). No conformance claim beyond what was measured.
+
+- [ ] **Step 5 — Commit.** `docs(#19): audit the PWA surfaces against the Standard tier`
+
+---
+
+### Task 26: Verification, tracker and the gate flip
+
+**Files:**
+- Modify: `.github/gates.json`, `docs/build/b8-verification.md`, `docs/audits/a11y-pwa-surfaces.md`, `docs/test-plan.md` (§6.12 status note), `tests/e2e/README.md`
+
+**Interfaces:**
+- Consumes: every earlier task.
+
+- [ ] **Step 1 — Full local gate.** Run `npm run verify`, `npm run gate:pwa`, `npm run pwa:e2e`, `node scripts/budget-check.mjs`; paste each output with its counts. A red row stops the task.
+
+- [ ] **Step 2 — CI evidence.** Push, then `gh pr checks <n>` and the `pwa` job's run URL. The `pwa` gate flips from `pending` to `enforced` only when the `pwa` project is green on `ubuntu-latest`. If it is red for #127's font reason, keep it pending, name #127 in the PR, and do not flip it.
+
+- [ ] **Step 3 — Tracker.** Move the E-PWA rows out of the blocked table in `tests/e2e/README.md`; note in `docs/test-plan.md` §6.12 which rows now run and which stay release-checklist items; record the two deferred rows (real device, iOS eviction) in `docs/build/b8-verification.md`. File a follow-up for anything deferred with the evidence.
+
+- [ ] **Step 4 — PR.** Body: `Closes #19`, the merge gate (all named gates green, or the gate and issue that stays pending), the `budget` gate still pending on #25 with the unmeasured rows named, and the resolution table mapping each review finding to `file:line`, commit SHA and command output. Request `cs-devops-engineer` and `cs-accessibility-engineer`.
+
+- [ ] **Step 5 — Commit.** `docs(#19): verification record and gate flip`
+
+---
+
+## Self-Review
+
+- **Spec coverage.** ADR-0009 §1 scope: installable (Tasks 3, 10, 11, 17), offline shell (11, 12), offline collection snapshot (2, 13, 19), offline derivatives (14), update prompt (8, 15, 20), install offer (7, 17) — all covered. §4 cache schema and §9 admission: Tasks 1, 2, 4, 6, 14. §5 strategies: Task 5. §6 lifecycle: 11, 15. §7 taxonomy: 19 (cold/warm/stale/image-miss) plus `update-waiting` (17) and `online-restored` (19). §8 install: 7, 17. §9 privacy: 4, 14, 18. §10 degradation: 18 (quota path is the evictive insert in 6/14) and 19 (shell-cold). Performance rows: 9, 11, 22, 24. Deploy: 21. Gate 10 and #25: 23, 26. A11y Standard audit: 25.
+- **Wiring already in the tree.** `tests/unit/ci-gates.test.ts` and `scripts/ci-gates.mjs` need no change; `scripts/deploy-ionos.sh` already ranks `sw.js` at 98 and `index.html` at 99, so Task 21 adds the completeness checks rather than the order. `tests/e2e/support/a11y.ts` is reused, not copied, which keeps `jscpd` quiet.
+- **Interfaces named once.** `LIMITS`/`ceilingFor` (1) feed 4, 6, 14, 22; `dataCacheNames` (2) feeds 11, 13, 14, 18; `MANIFEST` (3) feeds 10, 11; `shouldCache` (4), `pickStrategy` (5), `planEvictions` (6) feed 14; `shouldReloadNow` (8) feeds 15; `KeyValueStore` (7) feeds 8. No later task re-declares an earlier name.
+- **Review Focus.** Each of the five lines names its task and test; none is left to a reviewer's memory.
+- **Deliberate deferrals.** Task 19 is blocked by #14/#16 and Task 20 by #15 because `App.svelte` still renders fixtures; the plan lands slices 1–2 first and says so. The live-response image ceilings inside gate 9 stay with #124; `budget` therefore stays `pending` and the unmeasured rows are named, not claimed.
