@@ -1001,11 +1001,11 @@ describe.runIf(phpAvailable)("parity with photos.php", () => {
  * `exif_read_data()` is optional; the manifest dims and the rendered pixels are not.
  */
 describe.runIf(phpAvailable)("EXIF orientation header parser", () => {
-  const orientationOf = (file: string): number => {
+  const orientationOf = (file: string, phpArgs: readonly string[] = ["-n"]): number => {
     const php = spawnSync(
       "php",
       [
-        "-n",
+        ...phpArgs,
         "-r",
         "define('PHOTO_NO_DISPATCH', true); require $argv[1]; fwrite(STDOUT, (string) exifOrientation($argv[2]));",
         PHOTOS_PHP,
@@ -1017,7 +1017,7 @@ describe.runIf(phpAvailable)("EXIF orientation header parser", () => {
     return Number(php.stdout.trim());
   };
 
-  it("reads the tag with no shared extension loaded", async () => {
+  it("reads the tag with no shared extension loaded, and answers the same when one is", async () => {
     const dir = join(tempRoot(), "orientation-parser");
     mkdirSync(dir, { recursive: true });
     const write = (name: string, bytes: Buffer): string => {
@@ -1026,18 +1026,31 @@ describe.runIf(phpAvailable)("EXIF orientation header parser", () => {
       return file;
     };
 
-    // Orientation 6 (stored 900×1200) and 8 (stored 1200×900): both are rotations.
-    expect(orientationOf(write("orientation-6.jpg", fixtures.rotated))).toBe(6);
     const turned = await gradient(1200, 900).jpeg({ quality: 85 }).withMetadata({ orientation: 8 }).toBuffer();
-    expect(orientationOf(write("orientation-8.jpg", turned))).toBe(8);
+    const cases: Array<[string, Buffer, number]> = [
+      // Orientation 6 (stored 900×1200) and 8 (stored 1200×900): both are rotations.
+      ["orientation-6.jpg", fixtures.rotated, 6],
+      ["orientation-8.jpg", turned, 8],
+      // An XMP APP1 may precede the Exif APP1 — keep walking instead of giving up.
+      ["xmp-first.jpg", withXmpFirst(fixtures.rotated), 6],
+      // Unreadable or absent orientation is 1, never a warning (warnings are exceptions).
+      ["truncated.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 0x45, 0x78]), 1],
+      ["no-exif.jpg", fixtures.landscape, 1],
+      ["alpha.png", fixtures.alpha, 1],
+    ];
 
-    // An XMP APP1 may precede the Exif APP1 — keep walking instead of giving up.
-    expect(orientationOf(write("xmp-first.jpg", withXmpFirst(fixtures.rotated)))).toBe(6);
-
-    // Unreadable or absent orientation is 1, never a warning (warnings are exceptions here).
-    expect(orientationOf(write("truncated.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 0x45, 0x78])))).toBe(1);
-    expect(orientationOf(write("no-exif.jpg", fixtures.landscape))).toBe(1);
-    expect(orientationOf(write("alpha.png", fixtures.alpha))).toBe(1);
+    // `-n` is the host whose ini never loads `exif`; the bare run is the one where the
+    // extension may answer first. The header parse is a fallback, not a second opinion:
+    // it may only run when the extension path yields no valid 1..8 answer, and both
+    // paths must publish the same number (#113, A1).
+    for (const [label, phpArgs] of [
+      ["no ini (-n)", ["-n"]],
+      ["host ini", []],
+    ] as const) {
+      for (const [name, bytes, expected] of cases) {
+        expect(orientationOf(write(name, bytes), phpArgs), `${name} (${label})`).toBe(expected);
+      }
+    }
   }, 60_000);
 });
 

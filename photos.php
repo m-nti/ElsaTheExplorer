@@ -1089,9 +1089,11 @@ function exifOrientation(string $path): int
         }
     }
 
-    // `exif` is a shared extension on Windows PHP builds and absent from a default
-    // ini: answering 1 there would publish swapped dims and render sideways (D7).
-    // The header parse is the fallback, not a second opinion (#113).
+    // `exif` is a shared extension on Windows PHP builds and missing from a default
+    // ini. When it is present but yields no valid 1..8 answer (a truncated or
+    // non-EXIF APP1), this bounded parse answers instead. One path, one answer: it is
+    // the fallback, never a second opinion — and answering 1 without it would publish
+    // swapped dims and render sideways (D7). Both paths are pinned in the test (#113, A1).
     return jpegExifOrientation($path);
 }
 
