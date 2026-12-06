@@ -18,9 +18,15 @@
 
   interface Props {
     model: CardFaceModel;
+    /**
+     * Opt-in keyboard tilt for the QA matrix only. The product card is not
+     * interactive until B6 adds the flip action; giving it `role="button"`
+     * without an action is a false affordance (review B-1).
+     */
+    keyboardTilt?: boolean;
   }
 
-  let { model }: Props = $props();
+  let { model, keyboardTilt = false }: Props = $props();
 
   const rarityClass = $derived(rarityRecipe({ rarity: model.rarity }));
   const titleId = $derived(`card-title-${model.id}`);
@@ -53,6 +59,8 @@
       ? event.currentTarget.getBoundingClientRect()
       : null;
     if (!bounds || bounds.width === 0 || bounds.height === 0) return;
+    // The pointer takes over from the keyboard rack; do not keep stale steps.
+    keyTiltSteps = 0;
     tiltTarget = tiltForPointer(
       (event.clientX - bounds.left) / bounds.width,
       (event.clientY - bounds.top) / bounds.height,
@@ -73,6 +81,23 @@
     keyTiltSteps = 0;
     tiltTarget = ZERO_TILT;
   }
+
+  /**
+   * The keyboard surface exists only in the QA matrix. Spreading the
+   * attributes keeps the static a11y checker from treating the product card
+   * as an interactive element, while the slice gets a real button with a real
+   * action (Enter/Space resets the tilt).
+   */
+  const interaction = $derived(
+    keyboardTilt
+      ? {
+          role: "button",
+          tabindex: 0,
+          "aria-labelledby": titleId,
+          onkeydown: handleKeydown,
+        }
+      : {},
+  );
 </script>
 
 <div class="card-shell">
@@ -80,12 +105,9 @@
     class="card-face {rarityClass}"
     data-rarity={model.rarity}
     data-render={mode}
-    role="button"
-    aria-labelledby={titleId}
-    tabindex="0"
+    {...interaction}
     style:--elsa-tilt-x={`${tilt.x}deg`}
     style:--elsa-tilt-y={`${tilt.y}deg`}
-    onkeydown={handleKeydown}
     onpointermove={handlePointerMove}
     onpointerleave={restTilt}
     onpointercancel={restTilt}

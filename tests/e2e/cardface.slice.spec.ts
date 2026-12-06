@@ -403,7 +403,7 @@ test("keyboard tilt: ↑↓ nudge the foil in 7° steps and leaving focus releas
 
   expect((await tilt()).x).toBe("0deg");
 
-  // ↑ tips the top toward the viewer one 7° step; the yaw stays at rest (←→ is card navigation).
+  // ↑ tips the top away from the viewer one 7° step; the yaw stays at rest (←→ is card navigation).
   await page.keyboard.press("ArrowUp");
   await expect.poll(async () => (await tilt()).x).toBe("7deg");
   await expect.poll(async () => (await tilt()).y).toBe("0deg");

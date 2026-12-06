@@ -348,7 +348,7 @@
         <div class="slice-cards">
           {#each cards as card (card.id)}
             <div class="slice-cell" data-slice-card={card.id}>
-              <CardFace model={card} />
+              <CardFace model={card} keyboardTilt />
             </div>
           {/each}
         </div>
