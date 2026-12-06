@@ -41,6 +41,10 @@
     "jscpd": "jscpd --config jscpd.json .",
     "ci:gates": "node scripts/ci-gates.mjs",
     "pwa:icons": "node scripts/pwa-icons.mjs",
+    "pregate:pwa": "npm run build",
+    "gate:pwa": "node scripts/pwa-gate.mjs && node scripts/manifest-check.mjs && playwright test --project=pwa",
+    "pwa:e2e": "playwright test --project=pwa",
+    "gate:budget": "node scripts/budget-check.mjs",
     "verify": "node scripts/verify.mjs",
     "lockfile:check": "npm ci --os=linux --cpu=x64 --dry-run --ignore-scripts --no-audit --no-fund && git diff --exit-code -- package-lock.json"
   },
