@@ -40,7 +40,7 @@
 <button
   class="seal"
   type="button"
-  aria-label={i18n.t("stage.seal.aria")}
+  aria-label={`${i18n.t("app.title")} ${i18n.t("stage.seal.edition")} — ${i18n.t("stage.seal.aria")}`}
   {disabled}
   onclick={onopen}
 >

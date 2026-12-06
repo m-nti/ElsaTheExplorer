@@ -30,6 +30,7 @@ import {
   resetTrigger,
   settleFiniteAnimations,
 } from "./support/app";
+import { mockCatalogue } from "./support/manifest";
 
 async function expectFocusInsideViewport(page: Page): Promise<void> {
   const geometry = await page.evaluate(() => {
@@ -73,6 +74,7 @@ test.describe("axe", () => {
   });
 
   test("E-AXE-03: the card dialog has no blocking violation", async ({ page }) => {
+    await mockCatalogue(page);
     await page.goto("/");
     await page.locator('[data-focus-id="elsa-01"]').click();
     await expect(cardDialog(page)).toBeVisible();
@@ -93,6 +95,7 @@ test.describe("axe", () => {
   });
 
   test("E-AXE-07/08: targets meet 44 px and focus is never obscured", async ({ page }) => {
+    await mockCatalogue(page);
     await page.goto("/");
 
     for (const target of await targetSizes(page)) {

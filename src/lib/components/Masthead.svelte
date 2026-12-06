@@ -47,7 +47,7 @@
         class:masthead__button--active={i18n.locale === "de"}
         type="button"
         lang="de"
-        aria-label={i18n.t("nav.lang.de.aria")}
+        aria-label={`${i18n.t("nav.lang.de")} — ${i18n.t("nav.lang.de.aria")}`}
         aria-pressed={i18n.locale === "de"}
         onclick={() => switchLocaleTo("de")}
       >
@@ -58,7 +58,7 @@
         class:masthead__button--active={i18n.locale === "en"}
         type="button"
         lang="en"
-        aria-label={i18n.t("nav.lang.en.aria")}
+        aria-label={`${i18n.t("nav.lang.en")} — ${i18n.t("nav.lang.en.aria")}`}
         aria-pressed={i18n.locale === "en"}
         onclick={() => switchLocaleTo("en")}
       >
@@ -69,7 +69,6 @@
     <button
       class="masthead__button"
       type="button"
-      aria-label={i18n.t("nav.sound.aria")}
       aria-pressed={!audio.muted}
       onclick={toggleSound}
     >
@@ -96,6 +95,9 @@
   }
 
   .masthead__wordmark {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--elsa-sizes-target);
     color: var(--elsa-colors-ink);
     font-family: var(--elsa-fonts-print);
     font-size: var(--elsa-font-sizes-xl);

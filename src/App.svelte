@@ -349,6 +349,9 @@
     top: var(--elsa-spacing-2);
     left: var(--elsa-spacing-2);
     z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--elsa-sizes-target);
     padding: var(--elsa-spacing-2) var(--elsa-spacing-4);
     border-radius: var(--elsa-radii-pill);
     background: var(--elsa-colors-surface-light);
