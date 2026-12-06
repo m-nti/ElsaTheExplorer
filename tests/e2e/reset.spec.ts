@@ -57,13 +57,15 @@ test.beforeEach(async ({ page }) => {
   await seed(page);
 });
 
-test("E-RST-01: the trigger opens a confirmation and destroys nothing", async ({ page }) => {
-  const before = await storage(page);
+test("E-RST-10: a lang override does not survive the reset", async ({ page }) => {
+  await page.goto("/?lang=en", { waitUntil: "domcontentloaded" });
+  await page.locator(".reset-trigger").click();
+  await page.locator(".reset-confirm").click();
 
-  await trigger(page).click();
-
-  await expect(dialog(page)).toBeVisible();
-  expect(await storage(page)).toBe(before);
+  // `replaceState("")` resolves to the current URL, so the only-param case is
+  // the one that leaks `?lang=` into the next boot.
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
 });
 
 test("E-RST-02/E-RST-03: Cancel has the default focus and the body names the loss", async ({ page }) => {

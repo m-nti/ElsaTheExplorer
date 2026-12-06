@@ -58,7 +58,7 @@
   }
 </script>
 
-<section class="collection" id="katalog" aria-labelledby="collection-title">
+<section class="collection" id="katalog" tabindex="-1" aria-labelledby="collection-title">
   <div class="collection__head">
     <h2 class="collection__title" id="collection-title">{i18n.t("catalogue.title")}</h2>
     <p class="collection__lede">{lede}</p>
