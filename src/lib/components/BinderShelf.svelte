@@ -214,6 +214,14 @@
     font-size: var(--elsa-font-sizes-sm);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .milestone {
+      transition:
+        border-color var(--elsa-dur-settle) var(--elsa-ease-out),
+        color var(--elsa-dur-settle) var(--elsa-ease-out);
+    }
+  }
+
   .collection__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--elsa-sizes-card-min), 1fr));

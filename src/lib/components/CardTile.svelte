@@ -24,15 +24,29 @@
   }: Props = $props();
 
   /** Copy-deck `tile.aria.open*`: the name and the state are both spoken. */
-  const label = $derived(
-    i18n.format(collected ? "tile.aria.open" : "tile.aria.open.unseen", {
-      number: tileNumberLabel(model.number),
-      name: model.name,
-    }),
-  );
   const state = $derived(
     i18n.t(collected ? "tile.state.collected" : "tile.state.unseen"),
   );
+  /**
+   * Visible labels are part of the accessible name (WCAG 2.5.3); they sit
+   * before the state word so the deck's state-last grammar survives.
+   */
+  const extras = $derived(
+    [chip ?? "", collected ? i18n.t("tile.badge.location") : "", isNew ? i18n.t("tile.badge.new") : ""]
+      .filter((part) => part !== "")
+      .join(", "),
+  );
+  const label = $derived.by(() => {
+    const base = i18n.format(collected ? "tile.aria.open" : "tile.aria.open.unseen", {
+      number: tileNumberLabel(model.number),
+      name: model.name,
+    });
+    if (extras === "") return base;
+    const suffix = `, ${state}`;
+    return base.endsWith(suffix)
+      ? `${base.slice(0, -suffix.length)}, ${extras}${suffix}`
+      : `${base}, ${extras}`;
+  });
   /** a11y-baseline M6: the photograph is described, not the fictional name alone. */
   const alt = $derived(
     tileAlt(model.photo, i18n.format("card.image.alt", { name: model.name })),
@@ -63,18 +77,18 @@
     />
   </span>
   <span class="tile__name">{model.name}</span>
+  {#if chip !== null}
+    <span class="tile__chip" title={chip}>{chip}</span>
+  {/if}
   <span class="tile__meta">
-    <span class="tile__state">{state}</span>
     {#if collected}
       <span class="tile__badge">{i18n.t("tile.badge.location")}</span>
     {/if}
     {#if isNew}
       <span class="tile__new">{i18n.t("tile.badge.new")}</span>
     {/if}
+    <span class="tile__state">{state}</span>
   </span>
-  {#if chip !== null}
-    <span class="tile__chip" title={chip}>{chip}</span>
-  {/if}
 </button>
 
 <style>
@@ -89,6 +103,15 @@
     color: var(--elsa-colors-ink);
     font-family: var(--elsa-fonts-body);
     text-align: left;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tile {
+      transition:
+        border-color var(--elsa-dur-settle) var(--elsa-ease-out),
+        box-shadow var(--elsa-dur-settle) var(--elsa-ease-out),
+        background-color var(--elsa-dur-settle) var(--elsa-ease-out);
+    }
   }
 
   .tile:hover {

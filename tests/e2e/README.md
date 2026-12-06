@@ -50,7 +50,8 @@ npm run axe                     # Chromium only, a11y.axe.spec.ts
 | `reduced-motion.spec.ts` | E-RM-02, 03, 05 (reset announcement), 08, 09 |
 | `focus-return.spec.ts` | E-FOC-01/02/03/06/07/08 in `focus-return.spec.ts` and `reset.spec.ts`; E-FOC-10/11 in `reset.spec.ts`; E-FOC-15 here |
 | `overflow.spec.ts` | E-OVF-01, 02, 03, 04, 05 (200 % = 640 CSS px at DPR 2), 07, 08, 09, 12 |
-| `a11y.axe.spec.ts` | E-AXE-01 (**DE only**; EN needs the language switch, #16), 03, 04, 06, 07, 08 |
+| `a11y.axe.spec.ts` | E-AXE-01 (**DE only**; EN needs the language switch, #16), 03, 04, 06, 07, 08, 14 (binder, **DE only**) |
+| `binder.spec.ts` | B5 collection: flat default, rooms in canonical order, derived counts, tile states, frame/chase/chip, toggle announcement, roving grid, milestone journey, reduced motion, overflow, structure |
 | `lcp.spec.ts` | E-DLV-02, 09, 10, 16 (pre-existing) |
 | `reset.spec.ts` | E-RST-01…10 (pre-existing) |
 | `binder-alt.spec.ts` | tile alt text and state name (pre-existing) |

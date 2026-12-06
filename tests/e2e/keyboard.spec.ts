@@ -68,7 +68,7 @@ test.describe("keyboard-only", () => {
       "Ein Pack Elsa-Karten öffnen — Elsa the Explorer, 1. Auflage",
       "Alle Karten",
       "Nach Räumen",
-      "Karte 01 öffnen: Blickkontakt-Expertin, noch nicht gesammelt",
+      "Karte 01 öffnen: Blickkontakt-Expertin, aus: Porträtsaal, noch nicht gesammelt",
       "Von vorn",
     ]);
     expect(stops[6]?.id).toBe(CTA_ID);

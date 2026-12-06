@@ -112,7 +112,10 @@ test("the toggle swaps the view, announces once and keeps the focus on the press
   await expect(all).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#live-status")).toHaveText("");
 
-  await rooms.click();
+  // Keyboard activation, not a pointer click: WebKit does not focus a button on
+  // a pointer click, so the pointer path cannot prove the focus contract there.
+  await rooms.focus();
+  await page.keyboard.press("Enter");
 
   await expect(rooms).toHaveAttribute("aria-pressed", "true");
   await expect(all).toHaveAttribute("aria-pressed", "false");
@@ -120,7 +123,8 @@ test("the toggle swaps the view, announces once and keeps the focus on the press
   await expect(rooms).toBeFocused();
   await expect(page.locator("#live-status")).toHaveText("Nach Räumen sortiert.");
 
-  await all.click();
+  await all.focus();
+  await page.keyboard.press("Enter");
 
   await expect(all).toBeFocused();
   await expect(page.locator("#live-status")).toHaveText("Alle Karten.");
@@ -160,4 +164,109 @@ test("arrows pressed on the toggle do not move grid focus", async ({ page }) => 
   await rooms.focus();
   await page.keyboard.press("ArrowRight");
   await expect(rooms).toBeFocused();
+});
+
+test("collecting a room's last card fires the completion once and survives a reload", async ({
+  page,
+}) => {
+  await page.goto("/?binder=fixture");
+  await page.locator('[data-focus-id="elsa-02"]').click();
+  await page.keyboard.press("Escape");
+
+  // The room completion and the 25 % milestone land in the same settle, so the
+  // milestone is the region's last line; the frame and the count carry the room.
+  await expect(page.locator("#live-status")).toHaveText(
+    "Sammlung: 25 Prozent geschafft — das Türschild ist vergoldet.",
+  );
+  await showRooms(page);
+  const row = page.locator("section.shelf", { hasText: "Der Ruhesaal" });
+  await expect(row.locator(".tile--gilt")).toHaveCount(1);
+  await expect(row).toContainText("1 von 1 gesammelt");
+  const written = await page.evaluate(() => localStorage.getItem("lucky-elsa.sets.v1"));
+  expect(JSON.parse(written!)["nap-wing"].memberCount).toBe(1);
+
+  await page.reload();
+  await expect(page.locator(".tile--gilt")).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem("lucky-elsa.sets.v1"))).toBe(written);
+});
+
+test("a second visit with complete snapshots is silent and writes nothing", async ({ page }) => {
+  // The first load is the transaction that completes both rooms: elsa-02 closes
+  // nap-wing, elsa-01 closes portrait-room. It writes sets.v1 and speaks. The
+  // ghost id proves the count is derived from manifest membership, not seen.size.
+  await seedCollection(page, {
+    "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-01","elsa-02","ghost"]}',
+    "lucky-elsa.flags.v1":
+      '{"milestones":["25","50"],"lastManifestStamp":"s","diploma":null,"masterIndex":false}',
+  });
+  await expect(page.locator("#katalog .collection__count")).toHaveText(
+    "Du hast 2 von 4 gesammelt.",
+  );
+  const afterFirst = await page.evaluate(() => localStorage.getItem("lucky-elsa.sets.v1"));
+  expect(Object.keys(JSON.parse(afterFirst!)).sort()).toEqual(["nap-wing", "portrait-room"]);
+
+  // The second load finds snapshots for the current manifest: no completion, no
+  // milestone (both acked), so nothing is written and nothing is said.
+  await page.reload();
+
+  await expect(page.locator("#katalog .collection__count")).toHaveText(
+    "Du hast 2 von 4 gesammelt.",
+  );
+  await expect(page.locator("#live-status")).toHaveText("");
+  await expect(page.locator(".milestone")).toHaveText([
+    "Türschild vergoldet",
+    "Leselampe angezündet",
+  ]);
+  expect(await page.evaluate(() => localStorage.getItem("lucky-elsa.sets.v1"))).toBe(afterFirst);
+  const flags = await page.evaluate(() => localStorage.getItem("lucky-elsa.flags.v1"));
+  expect(JSON.parse(flags!).milestones).toEqual(["25", "50"]);
+});
+
+test("reduced motion keeps every state and drops the transitions", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?binder=fixture");
+  await page.locator('[data-focus-id="elsa-02"]').click();
+  await page.keyboard.press("Escape");
+  const duration = await page
+    .locator(".tile--gilt")
+    .evaluate((element) => getComputedStyle(element).transitionDuration);
+  expect(duration).toBe("0s");
+  await expect(page.locator("#live-status")).toHaveText(
+    "Sammlung: 25 Prozent geschafft — das Türschild ist vergoldet.",
+  );
+});
+
+test("no horizontal overflow at 320 and 1280 px", async ({ page }) => {
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?binder=fixture");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  }
+});
+
+test("the rooms view exposes a structure a screen reader can walk", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  await expect(page.locator("#katalog")).toHaveAttribute("aria-labelledby", "collection-title");
+  await showRooms(page);
+  await expect(page.getByRole("group", { name: "Die Sammlung nach Räumen" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Ansicht" })).toBeVisible();
+
+  const rows = page.locator("section.shelf");
+  for (let index = 0; index < (await rows.count()); index += 1) {
+    const row = rows.nth(index);
+    const id = await row.locator("h3").getAttribute("id");
+    await expect(row).toHaveAttribute("aria-labelledby", id!);
+    await expect(row.locator("ul")).toHaveAttribute(
+      "aria-label",
+      /^\S.*: \d+ von \d+ gesammelt$/,
+    );
+    for (const tile of await row.locator("button.tile").all()) {
+      await expect(tile).toHaveAttribute(
+        "aria-label",
+        /^Karte \d+ öffnen: .+, (gesammelt|noch nicht gesammelt)$/,
+      );
+    }
+  }
 });
