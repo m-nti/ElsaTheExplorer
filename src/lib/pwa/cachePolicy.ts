@@ -168,3 +168,79 @@ export function shouldCache(
 
   return { kind: "store", pool: poolFor(rendition), bytes };
 }
+
+// ---------------------------------------------------------------------------
+// Task 5 — resource routing and the cache key.
+// ---------------------------------------------------------------------------
+
+export type Strategy =
+  | { readonly kind: "precache" }
+  | { readonly kind: "derivative" }
+  | { readonly kind: "network-first"; readonly deadlineMs: 2500 }
+  | { readonly kind: "stale-while-revalidate" }
+  | { readonly kind: "pass-through"; readonly reason: "unlisted" | "no-snapshot" }
+  | {
+      readonly kind: "not-intercepted";
+      readonly reason: "download" | "view" | "capabilities" | "thumb";
+    };
+
+const PRECACHE_PATH =
+  /^\/(?:assets\/[^/]+-[A-Za-z0-9_-]+\.(?:js|css)|fonts\/[^/]+\.woff2|icons\/[^/]+|manifest\.webmanifest)$/;
+
+function neverCachedReason(url: URL): "download" | "view" | "capabilities" | "thumb" | null {
+  for (const key of NEVER_CACHED_QUERY_KEYS) {
+    if (url.searchParams.has(key)) return key;
+  }
+  return null;
+}
+
+/** The one snapshot key: the endpoint ignores every parameter but `list`. */
+export function normalizeCatalogueKey(url: string): string {
+  const relative = !/^[a-z][a-z0-9+.-]*:/i.test(url);
+  const parsed = parseUrl(relative ? `http://elsa.local${url}` : url);
+  if (parsed === null) return url;
+  if (!parsed.searchParams.has("list")) return url;
+  const normalized = `${parsed.pathname}?list=1`;
+  return relative ? normalized : `${parsed.origin}${normalized}`;
+}
+
+/** Derivative URLs keep their full URL: `format=jpeg` and `format=webp` differ. */
+export function cacheKey(url: string): string {
+  const relative = !/^[a-z][a-z0-9+.-]*:/i.test(url);
+  const parsed = parseUrl(relative ? `http://elsa.local${url}` : url);
+  if (parsed !== null && parsed.pathname === "/photos.php" && parsed.searchParams.has("list")) {
+    return normalizeCatalogueKey(url);
+  }
+  return url;
+}
+
+export function pickStrategy(
+  url: string,
+  mode: string | undefined,
+  hasSnapshot: boolean,
+  origin?: string,
+): Strategy {
+  const parsed = parseUrl(url);
+  if (parsed === null) return { kind: "pass-through", reason: "unlisted" };
+  if (origin !== undefined && parsed.origin !== origin) {
+    return { kind: "pass-through", reason: "unlisted" };
+  }
+
+  if (mode === "navigate") return { kind: "precache" };
+  if (PRECACHE_PATH.test(parsed.pathname)) return { kind: "precache" };
+
+  if (isDerivativeUrl(url)) return { kind: "derivative" };
+
+  if (parsed.pathname === "/photos.php" && parsed.searchParams.has("list")) {
+    return hasSnapshot
+      ? { kind: "network-first", deadlineMs: 2500 }
+      : { kind: "pass-through", reason: "no-snapshot" };
+  }
+
+  const neverCached = neverCachedReason(parsed);
+  if (neverCached !== null) return { kind: "not-intercepted", reason: neverCached };
+
+  if (parsed.pathname === "/photos.json") return { kind: "stale-while-revalidate" };
+
+  return { kind: "pass-through", reason: "unlisted" };
+}

@@ -7,7 +7,10 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  cacheKey,
   isDerivativeUrl,
+  normalizeCatalogueKey,
+  pickStrategy,
   shouldCache,
   type RequestMeta,
   type ResponseMeta,
@@ -156,5 +159,92 @@ describe("derivative admission", () => {
     ]) {
       expect(isDerivativeUrl(url)).toBe(false);
     }
+  });
+});
+
+describe("resource routing and the cache key", () => {
+  it.each([
+    ["/", "navigate", "/", { kind: "precache" }],
+    ["/assets/index-abc123.js", undefined, undefined, { kind: "precache" }],
+    ["/assets/index-abc123.css", undefined, undefined, { kind: "precache" }],
+    ["/fonts/chivo-latin.woff2", undefined, undefined, { kind: "precache" }],
+    ["/icons/icon-192.png", undefined, undefined, { kind: "precache" }],
+    ["/manifest.webmanifest", undefined, undefined, { kind: "precache" }],
+    [
+      "/photos.php?image=a.jpg&size=tile&format=webp&v=1",
+      undefined,
+      undefined,
+      { kind: "derivative" },
+    ],
+    ["/photos/thumbs/a.jpg", undefined, undefined, { kind: "derivative" }],
+    ["/photos/derived/tile/a.webp", undefined, undefined, { kind: "derivative" }],
+    [
+      "/photos/derived/original/a.jpg",
+      undefined,
+      undefined,
+      { kind: "pass-through", reason: "unlisted" },
+    ],
+    [
+      "/photos/derived/download/a.webp",
+      undefined,
+      undefined,
+      { kind: "pass-through", reason: "unlisted" },
+    ],
+    [
+      "/photos.php?list=1&ts=9",
+      undefined,
+      true,
+      { kind: "network-first", deadlineMs: 2500 },
+    ],
+    ["/photos.php?list=1", undefined, false, { kind: "pass-through", reason: "no-snapshot" }],
+    ["/photos.json", undefined, undefined, { kind: "stale-while-revalidate" }],
+    [
+      "/photos.php?download=a.jpg",
+      undefined,
+      undefined,
+      { kind: "not-intercepted", reason: "download" },
+    ],
+    [
+      "/photos.php?view=a.jpg",
+      undefined,
+      undefined,
+      { kind: "not-intercepted", reason: "view" },
+    ],
+    [
+      "/photos.php?capabilities=1",
+      undefined,
+      undefined,
+      { kind: "not-intercepted", reason: "capabilities" },
+    ],
+    [
+      "/photos.php?thumb=a.jpg",
+      undefined,
+      undefined,
+      { kind: "not-intercepted", reason: "thumb" },
+    ],
+    ["/api/other", undefined, undefined, { kind: "pass-through", reason: "unlisted" }],
+  ])("%s routes to %o", (url, mode, hasSnapshot, expected) => {
+    const origin = "https://elsa.test";
+    expect(pickStrategy(`${origin}${url}`, mode, Boolean(hasSnapshot), origin)).toEqual(expected);
+  });
+
+  it("drops only the ignorable params from the snapshot key", () => {
+    expect(normalizeCatalogueKey("/photos.php?list=1&ts=99&_=3")).toBe("/photos.php?list=1");
+    expect(normalizeCatalogueKey("https://elsa.test/photos.php?list=1&ts=99")).toBe(
+      "https://elsa.test/photos.php?list=1",
+    );
+  });
+
+  it("keeps jpeg and webp bytes apart", () => {
+    const jpeg = "/photos.php?image=a.jpg&size=detail&format=jpeg&v=1";
+    const webp = "/photos.php?image=a.jpg&size=detail&format=webp&v=1";
+    expect(cacheKey(jpeg)).toBe(jpeg);
+    expect(cacheKey(webp)).toBe(webp);
+    expect(cacheKey(jpeg)).not.toBe(cacheKey(webp));
+  });
+
+  it("keeps everything but the catalogue URL unchanged as a cache key", () => {
+    expect(cacheKey("/photos/thumbs/a.jpg")).toBe("/photos/thumbs/a.jpg");
+    expect(cacheKey("/photos.php?list=1&ts=2")).toBe("/photos.php?list=1");
   });
 });
