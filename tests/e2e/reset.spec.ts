@@ -194,6 +194,34 @@ test("E-RST-07: a reload after the reset stays reset", async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem("another.tool.key"))).toBe("not ours");
 });
 
+test("E-RST-05/E-RST-11: reset clears room snapshots, milestones and the frames they unlocked", async ({
+  page,
+}) => {
+  await page.goto("/?binder=fixture");
+  await page.evaluate(() => {
+    localStorage.setItem("lucky-elsa.lang.v2", '{"v":2,"data":"de"}');
+    localStorage.setItem("lucky-elsa.seen.v2", '{"v":2,"data":["elsa-02"]}');
+    localStorage.setItem(
+      "lucky-elsa.sets.v1",
+      '{"nap-wing":{"completedAt":"2026-12-06T10:00:00.000Z","memberCount":1,"manifestStamp":"s"}}',
+    );
+    localStorage.setItem(
+      "lucky-elsa.flags.v1",
+      '{"milestones":["25"],"lastManifestStamp":"s","diploma":null,"masterIndex":false}',
+    );
+  });
+  await page.reload();
+  await expect(page.locator(".tile--gilt")).toHaveCount(1);
+
+  await trigger(page).click();
+  await confirm(page).click();
+
+  await expect(dialog(page)).toBeHidden();
+  expect(await luckyKeys(page)).toEqual([]);
+  await expect(page.locator(".tile--gilt")).toHaveCount(0);
+  await expect(page.locator(".milestone")).toHaveCount(0);
+});
+
 test("E-RST-09: no keyboard shortcut triggers the reset", async ({ page }) => {
   const before = await storage(page);
   await page.locator("body").click();

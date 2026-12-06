@@ -19,46 +19,6 @@ export const RESET_DIALOG = "dialog.reset-sheet[open]";
 export const TILE_WEBP_CEILING = 36_000;
 export const TILE_JPEG_CEILING = 55_000;
 
-export interface CardFixture {
-  readonly id: string;
-  readonly name: string;
-  readonly rarity: "common" | "rare" | "holo";
-  readonly alt: string;
-}
-
-/** Mirrors the fixture set in `src/App.svelte`; the DOM is authoritative at run time. */
-export const CARD_ONE: CardFixture = {
-  id: "elsa-01",
-  name: "Blickkontakt-Expertin",
-  rarity: "holo",
-  alt: "Elsa schläft zusammengerollt auf einer grünen Decke.",
-};
-export const CARD_TWO: CardFixture = {
-  id: "elsa-02",
-  name: "Deckenhöhlen-Späherin",
-  rarity: "rare",
-  alt: "Elsa blickt unter einer Decke hervor.",
-};
-export const CARD_THREE: CardFixture = {
-  id: "elsa-03",
-  name: "Fensterbank-Strategin",
-  rarity: "common",
-  alt: "Elsa sitzt auf der Fensterbank und schaut hinaus.",
-};
-export const CARD_FOUR: CardFixture = {
-  id: "elsa-04",
-  name: "Abfahrtsaal-Kundschafterin",
-  rarity: "rare",
-  alt: "Elsa sitzt im Auto und legt die Nase an die Scheibe.",
-};
-
-export const CARDS: readonly [CardFixture, CardFixture, CardFixture, CardFixture] = [
-  CARD_ONE,
-  CARD_TWO,
-  CARD_THREE,
-  CARD_FOUR,
-];
-
 export const tile = (page: Page, id: string) => page.locator(`[data-focus-id="${id}"]`);
 export const cardDialog = (page: Page) => page.locator(CARD_DIALOG);
 export const resetDialog = (page: Page) => page.locator(RESET_DIALOG);
@@ -145,13 +105,18 @@ export async function expectImagesWithinTileBudget(
   // per step keeps this deterministic without a sleep (same technique as lcp).
   await page.evaluate(async () => {
     const step = window.innerHeight;
-    for (let y = 0; y < document.body.scrollHeight; y += step) {
+    const nextFrame = (): Promise<void> =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
       window.scrollTo(0, y);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await nextFrame();
     }
-    window.scrollTo(0, 0);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await nextFrame();
   });
   await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   const renderedUrls = await page
     .locator("img")
     .evaluateAll((images) =>
@@ -253,3 +218,20 @@ export async function settleFiniteAnimations(page: Page): Promise<void> {
     )
     .toBe(0);
 }
+
+/**
+ * Seed collection keys, then reload so boot hydration reads them. The default
+ * URL is the binder fixture; the axe scan passes its own `?new=` variant.
+ */
+export async function seedCollection(
+  page: Page,
+  entries: Readonly<Record<string, string>>,
+  url = "/?binder=fixture",
+): Promise<void> {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.evaluate((values) => {
+    for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
+  }, entries);
+  await page.reload({ waitUntil: "domcontentloaded" });
+}
+

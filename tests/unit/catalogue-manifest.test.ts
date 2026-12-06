@@ -59,6 +59,8 @@ describe("normalizeCatalogue", () => {
       focus: null,
       renderable: true,
       demo: false,
+      set: null,
+      chase: false,
     });
   });
 

@@ -33,12 +33,51 @@ export type MessageKey =
   | "zuwachs.line"
   | "zuwachs.line.one"
   | "state.loading.stage"
+  | "state.loading.grid"
   | "state.empty.count"
   | "state.empty.owner"
   | "card.serial"
   | "card.image.alt"
+  | "card.rarity.common"
+  | "card.rarity.rare"
+  | "card.rarity.holo"
   | "catalogue.title"
   | "catalogue.lede"
+  | "catalogue.lede.rooms"
+  | "nav.view.group"
+  | "nav.view.all"
+  | "nav.view.rooms"
+  | "view.announce.rooms"
+  | "view.announce.all"
+  | "grid.aria"
+  | "grid.aria.rooms"
+  | "tile.badge.location"
+  | "tile.badge.new"
+  | "set.name.nap-wing"
+  | "set.name.garden-annex"
+  | "set.name.departure-hall"
+  | "set.name.ball-room"
+  | "set.name.portrait-room"
+  | "set.name.guard-room"
+  | "set.name.new-acquisitions"
+  | "set.chip.nap-wing"
+  | "set.chip.garden-annex"
+  | "set.chip.departure-hall"
+  | "set.chip.ball-room"
+  | "set.chip.portrait-room"
+  | "set.chip.guard-room"
+  | "milestone.25.label"
+  | "milestone.50.label"
+  | "milestone.75.label"
+  | "outfit.25"
+  | "outfit.50"
+  | "outfit.75"
+  | "set.progress.line"
+  | "set.row.aria"
+  | "set.complete.announce"
+  | "set.complete.note"
+  | "catalogue.milestone"
+  | "card.set.chip"
   | "nav.catalogue"
   | "nav.close.card"
   | "nav.close.pack"
@@ -102,13 +141,52 @@ const DE: Dictionary = {
   "zuwachs.line": "{n} neue Schmuckstücke sind da!",
   "zuwachs.line.one": "1 neues Schmuckstück ist da!",
   "state.loading.stage": "Karten werden gesucht",
+  "state.loading.grid": "Karten werden geladen.",
   "state.empty.count": "Leer, aber bereit",
   "state.empty.owner":
     "Noch keine Karten. Leg Elsa-Fotos in den Ordner photos und führe dann npm run photos aus.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
+  "card.rarity.common": "Häufig",
+  "card.rarity.rare": "Selten",
+  "card.rarity.holo": "Holo-Pracht",
   "catalogue.title": "Die Sammlung",
   "catalogue.lede": "Jedes Schmuckstück, das es gibt — öffne eines für die ganze Geschichte.",
+  "catalogue.lede.rooms": "Die Sammlung nach Räumen. Jeder Raum wächst für sich, in Ruhe.",
+  "nav.view.group": "Ansicht",
+  "nav.view.all": "Alle Karten",
+  "nav.view.rooms": "Nach Räumen",
+  "view.announce.rooms": "Nach Räumen sortiert.",
+  "view.announce.all": "Alle Karten.",
+  "grid.aria": "Alle Karten von Elsa",
+  "grid.aria.rooms": "Die Sammlung nach Räumen",
+  "tile.badge.location": "In der Sammlung",
+  "tile.badge.new": "NEU",
+  "set.name.nap-wing": "Der Ruhesaal · The Nap Wing",
+  "set.name.garden-annex": "Außenstelle Garten · The Garden Annex",
+  "set.name.departure-hall": "Der Abfahrtsaal · The Departure Hall",
+  "set.name.ball-room": "Der Ballsaal · The Ball Room",
+  "set.name.portrait-room": "Der Porträtsaal · The Portrait Room",
+  "set.name.guard-room": "Der Wachsaal · The Guard Room",
+  "set.name.new-acquisitions": "Neuzugänge · New Acquisitions",
+  "set.chip.nap-wing": "Ruhesaal",
+  "set.chip.garden-annex": "Außenstelle Garten",
+  "set.chip.departure-hall": "Abfahrtsaal",
+  "set.chip.ball-room": "Ballsaal",
+  "set.chip.portrait-room": "Porträtsaal",
+  "set.chip.guard-room": "Wachsaal",
+  "milestone.25.label": "Türschild vergoldet",
+  "milestone.50.label": "Leselampe angezündet",
+  "milestone.75.label": "Samtband gespannt",
+  "outfit.25": "das Türschild ist vergoldet",
+  "outfit.50": "die Leselampe ist angezündet",
+  "outfit.75": "das Samtband ist gespannt",
+  "set.progress.line": "{n} von {total} gesammelt",
+  "set.row.aria": "{set}: {n} von {total} gesammelt",
+  "set.complete.announce": "{set} ist komplett. Alle da.",
+  "set.complete.note": "Der Rahmen leuchtet, als hätte er gewartet!",
+  "catalogue.milestone": "Sammlung: {pct} Prozent geschafft — {outfit}.",
+  "card.set.chip": "aus: {set}",
   "nav.catalogue": "Zur Sammlung",
   "nav.close.card": "Diese Karte schließen",
   "nav.close.pack": "Pack schließen",
@@ -172,13 +250,53 @@ const EN: Dictionary = {
   "zuwachs.line": "{n} new treasures have arrived!",
   "zuwachs.line.one": "1 new treasure has arrived!",
   "state.loading.stage": "Finding the cards",
+  "state.loading.grid": "Loading cards.",
   "state.empty.count": "Empty, but ready",
   "state.empty.owner":
     "No cards yet. Put Elsa's photos in the photos folder, then run npm run photos.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
+  "card.rarity.common": "Common",
+  "card.rarity.rare": "Rare",
+  "card.rarity.holo": "Holo glory",
   "catalogue.title": "The Collection",
   "catalogue.lede": "Every treasure there is — open one for the whole story.",
+  "catalogue.lede.rooms":
+    "The collection by room. Every room grows on its own, in its own time.",
+  "nav.view.group": "View",
+  "nav.view.all": "All cards",
+  "nav.view.rooms": "By room",
+  "view.announce.rooms": "Grouped by room.",
+  "view.announce.all": "All cards.",
+  "grid.aria": "All cards of Elsa",
+  "grid.aria.rooms": "The collection by room",
+  "tile.badge.location": "In the collection",
+  "tile.badge.new": "NEW",
+  "set.name.nap-wing": "The Nap Wing · Der Ruhesaal",
+  "set.name.garden-annex": "The Garden Annex · Außenstelle Garten",
+  "set.name.departure-hall": "The Departure Hall · Der Abfahrtsaal",
+  "set.name.ball-room": "The Ball Room · Der Ballsaal",
+  "set.name.portrait-room": "The Portrait Room · Der Porträtsaal",
+  "set.name.guard-room": "The Guard Room · Der Wachsaal",
+  "set.name.new-acquisitions": "New Acquisitions · Neuzugänge",
+  "set.chip.nap-wing": "Nap Wing",
+  "set.chip.garden-annex": "Garden Annex",
+  "set.chip.departure-hall": "Departure Hall",
+  "set.chip.ball-room": "Ball Room",
+  "set.chip.portrait-room": "Portrait Room",
+  "set.chip.guard-room": "Guard Room",
+  "milestone.25.label": "Door sign gilded",
+  "milestone.50.label": "Reading lamp lit",
+  "milestone.75.label": "Velvet rope strung",
+  "outfit.25": "the door sign is gilded",
+  "outfit.50": "the reading lamp is lit",
+  "outfit.75": "the velvet rope is strung",
+  "set.progress.line": "{n} of {total} collected",
+  "set.row.aria": "{set}: {n} of {total} collected",
+  "set.complete.announce": "{set} is complete. All present.",
+  "set.complete.note": "The frame is glowing, as if it had been waiting!",
+  "catalogue.milestone": "Collection: {pct} per cent done — {outfit}.",
+  "card.set.chip": "from: {set}",
   "nav.catalogue": "To the collection",
   "nav.close.card": "Close this card",
   "nav.close.pack": "Close pack",

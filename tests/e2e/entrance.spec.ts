@@ -143,7 +143,7 @@ test("collecting a new card clears the Zuwachs line", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.locator(".line__zuwachs")).toBeVisible();
-  await page.locator('[data-focus-id="elsa-01"]').click();
+  await page.locator('[data-focus-id="fx-03"]').click();
   await expect(page.locator("dialog[open]")).toBeVisible();
   // The line stays in the flow to reserve its height (CLS 0) and hides its text.
   await expect(page.locator(".line__zuwachs")).toBeHidden();

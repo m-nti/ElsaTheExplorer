@@ -28,6 +28,7 @@ import {
   cardDialog,
   resetDialog,
   resetTrigger,
+  seedCollection,
   settleFiniteAnimations,
 } from "./support/app";
 import { mockCatalogue } from "./support/manifest";
@@ -79,7 +80,7 @@ test.describe("axe", () => {
   test("E-AXE-03: the card dialog has no blocking violation", async ({ page }) => {
     await mockCatalogue(page);
     await page.goto("/");
-    await page.locator('[data-focus-id="elsa-01"]').click();
+    await page.locator("#katalog .tile").first().click();
     await expect(cardDialog(page)).toBeVisible();
     await settleFiniteAnimations(page);
 
@@ -135,7 +136,7 @@ test.describe("axe", () => {
       await expectFocusInsideViewport(page);
     }
 
-    await page.locator('[data-focus-id="elsa-01"]').click();
+    await page.locator("#katalog .tile").first().click();
     await expect(cardDialog(page)).toBeVisible();
     await settleFiniteAnimations(page);
     for (const target of await cardDialog(page).getByRole("button").evaluateAll((buttons) =>
@@ -163,5 +164,42 @@ test.describe("axe", () => {
       expect(target.width, `${target.label}: width`).toBeGreaterThanOrEqual(44);
       expect(target.height, `${target.label}: height`).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  test("E-AXE-14: the collection (binder), DE only, has no blocking violation in either view", async ({
+    page,
+  }) => {
+    // elsa-01 collected → the "In der Sammlung" badge, and portrait-room (its only
+    // member) complete → the gilt frame + set.complete.note. elsa-04 arrives as new
+    // → the NEU chip. Seen and settled on a real surface, not the 0-of-4 default.
+    await seedCollection(
+      page,
+      { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-01"]}' },
+      "/?binder=fixture&new=elsa-04",
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await settleFiniteAnimations(page);
+
+    // The default view: the collected tile's badge and gilt rim, the NEU chip, and
+    // the unseen tiles' dashed state.
+    await expect(page.locator('[data-focus-id="elsa-01"] .tile__badge')).toHaveText(
+      "In der Sammlung",
+    );
+    await expect(page.locator('[data-focus-id="elsa-04"] .tile__new')).toHaveText("NEU");
+    const flat = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(flat.violations))).toEqual([]);
+    expect(flat.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
+
+    // The rooms view: row headers, progress lines, the completed room's frame and note.
+    await page.getByRole("button", { name: "Nach Räumen", exact: true }).click();
+    await settleFiniteAnimations(page);
+    const portrait = page.locator("section.shelf", { hasText: "Der Porträtsaal" });
+    await expect(portrait.locator(".tile--gilt")).toHaveCount(1);
+    await expect(
+      page.locator("section.shelf", { hasText: "Der Ruhesaal" }).locator(".tile--gilt"),
+    ).toHaveCount(0);
+    const rooms = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(rooms.violations))).toEqual([]);
+    expect(rooms.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
   });
 });

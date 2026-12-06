@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import BinderShelf from "$lib/components/BinderShelf.svelte";
   import CardDialog from "$lib/components/CardDialog.svelte";
-  import CardTile from "$lib/components/CardTile.svelte";
   import EntranceHall from "$lib/components/EntranceHall.svelte";
   import Masthead from "$lib/components/Masthead.svelte";
   import PackTheatre from "$lib/components/PackTheatre.svelte";
-  import ResetConfirmDialog from "$lib/components/ResetConfirmDialog.svelte";
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
-  import { COLLECTION_FIXTURE as fixtures } from "$lib/fixtures/collection";
+  import type { BinderCard } from "$lib/domain/collection-progress";
+  import { binderCardFromCatalogue } from "$lib/domain/collection-cards";
+  import { cardStars } from "$lib/domain/card-stars";
   import { PACK_FIXTURE } from "$lib/fixtures/collection";
   import type { PackSkipResult } from "$lib/domain/pack-reveal";
   import { newArrivalCount } from "$lib/domain/manifest";
@@ -20,13 +21,142 @@
   } from "$lib/a11y/deep-link";
   import { announcer } from "$lib/a11y/announcer.svelte";
   import { focusReturn } from "$lib/a11y/focus.svelte";
-  import { persistence } from "$lib/io/persistence.svelte";
+  import { resolveShortcut, type Scope } from "$lib/a11y/keys";
+  import { motion } from "$lib/a11y/motion.svelte";
+  import { activeGrid } from "$lib/a11y/roving-grid";
+  import { persistence, parseSeenIds } from "$lib/io/persistence.svelte";
+  import { parseFlags, parseSets } from "$lib/domain/collection-state";
   import { audio } from "$lib/stores/audio.svelte";
+  import { binder } from "$lib/stores/binder.svelte";
   import { catalogue } from "$lib/stores/catalogue.svelte";
   import { collection } from "$lib/stores/collection.svelte";
   import { pack } from "$lib/stores/pack.svelte";
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
+
+  /**
+   * Fixture cards for `?binder=fixture` and the B5 E2E surface. The real route
+   * maps the resolved catalogue through `binderCardFromCatalogue`; the fixtures
+   * are never the live catalogue (see `activeCards`).
+   */
+  const fixtures: readonly BinderCard[] = [
+    {
+      id: "elsa-01",
+      number: "No. 01",
+      name: "Blickkontakt-Expertin",
+      mood: "Aufmerksam",
+      rarity: "holo",
+      rarityLabel: "Holo-Pracht",
+      stars: cardStars("holo"),
+      edition: "Erste Auflage · Serie I",
+      keyword: "Blickkontakt",
+      story:
+        "Sie sieht dich an, bis du dich einverstanden erklärst. Das Archiv nennt das Verfahren „Einverständnis durch Aufmerksamkeit“.",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
+      stats: [
+        { label: "Blick", value: "98" },
+        { label: "Schlaf", value: "12 h" },
+        { label: "Leckerli", value: "24" },
+      ],
+      serial: "ELSA · 0001 / 0004",
+      credit: "Foto: Hausarchiv",
+      photo: {
+        src: "/img/photo-unavailable.webp",
+        alt: "Elsa schläft zusammengerollt auf einer grünen Decke.",
+        width: 540,
+        height: 720,
+        focus: { x: 0.5, y: 0.42 },
+      },
+      set: "portrait-room",
+      chase: true,
+    },
+    {
+      id: "elsa-02",
+      number: "No. 02",
+      name: "Deckenhöhlen-Späherin",
+      mood: "Verschlafen",
+      rarity: "rare",
+      rarityLabel: "Selten",
+      stars: cardStars("rare"),
+      edition: "Erste Auflage · Serie I",
+      keyword: "Deckenhöhle",
+      story:
+        "Von innen ist die Decke ein Zelt. Von außen ist sie eine Decke. Sie hat für beides Verständnis.",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
+      stats: [
+        { label: "Tiefe", value: "3" },
+        { label: "Schlaf", value: "14 h" },
+        { label: "Leckerli", value: "9" },
+      ],
+      serial: "ELSA · 0002 / 0004",
+      credit: "Foto: Hausarchiv",
+      photo: {
+        src: "/img/photo-unavailable.webp",
+        alt: "Elsa blickt unter einer Decke hervor.",
+        width: 540,
+        height: 720,
+        focus: { x: 0.5, y: 0.42 },
+      },
+      set: "nap-wing",
+    },
+    {
+      id: "elsa-03",
+      number: "No. 03",
+      name: "Fensterbank-Strategin",
+      mood: "Beobachtend",
+      rarity: "common",
+      rarityLabel: "Häufig",
+      stars: cardStars("common"),
+      edition: "Erste Auflage · Serie I",
+      keyword: "Ausblick",
+      story:
+        "Sie prüft die Straße auf Vorgänge, die ihrer Aufsicht bedürfen. Es sind viele.",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
+      stats: [
+        { label: "Blick", value: "87" },
+        { label: "Geduld", value: "11" },
+        { label: "Leckerli", value: "17" },
+      ],
+      serial: "ELSA · 0003 / 0004",
+      credit: "Foto: Hausarchiv",
+      photo: {
+        src: "/img/photo-unavailable.webp",
+        alt: "Elsa sitzt auf der Fensterbank und schaut hinaus.",
+        width: 540,
+        height: 720,
+        focus: { x: 0.5, y: 0.42 },
+      },
+    },
+    {
+      id: "elsa-04",
+      number: "No. 04",
+      name: "Abfahrtsaal-Kundschafterin",
+      mood: "Reisefertig",
+      rarity: "rare",
+      rarityLabel: "Selten",
+      stars: cardStars("rare"),
+      edition: "Erste Auflage · Serie I",
+      keyword: "Abfahrt",
+      story:
+        "Sie erkennt ein Ziel am Geräusch des Motors. Der Abfahrtsaal ist ihr liebster Raum.",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
+      stats: [
+        { label: "Fahrt", value: "42" },
+        { label: "Nase", value: "10" },
+        { label: "Leckerli", value: "21" },
+      ],
+      serial: "ELSA · 0004 / 0004",
+      credit: "Foto: Hausarchiv",
+      photo: {
+        src: "/img/photo-unavailable.webp",
+        alt: "Elsa sitzt im Auto und legt die Nase an die Scheibe.",
+        width: 540,
+        height: 720,
+        focus: { x: 0.5, y: 0.42 },
+      },
+      set: "departure-hall",
+    },
+  ];
 
   /**
    * Boot preferences are synchronous reads (localStorage is sync). URL `?lang=`
@@ -44,21 +174,15 @@
   }
 
   function storedSeen(): readonly string[] {
-    return (
-      persistence.read("seen", (value) =>
-        Array.isArray(value) && value.every((entry) => typeof entry === "string")
-          ? (value as string[])
-          : null,
-      ) ?? []
-    );
+    return persistence.read("seen", parseSeenIds) ?? [];
   }
 
   function storedManifestStamp(): string | null {
     return (
-      persistence.readFlags((value) => {
+      persistence.readEvent("flags", (value) => {
         if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
         const stamp = (value as { lastManifestStamp?: unknown }).lastManifestStamp;
-        return typeof stamp === "string" ? { lastManifestStamp: stamp } : null;
+        return typeof stamp === "string" ? { lastManifestStamp: stamp } : {};
       })?.lastManifestStamp ?? null
     );
   }
@@ -76,7 +200,6 @@
   const lastManifestStamp = storedManifestStamp();
 
   let selectedId = $state<string | null>(null);
-  const selected = $derived(fixtures.find((model) => model.id === selectedId) ?? null);
   /** The element that asked for the pack, captured at intent (ADR-0010 §3). */
   let pendingPackOpener: HTMLElement | null = null;
 
@@ -100,44 +223,56 @@
   const slice = new URLSearchParams(window.location.search).get("slice") === "1";
   /** B4's deep link: the four-card fixture without the catalogue. */
   const packRoute = new URLSearchParams(window.location.search).get("pack") === "1";
+  const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture";
+  /** The fixture stand-in for #14's arrival set (`?new=elsa-04`, comma-separated). */
+  const newIds: ReadonlySet<string> = new Set(
+    (new URLSearchParams(window.location.search).get("new") ?? "").split(",").filter(Boolean),
+  );
+
+  /** The real catalogue is the binder's card source; fixtures are QA-only. */
+  function mapCatalogueCards(): readonly BinderCard[] {
+    return catalogue.photos.map((photo, index) =>
+      binderCardFromCatalogue(photo, index, i18n.locale),
+    );
+  }
+  const catalogueCards = $derived(mapCatalogueCards());
+  const activeCards = $derived(binderOnly ? fixtures : catalogueCards);
+  const selected = $derived(activeCards.find((model) => model.id === selectedId) ?? null);
+
+  function storedProgress() {
+    return {
+      sets: persistence.readEvent("sets", parseSets),
+      flags: persistence.readEvent("flags", parseFlags),
+    };
+  }
 
   onMount(() => {
-    // The QA matrix and the pack fixture are not a collection: no total, no
-    // catalogue fetch, no dialog deep link.
+    // The QA matrix is not a collection: no total, no deep link, no dialog.
     if (slice) return;
+
+    // B4's fixture route opens the four-card pack and skips the catalogue.
     if (packRoute) {
       pack.request(PACK_FIXTURE, null);
       return;
     }
-    collection.setTotal(fixtures.length);
-    void startCatalogue();
+
+    // The fixture route is the binder's QA surface. The real route waits for the
+    // catalogue (B3 seam): `startCatalogue` hydrates the same binder from the
+    // resolved cards, so the hall and Die Sammlung never disagree.
+    if (binderOnly) {
+      collection.hydrate(previouslySeen, fixtures.length);
+      binder.hydrate(fixtures, collection.seen, storedProgress());
+      openDeepLink(fixtures);
+      return;
+    }
 
     // B3 owns the trigger and fires `pack:open-request`; B4 owns the surface.
     const handlePackRequest = (): void => requestPack();
     window.addEventListener("pack:open-request", handlePackRequest);
 
-    const linked = resolveDeepLink(readPhotoParam(window.location.search), fixtures);
-    if (linked) {
-      // A deep link has no invoker: the ladder falls back to the CTA on close.
-      focusReturn.capture("card", null);
-      collection.markSeen(linked.id);
-      selectedId = linked.id;
-    }
-
+    void startCatalogue();
     return () => window.removeEventListener("pack:open-request", handlePackRequest);
   });
-
-  /** The opener is the control that asked, so close returns the visitor there. */
-  function requestPack(): void {
-    const active = document.activeElement;
-    const opener =
-      pendingPackOpener ??
-      (active instanceof HTMLElement && active !== document.body && active !== document.documentElement
-        ? active
-        : document.getElementById("open-pack"));
-    pendingPackOpener = null;
-    pack.request(PACK_FIXTURE, opener);
-  }
 
   async function startCatalogue(): Promise<void> {
     await catalogue.load();
@@ -145,18 +280,34 @@
     if (catalogue.phase === "ready") {
       const ids = new Set(catalogue.photos.map((photo) => photo.id));
       const seen = new Set([...previouslySeen, ...collection.seen].filter((id) => ids.has(id)));
+      const cards = mapCatalogueCards();
       collection.hydrate(seen, catalogue.total);
+      // The plan's B3 seam: hydrate after the catalogue resolves, then settle
+      // once against the same cards the shelf renders.
+      binder.hydrate(cards, collection.seen, storedProgress());
       catalogue.setArrivals(
         newArrivalCount(catalogue.photos, seen, lastManifestStamp, catalogue.generated),
       );
       announceReady();
+      openDeepLink(cards);
       return;
     }
 
     collection.reset();
+    binder.reset();
     announcer.say(
       catalogue.phase === "empty" ? i18n.t("stage.cta.empty") : i18n.t("state.error.catalogue"),
     );
+  }
+
+  function openDeepLink(cards: readonly BinderCard[]): void {
+    const linked = resolveDeepLink(readPhotoParam(window.location.search), cards);
+    if (!linked) return;
+    // A deep link has no invoker: the ladder falls back to the CTA on close.
+    focusReturn.capture("card", null);
+    collection.markSeen(linked.id);
+    binder.settle(cards, collection.seen);
+    selectedId = linked.id;
   }
 
   /** One write, at most two sentences: count, then the arrivals line. */
@@ -182,15 +333,54 @@
     window.dispatchEvent(new CustomEvent("pack:open-request", { detail: { source } }));
   }
 
+  /** The opener is the control that asked, so close returns the visitor there. */
+  function requestPack(): void {
+    const active = document.activeElement;
+    const opener =
+      pendingPackOpener ??
+      (active instanceof HTMLElement && active !== document.body && active !== document.documentElement
+        ? active
+        : document.getElementById("open-pack"));
+    pendingPackOpener = null;
+    pack.request(PACK_FIXTURE, opener);
+  }
+
   function handleKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key.toLowerCase() !== "p") return;
+    if (event.defaultPrevented) return;
 
     const target = event.target;
-    if (target instanceof HTMLElement) {
-      if (target.isContentEditable) return;
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+    const element = target instanceof HTMLElement ? target : null;
+    const typing =
+      element !== null &&
+      (element.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName));
+    const inGrid = element !== null && element.closest("[data-tile]") !== null;
+    const scope: Scope =
+      document.querySelector("dialog[open]") !== null
+        ? "dialog"
+        : inGrid
+          ? "grid"
+          : "page";
+    const action = resolveShortcut({
+      key: event.key,
+      modifiers: event.metaKey || event.ctrlKey || event.altKey,
+      scope,
+      inGrid,
+      typing,
+      hasPhotos: activeCards.length > 0,
+      opening: false,
+      reduce: motion.reduce,
+    });
+
+    if (action?.kind === "grid") {
+      event.preventDefault();
+      activeGrid()?.move(action.key, action.reduce);
+      return;
     }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key.toLowerCase() !== "p") return;
+    if (typing) return;
     if (document.querySelector("dialog[open]") !== null) return;
     if (catalogue.ctaDisabled) return;
 
@@ -213,6 +403,8 @@
     focusReturn.capture("card", origin);
     const isNew = collection.markSeen(id);
     if (isNew) catalogue.clearZuwachs();
+    // One settle per collection transaction, right after the single seen write.
+    binder.settle(activeCards, collection.seen);
     selectedId = id;
     history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
   }
@@ -279,43 +471,34 @@
   <CardFaceSlice />
 {:else}
   <div class="reading-room">
-    <a class="skip-link" href="#open-pack" onclick={focusPack}>{i18n.t("nav.skip")}</a>
+    {#if !binderOnly}
+      <a class="skip-link" href="#open-pack" onclick={focusPack}>{i18n.t("nav.skip")}</a>
+    {/if}
 
     <Masthead phase={catalogue.phase} seen={stageSeen} total={stageTotal} />
 
     <main class="reading-room__main">
-      <EntranceHall
-        phase={catalogue.phase}
-        seen={stageSeen}
-        total={stageTotal}
-        newCount={catalogue.newCount}
-        cover={catalogue.cover}
-        onopen={(opener) => openPack("button", opener)}
-        onseal={(opener) => openPack("seal", opener)}
-        onbrowse={enterCollection}
-      />
+      {#if !binderOnly}
+        <EntranceHall
+          phase={catalogue.phase}
+          seen={stageSeen}
+          total={stageTotal}
+          newCount={catalogue.newCount}
+          cover={catalogue.cover}
+          onopen={(opener) => openPack("button", opener)}
+          onseal={(opener) => openPack("seal", opener)}
+          onbrowse={enterCollection}
+        />
+      {/if}
 
-      <section class="collection" id="katalog" tabindex="-1" aria-labelledby="collection-title">
-        <div class="collection__head">
-          <h2 class="collection__title" id="collection-title">{i18n.t("catalogue.title")}</h2>
-          <p class="collection__lede">{i18n.t("catalogue.lede")}</p>
-          <div class="collection__tools">
-            <ResetConfirmDialog />
-          </div>
-          {#if catalogue.phase === "empty"}
-            <p class="collection__empty">{i18n.t("state.empty.owner")}</p>
-          {/if}
-        </div>
-        {#if catalogue.phase === "ready"}
-          <ul class="collection__grid">
-            {#each fixtures as model (model.id)}
-              <li class="collection__item">
-                <CardTile {model} collected={collection.has(model.id)} onactivate={activateCard} />
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
+      <BinderShelf
+        cards={activeCards}
+        seen={collection.seen}
+        {newIds}
+        loading={!binderOnly && catalogue.phase === "loading"}
+        empty={catalogue.phase === "empty"}
+        onopen={activateCard}
+      />
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
       <PackTheatre
@@ -381,56 +564,5 @@
 
   .skip-link:focus {
     transform: none;
-  }
-
-  .collection__tools {
-    display: grid;
-    justify-items: start;
-    padding-block-start: var(--elsa-spacing-2);
-  }
-
-  .collection {
-    display: grid;
-    gap: var(--elsa-spacing-4);
-    width: 100%;
-    max-width: var(--elsa-sizes-content);
-  }
-
-  .collection__head {
-    display: grid;
-    gap: var(--elsa-spacing-2);
-  }
-
-  .collection__title {
-    color: var(--elsa-colors-ink);
-    font-family: var(--elsa-fonts-print);
-    font-size: var(--elsa-font-sizes-xl);
-    font-weight: var(--elsa-font-weights-regular);
-    letter-spacing: var(--elsa-letter-spacings-display);
-  }
-
-  .collection__lede {
-    color: var(--elsa-colors-muted);
-    font-size: var(--elsa-font-sizes-md);
-    max-width: var(--elsa-sizes-content);
-  }
-
-  .collection__empty {
-    max-width: var(--elsa-sizes-content);
-    color: var(--elsa-colors-muted);
-    font-family: var(--elsa-fonts-body);
-    font-size: var(--elsa-font-sizes-md);
-    line-height: var(--elsa-line-heights-ui);
-  }
-
-  .collection__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--elsa-sizes-card-min), 1fr));
-    gap: var(--elsa-spacing-3);
-  }
-
-  .collection__item {
-    display: block;
-    min-width: 0;
   }
 </style>

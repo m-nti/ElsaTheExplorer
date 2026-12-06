@@ -9,20 +9,44 @@
     collected: boolean;
     /** Called with the tile's own element so the opener can be restored on close. */
     onactivate: (id: string, origin: HTMLElement) => void;
+    isNew?: boolean;
+    chip?: string | null;
+    frame?: "none" | "gilt" | "chase";
   }
 
-  let { model, collected, onactivate }: Props = $props();
+  let {
+    model,
+    collected,
+    onactivate,
+    isNew = false,
+    chip = null,
+    frame = "none",
+  }: Props = $props();
 
   /** Copy-deck `tile.aria.open*`: the name and the state are both spoken. */
-  const label = $derived(
-    i18n.format(collected ? "tile.aria.open" : "tile.aria.open.unseen", {
-      number: tileNumberLabel(model.number),
-      name: model.name,
-    }),
-  );
   const state = $derived(
     i18n.t(collected ? "tile.state.collected" : "tile.state.unseen"),
   );
+  /**
+   * Visible labels are part of the accessible name (WCAG 2.5.3); they sit
+   * before the state word so the deck's state-last grammar survives.
+   */
+  const extras = $derived(
+    [chip ?? "", collected ? i18n.t("tile.badge.location") : "", isNew ? i18n.t("tile.badge.new") : ""]
+      .filter((part) => part !== "")
+      .join(", "),
+  );
+  const label = $derived.by(() => {
+    const base = i18n.format(collected ? "tile.aria.open" : "tile.aria.open.unseen", {
+      number: tileNumberLabel(model.number),
+      name: model.name,
+    });
+    if (extras === "") return base;
+    const suffix = `, ${state}`;
+    return base.endsWith(suffix)
+      ? `${base.slice(0, -suffix.length)}, ${extras}${suffix}`
+      : `${base}, ${extras}`;
+  });
   /** a11y-baseline M6: the photograph is described, not the fictional name alone. */
   const alt = $derived(
     tileAlt(model.photo, i18n.format("card.image.alt", { name: model.name })),
@@ -32,6 +56,10 @@
 <button
   type="button"
   class="tile"
+  class:tile--unseen={!collected}
+  class:tile--gilt={frame === "gilt"}
+  class:tile--chase={frame === "chase"}
+  data-tile
   data-focus-id={model.id}
   aria-label={label}
   onclick={(event) => onactivate(model.id, event.currentTarget)}
@@ -49,7 +77,18 @@
     />
   </span>
   <span class="tile__name">{model.name}</span>
-  <span class="tile__state">{state}</span>
+  {#if chip !== null}
+    <span class="tile__chip" title={chip}>{chip}</span>
+  {/if}
+  <span class="tile__meta">
+    {#if collected}
+      <span class="tile__badge">{i18n.t("tile.badge.location")}</span>
+    {/if}
+    {#if isNew}
+      <span class="tile__new">{i18n.t("tile.badge.new")}</span>
+    {/if}
+    <span class="tile__state">{state}</span>
+  </span>
 </button>
 
 <style>
@@ -66,9 +105,36 @@
     text-align: left;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .tile {
+      transition:
+        border-color var(--elsa-dur-settle) var(--elsa-ease-out),
+        box-shadow var(--elsa-dur-settle) var(--elsa-ease-out),
+        background-color var(--elsa-dur-settle) var(--elsa-ease-out);
+    }
+  }
+
   .tile:hover {
     background: var(--elsa-colors-surface-light);
     border-color: var(--elsa-colors-line-strong);
+  }
+
+  .tile--unseen {
+    border-style: dashed;
+  }
+
+  .tile--unseen .tile__photo {
+    filter: grayscale(1);
+  }
+
+  .tile--gilt {
+    border-color: var(--elsa-colors-metal);
+    box-shadow: 0 0 0 var(--elsa-border-widths-hairline) var(--elsa-colors-metal);
+  }
+
+  .tile--chase {
+    border-color: var(--elsa-colors-accent);
+    background: var(--elsa-colors-surface-light);
   }
 
   .tile__window {
@@ -99,5 +165,37 @@
   .tile__state {
     color: var(--elsa-colors-muted);
     font-size: var(--elsa-font-sizes-sm);
+  }
+
+  .tile__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--elsa-spacing-1);
+  }
+
+  .tile__badge,
+  .tile__new {
+    padding: 0 var(--elsa-spacing-1);
+    border: var(--elsa-border-widths-hairline) solid var(--elsa-colors-metal-dark);
+    border-radius: var(--elsa-radii-pill);
+    font-size: var(--elsa-font-sizes-sm);
+  }
+
+  .tile__badge {
+    color: var(--elsa-colors-metal);
+  }
+
+  .tile__new {
+    border-color: var(--elsa-colors-accent);
+    color: var(--elsa-colors-accent);
+  }
+
+  .tile__chip {
+    overflow: hidden;
+    color: var(--elsa-colors-muted);
+    font-size: var(--elsa-font-sizes-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

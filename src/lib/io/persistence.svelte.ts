@@ -29,12 +29,23 @@ export const LEGACY_STORAGE_KEYS = {
   seen: "lucky-elsa.seen.v1",
 } as const satisfies Record<StorageKey, string>;
 
+/**
+ * The collection-event concerns introduced after the v1→v2 migration. Their
+ * `.v1` suffix is the version, so the payload is self-describing and bare
+ * (ADR-0003 §1) — no `{v,data}` envelope.
+ */
+export type EventKey = "sets" | "flags";
+
+export const EVENT_STORAGE_KEYS = {
+  sets: "lucky-elsa.sets.v1",
+  flags: "lucky-elsa.flags.v1",
+} as const satisfies Record<EventKey, string>;
+
 const ENVELOPE_VERSION = 2;
 const STATE_KEYS = ["lang", "sound", "seen"] as const;
-/** Registered by ADR-0003 but not written until B5; B3 reads it for Zuwachs. */
-const FLAGS_KEY = "lucky-elsa.flags.v1";
 
-function parseSeenData(raw: unknown): readonly string[] | null {
+/** Exported for B5's boot read; the parser rejects any non-string element. */
+export function parseSeenIds(raw: unknown): readonly string[] | null {
   if (!Array.isArray(raw)) return null;
   return raw.every((entry) => typeof entry === "string") ? raw : null;
 }
@@ -99,16 +110,19 @@ export class PersistenceStore {
   }
 
   /**
-   * Read the registered `flags.v1` payload. It is a self-describing `.v1` key
-   * and may be stored bare or wrapped; B3 reads `lastManifestStamp` only.
+   * Read a registered `.v1` event key. The payload is bare and self-describing,
+   * so this never unwraps an envelope: a `{v,data}` payload written into an
+   * event key is treated as its own object, not as a versioned wrapper. The bare
+   * shape wins for both `sets.v1` and `flags.v1` (ADR-0003 §1); malformed JSON,
+   * a throwing parser and storage exceptions all yield `null`.
    */
-  readFlags<T>(parse: (raw: unknown) => T | null): T | null {
+  readEvent<T>(key: EventKey, parse: (raw: unknown) => T | null): T | null {
     const backend = this.#storage();
     if (backend === null) return null;
 
     let raw: string | null;
     try {
-      raw = backend.getItem(FLAGS_KEY);
+      raw = backend.getItem(EVENT_STORAGE_KEYS[key]);
     } catch {
       return null;
     }
@@ -122,13 +136,32 @@ export class PersistenceStore {
     }
 
     try {
-      const payload =
-        typeof decoded === "object" && decoded !== null && !Array.isArray(decoded) && "data" in decoded
-          ? (decoded as { readonly data: unknown }).data
-          : decoded;
-      return parse(payload);
+      return parse(decoded);
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Write a bare `.v1` event payload. No envelope and no version guard: the key
+   * suffix is the version (ADR-0003 §1).
+   */
+  writeEvent(key: EventKey, value: unknown): boolean {
+    const backend = this.#storage();
+    if (backend === null) {
+      this.#available = false;
+      return false;
+    }
+
+    const raw = JSON.stringify(value);
+    if (raw === undefined) return false;
+
+    try {
+      backend.setItem(EVENT_STORAGE_KEYS[key], raw);
+      return true;
+    } catch {
+      this.#available = false;
+      return false;
     }
   }
 
@@ -166,7 +199,7 @@ export class PersistenceStore {
    * photo). Returns how many ids were removed; ids never resurrect.
    */
   pruneSeen(manifestIds: Iterable<string>): number {
-    const seen = this.read("seen", parseSeenData);
+    const seen = this.read("seen", parseSeenIds);
     if (seen === null) return 0;
 
     // A plain Set: this module owns no reactive state (persistence.svelte.ts).
