@@ -12,6 +12,7 @@ export interface FixturePhoto {
   readonly width: number;
   readonly height: number;
   readonly images: { readonly tile: { readonly webp: string } };
+  readonly set?: string;
 }
 
 export const READY_MANIFEST = {
@@ -26,6 +27,7 @@ export const READY_MANIFEST = {
       width: 540,
       height: 720,
       images: { tile: { webp: `/img/photo-unavailable.webp?v=${id}` } },
+      ...(index === 0 ? { set: "portrait-room" } : {}),
     };
   }),
 } as const;
@@ -40,7 +42,7 @@ export const EIGHT_CARD_MANIFEST = {
   ...READY_MANIFEST,
   photos: READY_MANIFEST.photos.map((photo, index) => ({
     ...photo,
-    id: `elsa-0${index + 1}`,
+    id: `cat-0${index + 1}`,
   })),
 } as const;
 

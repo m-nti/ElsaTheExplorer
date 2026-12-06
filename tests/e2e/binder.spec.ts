@@ -170,7 +170,7 @@ test("arrows pressed on the toggle do not move grid focus", async ({ page }) => 
 test("the real route binds the catalogue, not the fixture four", async ({ page }) => {
   await mockCatalogue(page, EIGHT_CARD_MANIFEST);
   await page.addInitScript(() => {
-    localStorage.setItem("lucky-elsa.seen.v2", JSON.stringify({ v: 2, data: ["elsa-01"] }));
+    localStorage.setItem("lucky-elsa.seen.v2", JSON.stringify({ v: 2, data: ["cat-01"] }));
   });
   await page.goto("/");
 
@@ -179,10 +179,13 @@ test("the real route binds the catalogue, not the fixture four", async ({ page }
     "Du hast 1 von 8 gesammelt.",
   );
   await expect(page.locator("#katalog .tile")).toHaveCount(8);
-  await expect(page.locator('[data-focus-id="elsa-01"] .tile__badge')).toHaveText(
+  await expect(page.locator('[data-focus-id="cat-01"] .tile__badge')).toHaveText(
     "In der Sammlung",
   );
-  await expect(page.locator('[data-focus-id="elsa-01"]')).not.toHaveClass(/tile--unseen/);
+  await expect(page.locator('[data-focus-id="cat-01"] .tile__chip')).toHaveText(
+    "aus: Porträtsaal",
+  );
+  await expect(page.locator('[data-focus-id="cat-01"]')).not.toHaveClass(/tile--unseen/);
   // The catalogue arrived after `rovingGrid` mounted; the one-Tab-stop index
   // must have been re-applied.
   await expect(page.locator('#katalog [data-tile][tabindex="0"]')).toHaveCount(1);

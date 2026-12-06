@@ -38,8 +38,8 @@ it("maps identity, photo, room and chase from the catalogue record", () => {
       focus: { x: 0.5, y: 0.42 },
     },
   });
-  expect(["common", "rare", "holo"]).toContain(card.rarity);
-  expect(["Häufig", "Selten", "Holo-Pracht"]).toContain(card.rarityLabel);
+  expect(card.rarity).toBe("common");
+  expect(card.rarityLabel).toBe("Häufig");
 });
 
 it("uses the locale and the placeholder fallback for a missing tile/focus", () => {
@@ -63,5 +63,6 @@ it("uses the locale and the placeholder fallback for a missing tile/focus", () =
   expect(card.photo.focus).toBeUndefined();
   expect(card.set).toBeNull();
   expect(card.chase).toBe(false);
-  expect(["Common", "Rare", "Holo glory"]).toContain(card.rarityLabel);
+  expect(card.rarity).toBe("common");
+  expect(card.rarityLabel).toBe("Common");
 });

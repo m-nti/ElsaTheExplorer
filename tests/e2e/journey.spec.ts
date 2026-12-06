@@ -60,7 +60,7 @@ test.describe("golden journey", () => {
       const tileButton = tile(page, card.id);
       await expect(tileButton).toHaveAccessibleName(
         new RegExp(
-          `^Karte \\d+ öffnen: ${escapeRegExp(card.name.de)}, noch nicht gesammelt$`,
+          `^Karte \\d+ öffnen: ${escapeRegExp(card.name.de)}, (?:aus: [^,]+, )?noch nicht gesammelt$`,
         ),
       );
       await expect(tileButton).toContainText(card.name.de);
@@ -83,7 +83,7 @@ test.describe("golden journey", () => {
     ).toBeVisible();
     await expect(cardDialog(page).locator(".card-face")).toHaveAttribute(
       "data-rarity",
-      /^(common|rare|holo)$/,
+      "common",
     );
     // The query is written by the app, not the router: poll the committed URL
     // instead of reading Playwright's cached value once (the close path below
@@ -121,7 +121,7 @@ test.describe("golden journey", () => {
     await expect(cardDialog(page)).toHaveAccessibleName(third.name.de);
     await expect(cardDialog(page).locator(".card-face")).toHaveAttribute(
       "data-rarity",
-      /^(common|rare|holo)$/,
+      "rare",
     );
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("DIALOG");
 

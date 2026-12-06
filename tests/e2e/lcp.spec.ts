@@ -239,12 +239,13 @@ test("the first-view pictures are fetched once each, at their own size, with no 
     expect(image.naturalHeight).toBe(image.height);
   }
 
-  // The LCP element is viewport-dependent (the wordmark outranks the pictures on
-  // desktop; the first tile can on a phone). What must hold either way: if the
-  // LCP is an image, it is one of the rendered pictures.
-  if (seen.lcp.element.startsWith("IMG")) {
-    expect(seen.images.map((image) => image.src)).toContain(seen.lcp.url);
-  }
+  // The seal cover is the eager, high-priority LCP image. The catalogue fix
+  // removed the loading-placeholder paint that used to win LCP before the
+  // cover's `?v=` URL arrived.
+  const seal = seen.images.find((image) => image.seal);
+  expect(seal).toBeDefined();
+  expect(seen.lcp.element.startsWith("IMG")).toBe(true);
+  expect(seen.lcp.url).toBe(seal?.src);
 
   // Art-bible §8: binder tiles are lazy and below the fold; the seal cover is
   // the one eager, high-priority image (LCP). Both are asserted by role, not by
