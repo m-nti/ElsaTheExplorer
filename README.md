@@ -4,11 +4,11 @@ Elsa is a dog. This is her collection: four cards to a pack, each one *gesammelt
 
 **Die Sammlung / The Collection** is the product. Elsa is the collection mechanism.
 
-German first; English one tap away. No accounts, no analytics, no third-party requests; the only data kept is on the visitor's own device.
+German first; English one tap away.
 
 ## House rules
 
-- Four cards to a pack. None repeats inside it, and at least one shines.
+- None repeats inside a pack, and at least one shines.
 - German speaks to the visitor as *du*. English keeps the same warmth and wink.
 - **No water.** Elsa hates it: no water-themed cards, copy or jokes. The sixth room is **Der Abfahrtsaal / The Departure Hall**.
 - We take the plaques, editions and rooms entirely seriously. Elsa does not, but she allows it.
@@ -34,11 +34,11 @@ npm run verify    # the enforced gate chain, in CI order
 
 Photos are not release content; they are runtime data. The owner drops files into `photos/`, and nothing is rebuilt. `photos.php` serves the manifest and the derivatives (tile, pack, detail, download), never an original. The ladder is fixed at 360 / 720 / 1200 / 1600 px. Captions, alt text and the bilingual name live in `photos/captions.json`; `photos/captions.example.json` shows the shape.
 
-`scripts/photos.mjs` is the local sharp counterpart and is never uploaded. `npm run dev` and `npm run preview` serve `/photos/*` through a dev-only middleware with the same containment rules, so local QA needs no PHP.
+`scripts/photo-derivatives.mjs` is the local sharp generator and is never uploaded. `npm run dev` and `npm run preview` serve `/photos/*` through a dev-only middleware with the same containment rules, so local QA needs no PHP.
 
 ## Deploy
 
-`dist/` goes to the IONOS document root. `photos.php`, `photos/.htaccess` and the derivative-cache skeleton are versioned and safe to upload at any time; assets go first, `index.html` last. Never delete and upload in one pass. The release contract is `docs/adr/ADR-0007-release-deploy.md`.
+`dist/` goes to the IONOS document root. The root `.htaccess`, `photos.php`, `robots.txt`, `photos.json` and the derivative-cache skeleton are versioned and safe to upload at any time; assets go first, `index.html` last. Never delete and upload in one pass. The release contract is `docs/adr/ADR-0007-release-deploy.md`.
 
 ## Privacy
 
