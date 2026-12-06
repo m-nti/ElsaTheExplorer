@@ -720,6 +720,7 @@ dialog, with `manifest.max-strings.json` loaded (longest permitted strings).
 | E-OVF-11 | Focus ring on the rightmost tile at 320 | Ring is not clipped by `overflow: hidden` |
 | E-OVF-12 | No layout shift: `PerformanceObserver('layout-shift')` cumulative score = 0 on load | CLS 0 budget |
 | E-OVF-20 | B7 meta surfaces: 320, 390, 768, 1280; DE and EN | Exhibition tray + picker, shared exhibition view, card-back picker and print controls: `document.scrollingElement.scrollWidth <= innerWidth`; the 177-character reset body wraps inside the reset dialog without horizontal scroll |
+| E-OVF-20b | Reset dialog at 320, DE | The 177-character `reset.body` wraps inside the dialog; no horizontal scroll; the body names the exhibition and card backs |
 
 ### 6.8 Browse inputs: swipe + chevrons — `tests/e2e/browse.spec.ts`
 
