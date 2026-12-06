@@ -139,10 +139,10 @@ prepare_upload() {
 if [ "$MODE" = upload ]; then
   prepare_upload
 else
+  # A dry run neither needs nor reads a credential file: the plan shows the
+  # host's source, not the host, so evidence can be pasted without publishing
+  # the owner's webspace name.
   HOST="<machine from ~/.netrc>"
-  if host_value=$(netrc_host 2>/dev/null) && [ -n "$host_value" ]; then
-    HOST=$host_value
-  fi
 fi
 
 say "build: npm run build"

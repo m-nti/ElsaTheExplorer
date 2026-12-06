@@ -125,6 +125,7 @@ Expected: PASS.
 **Files:**
 - Modify: `docs/superpowers/plans/2026-12-06-i7-ionos-deploy.md` (tick the steps)
 - Modify: `knip.json` (`icacls` is a Windows-only test binary)
+- Modify: `eslint.config.js`, `jscpd.json` (the generated `release/` stage is build output)
 
 - [x] **Step 1: Run lint and typecheck**
 

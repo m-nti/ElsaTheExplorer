@@ -295,12 +295,15 @@ describe("deploy-ionos guards (#62)", () => {
   guardIt(
     "dry run stages the artefact, prints the exact list and performs no network I/O",
     () => {
-      const fx = fixture();
+      // No credential file and no host key: a dry run must not require either.
+      const fx = fixture({ netrc: "missing", hostKey: "missing" });
       const result = run(fx, []);
       const output = `${result.stdout}${result.stderr}`;
 
       expect(result.status).toBe(0);
       expect(output).toContain("staged");
+      expect(output, "the dry run read the owner's host from netrc").not.toContain("ionos.test");
+      expect(output).toContain("machine from ~/.netrc");
       for (const path of [
         "index.html",
         "assets/app-abc123.js",
