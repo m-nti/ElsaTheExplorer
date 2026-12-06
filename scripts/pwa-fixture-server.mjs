@@ -239,6 +239,23 @@ function route(request, response, url, dir) {
     return;
   }
   if (pathname === "/photos.php") {
+    const probe = url.searchParams.get("gate");
+    if (probe !== null) {
+      const headers = { "Content-Type": "image/jpeg", "Cache-Control": "no-store" };
+      if (probe === "set-cookie") {
+        // `Set-Cookie` is a forbidden response header and invisible to a service
+        // worker; an honest per-cookie response also varies on Cookie, which is
+        // the gate the worker can and must enforce.
+        headers["Set-Cookie"] = "elsa=1; Path=/";
+        headers.Vary = "Cookie";
+      } else if (probe === "vary-cookie") headers.Vary = "Cookie";
+      else if (probe === "vary-star") headers.Vary = "*";
+      else if (probe === "vary-language") headers.Vary = "Accept-Language";
+      else if (probe === "vary-encoding") headers.Vary = "Accept-Encoding";
+      response.writeHead(200, headers);
+      response.end(TINY_JPEG);
+      return;
+    }
     if (url.searchParams.has("list")) {
       const delayMs = Number(url.searchParams.get("delay") ?? 0);
       const respond = () => {
@@ -292,6 +309,28 @@ export function startServer(options = {}) {
     const actual = server.address();
     console.log(`pwa-fixture: listening on http://127.0.0.1:${actual.port}`);
   });
+
+  // A second origin for the privacy row: same path shape, one gate (origin) wide.
+  if (listenPort > 0) {
+    const cross = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://fixture.local");
+      if (url.pathname === "/photos.php") {
+        response.writeHead(200, {
+          "Content-Type": "image/jpeg",
+          "Access-Control-Allow-Origin": "*",
+          "Cache-Control": "no-store",
+        });
+        response.end(TINY_JPEG);
+        return;
+      }
+      response.statusCode = 404;
+      response.end("not found");
+    });
+    cross.listen(listenPort + 1, "127.0.0.1", () => {
+      console.log(`pwa-fixture: cross-origin on http://127.0.0.1:${listenPort + 1}`);
+    });
+  }
+
   return server;
 }
 

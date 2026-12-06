@@ -48,7 +48,21 @@ the newest 400 tiles and 200 large entries survive; the oldest are absent.
 Both stay release-checklist items; neither is edited out of the plan or this
 record.
 
-## 4. Commands
+## 4. Privacy with the worker registered (E-PWA-08)
+
+| Measure | Value |
+| --- | --- |
+| Request hosts observed during the probe journey | **1** (`127.0.0.1`); the deliberate cross-origin probe is the only second origin |
+| Stored keys after the probe sequence | **13** (11 precache entries + the plain and `Vary: Accept-Encoding` controls) |
+| Gates that store nothing | cross-origin, `Vary: Cookie`, `Vary: *`, `Vary: Accept-Language`, `credentials: "include"`, `Authorization`, a `Set-Cookie` response (marked `Vary: Cookie`, since `Set-Cookie` is a forbidden response header a worker cannot read) |
+| Format separation | a `format=jpeg` URL is answered with `FF D8 FF` bytes, never a WebP body |
+
+The `Set-Cookie` row is the one gate with a platform limit: the Fetch spec hides
+the header from a service worker, so the enforceable signal is the `Vary: Cookie`
+mark an honest per-cookie response carries. The worker's own `Set-Cookie` check
+stays in place for engines that do expose it.
+
+## 5. Commands
 
 ```sh
 npm run build
