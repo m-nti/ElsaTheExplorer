@@ -35,6 +35,19 @@
     onflip?: () => void;
     /** Fired by a horizontal swipe on the exhibit (Task 10). */
     onnavigate?: (delta: -1 | 1) => void;
+    /**
+     * The name's element. The slice and the detail keep a heading; the pack
+     * wraps the face in a `<button>`, where a heading would be invalid and a
+     * second heading would flatten the dialog's outline (#15).
+     */
+    nameAs?: "h2" | "span";
+    /**
+     * Pack mode: the plate's text *is* the button's accessible name, so the
+     * photograph (no visible text) and the star row's `role="img"` label (which
+     * would replace the visible glyphs) must not add tokens the sighted reader
+     * cannot see. The label-in-name rule compares the whole visible label.
+     */
+    compact?: boolean;
   }
 
   let {
@@ -45,6 +58,8 @@
     keyboardTilt = false,
     onflip,
     onnavigate,
+    nameAs = "h2",
+    compact = false,
   }: Props = $props();
 
   const rarityClass = $derived(rarityRecipe({ rarity: model.rarity }));
@@ -232,7 +247,7 @@
 {#snippet plateBody()}
   <div class="plate">
     <header class="zone header">
-      <h2 class="name" id={titleId}>{rows.name}</h2>
+      <svelte:element this={nameAs} class="name" id={titleId}>{rows.name}</svelte:element>
       <div class="plate-meta">
         <span class="number">{rows.meta[0]}</span>
         <span class="mood">{rows.meta[1]}</span>
@@ -262,7 +277,7 @@
           <img
             class="photo"
             src={model.photo.src}
-            alt={model.photo.alt}
+            alt={compact ? "" : model.photo.alt}
             width={model.photo.width}
             height={model.photo.height}
             loading="eager"
@@ -278,9 +293,16 @@
 
     <div class="zone strip">
       <span class="edition">{model.edition}</span>
-      <span class="stars" role="img" aria-label={starsLabel}>
+      <span
+        class="stars"
+        role={compact ? undefined : "img"}
+        aria-label={compact ? undefined : starsLabel}
+      >
         {#each starSlots as filled, index (index)}
-          <span class={filled ? "star star-filled" : "star star-empty"} aria-hidden="true">★</span>
+          <span
+            class={filled ? "star star-filled" : "star star-empty"}
+            aria-hidden={compact ? undefined : "true"}>★</span
+          >
         {/each}
       </span>
     </div>
@@ -309,6 +331,7 @@
 <div class="card-shell">
   <div
     class="card-face {rarityClass}"
+    id={`card-face-${model.id}`}
     data-rarity={model.rarity}
     data-render={mode}
     {...exhibitAttrs}
