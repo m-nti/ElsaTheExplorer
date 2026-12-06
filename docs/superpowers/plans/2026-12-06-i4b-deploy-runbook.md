@@ -299,6 +299,7 @@ Run each command and paste the output beside its expected value.
 | View redirects | `curl.exe -sSI "https://elsa.marceldoering.net/photos.php?view=IMG_0018.jpeg"` | `302`, `Location` contains `download` |
 | Detail ceiling | `curl.exe -sS -o NUL -w "%{http_code} %{size_download}" "https://elsa.marceldoering.net/photos.php?image=IMG_0018.jpeg&size=detail"` | `200`, bytes ≤ `210000` |
 | Invalid size | `curl.exe -sSI "https://elsa.marceldoering.net/photos.php?image=IMG_0018.jpeg&size=orig"` | `400` |
+| Numeric size | `curl.exe -sSI "https://elsa.marceldoering.net/photos.php?image=IMG_0018.jpeg&size=800"` | `400` |
 | Invalid format | `curl.exe -sSI "https://elsa.marceldoering.net/photos.php?image=IMG_0018.jpeg&size=tile&format=gif"` | `400` |
 | Oversized source | `curl.exe -sS -o NUL -w "%{http_code}" "https://elsa.marceldoering.net/photos.php?image=stress-60mp.jpg&size=tile"` | `413` |
 | Worker revalidates | `curl.exe -sSI https://elsa.marceldoering.net/sw.js` | `cache-control: no-cache, must-revalidate` |

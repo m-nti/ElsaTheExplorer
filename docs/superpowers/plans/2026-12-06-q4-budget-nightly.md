@@ -82,8 +82,8 @@ describe("page graph", () => {
     const shell = graph.routes.find((route) => route.id === "shell");
     expect(shell).toBeDefined();
     expect(shell!.assets.map((asset) => asset.path).sort()).toEqual([
-      "assets/app-abc123.js",
       "assets/app-abc123.css",
+      "assets/app-abc123.js",
       "assets/chivo-latin.woff2",
       "favicon.svg",
       "index.html",
