@@ -19,9 +19,11 @@
 - **Pack size:** a pack is exactly **four** cards. B5 never draws and never changes the draw; the binder fixture is four cards so one pack's worth exercises every state.
 - **Rooms (canonical order, never reorder):** `nap-wing` Der Ruhesaal · The Nap Wing, `garden-annex` Außenstelle Garten · The Garden Annex, `departure-hall` Der Abfahrtsaal · The Departure Hall, `ball-room` Der Ballsaal · The Ball Room, `portrait-room` Der Porträtsaal · The Portrait Room, `guard-room` Der Wachsaal · The Guard Room, `new-acquisitions` Neuzugänge · New Acquisitions. A missing or unknown `set` lands on `new-acquisitions`. The shelf counts toward the capstone and **earns no frame**.
 - **Progress is derived, never stored (R-C):** `total` comes from manifest membership, `collected` from `seen ∩ members`. `sets.v1` stores completion events only: `{ completedAt, memberCount, manifestStamp }`. No counts, no milestone acks, no frame flags in `sets.v1`.
+- **Default view is flat (binder §5.1/§6):** the section opens on **Alle Karten / All cards**; **Nach Räumen / By room** is the second half of the toggle, session-only, never persisted.
+- **Focus order (binder §12):** view toggle → the grid (one Tab stop) → "Von vorn". The reset control therefore renders **after the grid**, never above it.
 - **Milestones (R-F):** overall-collection only, thresholds **25 / 50 / 75 %**, fired once per reset cycle, in threshold order even after a jump; outfits are the gilded door sign, the reading lamp lit and the velvet rope strung — each with its text label, never colour alone. No per-set milestone events and no per-set milestone storage.
-- **Frames (R-D, E1):** a completed room's tiles gain the gilt frame and a one-line note; the frame persists across a manifest change even though the room re-opens; it clears only with reset. One gilt variant — per-wing colour roles wait for the art token pass.
-- **Storage (ADR-0003 §1–§2):** only `lucky-elsa.{lang,sound,seen}.v2` and `lucky-elsa.{sets,flags}.v1` are touched. `sets.v1` / `flags.v1` are **self-describing bare payloads**, not `{v,data}` envelopes; GDD R-E's "every payload is wrapped" sentence is superseded for these two keys by ADR-0003 §1. `flags.v1` fields this ticket does not own — `lastManifestStamp`, `diploma`, `masterIndex` — are preserved on every write.
+- **Frames (R-D, E1):** a completed room's tiles gain the gilt frame and a one-line note; the frame persists across a manifest change even though the room re-opens; it clears only with reset. One gilt variant — the per-wing colour roles in GDD R-A are deferred to the art token pass (Task 0 decision 3, ticketed).
+- **Storage (ADR-0003 §1–§2):** only `lucky-elsa.{lang,sound,seen}.v2` and `lucky-elsa.{sets,flags}.v1` are touched. `sets.v1` / `flags.v1` are **self-describing bare payloads**, not `{v,data}` envelopes; GDD R-E's "every payload is wrapped" sentence is superseded for these two keys by ADR-0003 §1 (Task 0 decision 1, ticketed). `flags.v1` fields this ticket does not own — `lastManifestStamp`, `diploma`, `masterIndex` — are preserved on every write.
 - **Empty rooms (E4):** a room with zero members is omitted, never rendered as "0 von 0"; the loose row is omitted too when it holds no cards.
 - **Accessibility (tier Standard, WCAG 2.2 AA):** 4.5:1 text, 3:1 focus ring at 2 px offset, 44 px targets, every action keyboard-complete, one polite live region written only through `announcer.say`, `data-focus-id` is the focus identity, and reduced motion removes movement without removing information.
 - **No new dependency, no `localStorage` outside `io/persistence.svelte.ts`, no component writes `sets.v1`/`flags.v1`.**
@@ -31,13 +33,13 @@
 
 - **A milestone re-fires, or never fires after a jump** — a stored `["25"]` at 50 % must produce only `"50"`, and a second settle must write nothing and say nothing. Test: `tests/unit/collection-progress.test.ts` "fires the missed thresholds in order and then stops", `tests/unit/binder-store.test.ts` "settle is idempotent: no second write, no second announcement" (Tasks 3 and 5).
 - **Room counts drift from storage** — a returning visitor with a stale seen id must see only the cards the manifest holds, never the raw seen-set size. Test: `tests/unit/collection-progress.test.ts` "groups cards, omits empty rooms and counts only manifest members" plus the E2E seeded with a ghost id (Tasks 3 and 11).
-- **An empty room renders as "0 von 0"** — with four fixtures only four rows exist; the Garden Annex, the Ball Room and the Guard Room must be absent from the DOM. Test: `tests/e2e/binder.spec.ts` "renders only rooms that hold cards, in canonical order" (Tasks 6 and 11).
+- **An empty room renders as "0 von 0"** — with four fixtures only four rows exist; the Garden Annex, the Ball Room and the Guard Room must be absent from the DOM. Test: `tests/e2e/binder.spec.ts` "renders only rooms that hold cards, in canonical order" (Task 6).
 - **A frame is lost on the next manifest, or granted to the shelf** — a snapshot with an older stamp keeps the frame while the room re-opens, and `new-acquisitions` never earns one. Test: `tests/unit/collection-progress.test.ts` "keeps the frame after the stamp moves and re-completes once" and "the shelf completes and announces but earns no frame" (Task 3).
-- **The grid becomes seven Tab stops and the arrows fight Tab** — `Tab` enters the grid once, arrows move inside it, `Home`/`End` jump, `Tab` leaves. Test: `tests/unit/grid-nav.test.ts` edge-stop table and `tests/e2e/binder.spec.ts` "Tab enters the grid once, arrows move inside it, Tab leaves" (Tasks 9 and 11).
+- **The grid becomes seven Tab stops, or arrows move focus off the toggle** — `Tab` enters the grid once, arrows move inside it, `Home`/`End` jump, `Tab` leaves; arrows pressed on the toggle do nothing to the grid. Test: `tests/unit/grid-nav.test.ts` edge-stop table, `tests/e2e/binder.spec.ts` "Tab enters the grid once, arrows move inside it, Tab leaves" and "arrows pressed on the toggle do not move grid focus" (Tasks 9 and 11).
 
 ---
 
-### Task 0: Confirm the ground and record the three decisions
+### Task 0: Confirm the ground and record the four decisions
 
 **Files:** none. Append to `.superpowers/sdd/b5-collection/progress.md` (git-ignored).
 
@@ -49,11 +51,37 @@ Expected: `OPEN [B5] Collection: rooms, milestones, frames` and the merged B2 `3
 - [ ] **Step 2: Confirm #14 has no branch, so the loader is not consumable**
 
 Run: `git ls-remote --heads origin | Select-String -Pattern "b3|entrance"`
-Expected: no output. Decision: B5 ships against the four in-repo fixtures and exposes the seam in Task 6 (`binder.hydrate(cards, seen, stored)` on load, `binder.settle(cards, seen)` after any card is collected). Do not build a manifest loader and do not wait for #14.
+Expected: no output. Decision: B5 ships against the four in-repo fixtures and exposes the seam in Task 6 (`binder.hydrate(cards, seen, stored)` on load, `binder.settle(cards, seen)` once per collection transaction). Do not build a manifest loader and do not wait for #14.
 
-- [ ] **Step 3: Record the other two decisions**
+- [ ] **Step 3: Record the four decisions**
 
-Record: (a) `sets.v1`/`flags.v1` are bare self-describing payloads per ADR-0003 §1 (not envelopes); (b) the milestone outfit has exactly one visible carrier — the collection head's milestone strip — and no per-row marker is built, because a marker repeated in seven row headers would duplicate the text carrier the a11y contract requires; the row-header marker in `binder.md` §5.3 is layout shorthand for that strip.
+Record all four, each with the source it departs from and the reason:
+
+1. **Payload shape.** `sets.v1` / `flags.v1` are bare self-describing payloads, not `{v,data}` envelopes. Source of the conflict: GDD R-E says "every payload is wrapped as `{v:n,data}`"; ADR-0003 §1 (Accepted) says keys introduced after the v1→v2 migration — `sets.v1`, `flags.v1`, `exhibition.v1`, `cardback.v1` — "may store a self-describing bare payload". ADR wins; the suffix is the version. Task 1 pins it with a test.
+2. **Milestone carrier.** The collection head's strip is the outfit's only visible carrier; no per-row `.shelf__milestone` is built. Source: `binder.md` §5.3 lists a row-header marker. Reason: seven repeated labels are a second text carrier, and the a11y contract allows one. If a later pass wants the row marker, it must be `aria-hidden` decoration beside the head.
+3. **Frame variant.** B5 ships **one gilt frame** for every completed room, as `binder.md` §5.1/§12 describe it. Source of the conflict: GDD R-A gives each room its own frame colour role. Reason: those colours are an art-token decision that does not exist yet, and inventing seven gradients in a build ticket is the wrong place. Deferred, not dropped.
+4. **One settle per transaction.** `binder.settle(cards, seen)` is called once per collection transaction — once after a single card opening, once after a B4 reveal — never once per card inside a reveal. Source: ADR-0010 §2 (writes replace, never queue) and `pack-opening.md` §12 (per-card lines are the reveal's).
+
+- [ ] **Step 4: File the three source-doc tickets**
+
+The three supersessions above are only honest if the sources are corrected. File one ticket each and link them from the ledger:
+
+```bash
+gh issue create --repo m-nti/ElsaTheExplorer \
+  --title "[D6] GDD R-E: sets.v1/flags.v1 are bare self-describing payloads" \
+  --label area:design --label type:docs --label phase:build \
+  --body "GDD R-E says every payload is wrapped as {v:n,data}; ADR-0003 §1 (Accepted) allows sets.v1/flags.v1 to store a self-describing bare payload, and B5 (#16) implements that. Scope: correct R-E's paragraph and cite ADR-0003 §1. Acceptance: R-E no longer claims an envelope for the .v1 event keys; plan 2026-12-06-b5-collection.md Task 1 and §Global Constraints agree."
+
+gh issue create --repo m-nti/ElsaTheExplorer \
+  --title "[D6] GDD R-A vs binder: one gilt frame now, per-room frame colours after the art pass" \
+  --label area:design --label type:docs --label phase:build \
+  --body "GDD R-A gives each room a frame colour role (amber/leaf/asphalt/court/gold/slate); binder §5.1 and §12 describe one gilt completion frame, which B5 (#16) ships. Scope: decide whether R-A's per-room colours become art tokens; if so, schedule them with the art pass and state the gilt frame as the interim. Acceptance: R-A and binder agree on one frame rule, or R-A names the gilt frame as the shipped variant with per-room colours explicitly deferred."
+
+gh issue create --repo m-nti/ElsaTheExplorer \
+  --title "[D4] binder §5.3: the milestone outfit has one carrier (head strip), not a per-row marker" \
+  --label area:design --label type:docs --label phase:build \
+  --body "binder §5.3's component inventory lists .shelf__milestone in the row header; B5 (#16) puts the outfit labels in the collection head instead, because seven repeated labels duplicate the text carrier the a11y contract allows one of. Scope: update §5.3 (and the §5.1 wireframe note) to name the head strip. Acceptance: no component inventory row promises a per-row milestone marker unless it is marked decorative and aria-hidden."
+```
 
 ---
 
@@ -228,7 +256,9 @@ git commit -m "feat(collection): sets/flags shapes and parsers (#16)"
 
 **Interfaces:**
 - Consumes: `MILESTONE_IDS`, `MilestoneId`, `SetsV1`, `FlagsV1`, `EMPTY_SETS`, `EMPTY_FLAGS`, `withMilestones`, `withCompletion` from `$lib/domain/collection-state`; `CardFaceModel` from `$lib/domain/card`.
-- Produces: `ROOM_ORDER` (the seven slugs, canonical order), `type RoomId`, `FALLBACK_ROOM`; `ROOM_SPECS: Readonly<Record<RoomId, { earnsFrame: boolean }>>`; `roomOf(value: string | null | undefined): RoomId`; `interface RoomMember { id: string; set?: string | null }`; `type BinderCard = CardFaceModel & RoomMember`; `interface RoomProgress { id: RoomId; members: readonly string[]; collected: number; total: number; ratio: number; complete: boolean }`; `roomProgress(cards: readonly RoomMember[], seen: ReadonlySet<string>): readonly RoomProgress[]`; `interface OverallProgress { collected: number; total: number; ratio: number }`; `overallProgress(cards, seen): OverallProgress`; `manifestStamp(cards: readonly RoomMember[]): string`; `milestonesToFire(overall: OverallProgress, acked: readonly MilestoneId[]): readonly MilestoneId[]`; `frameUnlocked(room: string, sets: SetsV1): boolean`; `completionsPending(rooms, sets, stamp): readonly RoomProgress[]`; `interface AdvanceInput { cards; seen; sets; flags; now: string }`; `interface AdvanceResult { sets: SetsV1; flags: FlagsV1; completed: readonly RoomId[]; milestones: readonly MilestoneId[] }`; `advance(input: AdvanceInput): AdvanceResult`.
+- Produces: `ROOM_ORDER` (the seven slugs, canonical order), `type RoomId`, `FALLBACK_ROOM`; `ROOM_SPECS: Readonly<Record<RoomId, { earnsFrame: boolean }>>`; `roomOf(value: string | null | undefined): RoomId`; `interface RoomMember { id: string; set?: string | null; chase?: boolean }`; `type BinderCard = CardFaceModel & RoomMember`; `interface RoomProgress { id: RoomId; members: readonly string[]; collected: number; total: number; ratio: number; complete: boolean }`; `roomProgress(cards: readonly RoomMember[], seen: ReadonlySet<string>): readonly RoomProgress[]`; `interface OverallProgress { collected: number; total: number; ratio: number }`; `overallProgress(cards, seen): OverallProgress`; `manifestStamp(cards: readonly RoomMember[]): string`; `milestonesToFire(overall: OverallProgress, acked: readonly MilestoneId[]): readonly MilestoneId[]`; `frameUnlocked(room: string, sets: SetsV1): boolean`; `completionsPending(rooms, sets, stamp): readonly RoomProgress[]`; `interface AdvanceInput { cards; seen; sets; flags; now: string }`; `interface AdvanceResult { sets: SetsV1; flags: FlagsV1; completed: readonly RoomId[]; milestones: readonly MilestoneId[] }`; `advance(input: AdvanceInput): AdvanceResult`.
+
+  `RoomMember` owns the two editorial fields the manifest carries and `CardFaceModel` does not — `set` and `chase` (GDD R-A/R-G) — so `BinderCard` is the only type a binder call site needs.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -236,7 +266,7 @@ git commit -m "feat(collection): sets/flags shapes and parsers (#16)"
 import { expect, it } from "vitest";
 import {
   ROOM_ORDER, advance, completionsPending, frameUnlocked, manifestStamp, milestonesToFire,
-  overallProgress, roomOf, roomProgress,
+  overallProgress, roomOf, roomProgress, type RoomMember,
 } from "$lib/domain/collection-progress";
 import { EMPTY_FLAGS, EMPTY_SETS } from "$lib/domain/collection-state";
 
@@ -245,6 +275,15 @@ const cards = [
   { id: "a", set: "nap-wing" }, { id: "b", set: "nap-wing" }, { id: "c" },
   { id: "d", set: "garden-annex" }, { id: "e", set: "not-a-room" },
 ];
+
+/** `check:ts` fails if `chase` is missing from the member type (GDD R-G). */
+const chaseCard = { id: "chase", set: "portrait-room", chase: true } satisfies RoomMember;
+
+it("carries the editorial set and chase fields on a member entry", () => {
+  expect(chaseCard.chase).toBe(true);
+  expect(roomOf(chaseCard.set)).toBe("portrait-room");
+  expect(roomProgress([chaseCard], new Set(["chase"]))[0].complete).toBe(true);
+});
 
 it("keeps the canonical room order and the shelf last", () => {
   expect(ROOM_ORDER).toEqual(["nap-wing","garden-annex","departure-hall","ball-room","portrait-room","guard-room","new-acquisitions"]);
@@ -586,25 +625,43 @@ git commit -m "feat(collection): binder store with idempotent settle (#16)"
 
 ---
 
-### Task 6: `BinderShelf` renders rooms — head, milestone strip, one row per non-empty room
+### Task 6: `BinderShelf` — head, milestone strip, the flat grid, the room rows
 
 **Files:**
 - Create: `src/lib/components/BinderShelf.svelte`, `src/lib/components/ShelfRow.svelte`
-- Modify: `src/App.svelte` (replace the `#katalog` section, move `ResetConfirmDialog` into the collection head, add `set`/`chase` to the fixtures, hydrate at boot, add `?binder=fixture`)
-- Test: `tests/e2e/binder.spec.ts` (first two cases)
+- Modify: `src/App.svelte` (replace the `#katalog` section, move `ResetConfirmDialog` after the grid, add `set`/`chase` to the fixtures, hydrate at boot, add `?binder=fixture`)
+- Test: `tests/e2e/binder.spec.ts` (first four cases)
 
 **Interfaces:**
 - Consumes: `binder` (Task 5), `collection` (seen), `i18n`, `roomProgress`/`overallProgress`/`type BinderCard`/`ROOM_ORDER` (Task 3), `roomName`/`roomChip`/`setProgressLine`/`setCompleteAnnouncement`/`milestoneLabel`/`overallLine` (Task 4), `CardTile` (unchanged this task).
-- Produces: `BinderShelf` props `{ cards: readonly BinderCard[]; seen: ReadonlySet<string>; newIds?: ReadonlySet<string>; onopen: (id: string, origin: HTMLElement) => void }`; `ShelfRow` props `{ room: RoomProgress; cards: readonly BinderCard[]; seen: ReadonlySet<string>; newIds: ReadonlySet<string>; framed: boolean; onopen }`.
+- Produces: `BinderShelf` props `{ cards: readonly BinderCard[]; seen: ReadonlySet<string>; newIds?: ReadonlySet<string>; onopen: (id: string, origin: HTMLElement) => void }`; internal `let view = $state<"flat" | "rooms">("flat")`; `ShelfRow` props `{ room: RoomProgress; cards: readonly BinderCard[]; seen: ReadonlySet<string>; newIds: ReadonlySet<string>; framed: boolean; onopen }`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
 // tests/e2e/binder.spec.ts
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** The section opens flat (binder §5.1/§6); room rows are one toggle away. */
+async function showRooms(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Nach Räumen", exact: true }).click();
+}
+
+test("opens on the flat grid and shows the room rows on request", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  await expect(page.getByRole("button", { name: "Alle Karten", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#katalog ul.collection__grid > li")).toHaveCount(4);
+  await expect(page.locator("#katalog section.shelf")).toHaveCount(0);
+
+  await showRooms(page);
+
+  await expect(page.locator("#katalog section.shelf")).toHaveCount(4);
+});
 
 test("renders only rooms that hold cards, in canonical order", async ({ page }) => {
   await page.goto("/?binder=fixture");
+  await showRooms(page);
   const rows = page.locator("#katalog section.shelf");
   await expect(rows).toHaveCount(4);
   await expect(rows.locator("h3")).toHaveText([
@@ -620,18 +677,39 @@ test("renders only rooms that hold cards, in canonical order", async ({ page }) 
 test("reads the overall count and each room count from the loaded cards", async ({ page }) => {
   await page.goto("/?binder=fixture");
   await expect(page.locator("#katalog .collection__count")).toHaveText("Du hast 0 von 4 gesammelt.");
+  await showRooms(page);
   await expect(page.locator("#katalog section.shelf").first()).toContainText("0 von 1 gesammelt");
 });
+
+test("the reset control follows the grid in the document (binder §12)", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  const resetFollowsGrid = await page.evaluate(() => {
+    const grid = document.querySelector("#katalog ul.collection__grid");
+    const reset = [...document.querySelectorAll("#katalog button")].find(
+      (button) => button.textContent?.trim() === "Von vorn",
+    );
+    return (
+      grid !== null &&
+      reset !== undefined &&
+      (grid.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    );
+  });
+  expect(resetFollowsGrid).toBe(true);
+});
 ```
+
+The full Tab sequence (toggle → grid as one stop → "Von vorn") can only be asserted once the grid is a single stop, which is Task 9; this task pins the DOM order the sequence depends on.
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx playwright test tests/e2e/binder.spec.ts --project=chromium`
-Expected: FAIL — there is no `?binder=fixture` route and no `section.shelf`.
+Expected: FAIL — there is no `?binder=fixture` route, no `section.shelf`, and the section does not open flat.
 
 - [ ] **Step 3: Implement the components and the boot wiring**
 
-`BinderShelf` keeps `id="katalog"` on its `<section>`, renders the head (title, view lede, `overallLine` inside `.collection__count`, one `.milestone` chip per earned `milestoneLabel` in `MILESTONE_IDS` order, and the reset control in a tools slot), then a `role="group"` container labelled with `grid.aria.rooms` holding one `ShelfRow` per `roomProgress(cards, seen)` entry. `ShelfRow` is a `<section class="shelf" aria-labelledby>` with an `<h3>` name (full pair in `title`), the `set.progress.line` count, a decorative `aria-hidden` bar, the `set.complete.note` when `framed`, and a `<ul aria-label={roomRowLabel(...)}>` of its member tiles in catalogue order.
+`BinderShelf` keeps `id="katalog"` on its `<section>` and renders, in this order: the head (title, view lede, `overallLine` inside `.collection__count`, the `role="group"` toggle labelled `nav.view.group` with two `aria-pressed` halves, one `.milestone` chip per earned `milestoneLabel` in `MILESTONE_IDS` order), the grid, then the tools row holding `<ResetConfirmDialog />`. The reset control is **after** the grid because binder §12's focus order is toggle → grid → "Von vorn".
+
+`view` starts `"flat"` (binder §5.1: the flat grid is the default view; §6: "Populated — flat view … Default view"). Flat renders one `<ul class="collection__grid" aria-label={grid.aria}>` of `<li><CardTile/></li>` in catalogue order. Rooms renders a `role="group"` container labelled `grid.aria.rooms` holding one `ShelfRow` per `roomProgress(cards, seen)` entry. `ShelfRow` is a `<section class="shelf" aria-labelledby>` with an `<h3>` name (full pair in `title`), the `set.progress.line` count, a decorative `aria-hidden` bar, the `set.complete.note` when `framed`, and a `<ul aria-label={roomRowLabel(...)}>` of its member tiles in catalogue order. Neither half of the toggle announces anything yet — Task 8 owns the announcement.
 
 In `App.svelte`: add `set`/`chase` to the fixtures (`elsa-01` → `portrait-room` + `chase: true`, `elsa-02` → `nap-wing`, `elsa-03` → no `set`, `elsa-04` → `departure-hall`, per D-02/D-07), type them `readonly BinderCard[]`, and replace `collection.setTotal(fixtures.length)` with:
 
@@ -644,9 +722,14 @@ binder.hydrate(fixtures, collection.seen, {
 });
 ```
 
-Call `binder.settle(fixtures, collection.seen)` after every `collection.markSeen`. Add `const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture"` and skip `<section class="stage">` when it is set (keep the dialog and the deep link). Move `<ResetConfirmDialog />` from `.stage-tools` into the collection head tools slot.
+Call `binder.settle(fixtures, collection.seen)` **once per collection transaction**: once after the single `collection.markSeen` an opened tile performs, once on the deep-link path after its `markSeen`, and (for #15) once after a reveal's last card is collected — never once per card inside a multi-card reveal. `settle` is idempotent, so a stray extra call is harmless, but the contract is one call per transaction because the announcer replaces rather than queues (ADR-0010 §2) and a per-card settle would overwrite the reveal's own per-card lines (`pack-opening.md` §12).
 
-One consequence to record in the ledger: when a room completion and a milestone land in the same `settle`, the milestone is the region's final text (the announcer replaces, never queues). The frame, the note and the `{y} von {y}` count are the completion's visible carriers, so nothing is lost — and in a real catalogue a room completion rarely coincides with a threshold.
+Add `const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture"` and skip `<section class="stage">` when it is set (keep the dialog and the deep link). Move `<ResetConfirmDialog />` out of `.stage-tools` into the collection's tools row, after the grid.
+
+Two consequences to record in the ledger:
+
+- When a room completion and a milestone land in the same `settle`, the milestone is the region's final text (the announcer replaces, never queues). The frame, the note and the `{y} von {y}` count are the completion's visible carriers — and in a real catalogue a room completion rarely coincides with a threshold.
+- #15 calls `settle` after the last card is collected and **before** the pack summary is written, so the summary stays the region's last line. The completion line is then replaced by the summary; the frame and the row count carry it, which is the same trade the bullet above records.
 
 - [ ] **Step 4: Run it to verify it passes**
 
@@ -657,7 +740,7 @@ Expected: PASS all three — `#katalog .tile` and its `aria-label` are unchanged
 
 ```bash
 git add src/App.svelte src/lib/components/BinderShelf.svelte src/lib/components/ShelfRow.svelte tests/e2e/binder.spec.ts
-git commit -m "feat(collection): room rows, overall count and boot hydration (#16)"
+git commit -m "feat(collection): flat default, room rows, count and boot hydration (#16)"
 ```
 
 ---
@@ -670,13 +753,13 @@ git commit -m "feat(collection): room rows, overall count and boot hydration (#1
 
 **Interfaces:**
 - Consumes: `setChip`/`roomChip` (Task 4), `roomOf` (Task 3), `i18n`.
-- Produces: `CardTile` props `{ model; collected; onactivate; isNew?: boolean; chip?: string | null; frame?: "none" | "gilt" | "chase" }`; classes `.tile--unseen`, `.tile--gilt`, `.tile--chase`; spans `.tile__badge`, `.tile__new`, `.tile__chip`.
+- Produces: `CardTile` props `{ model; collected; onactivate; isNew?: boolean; chip?: string | null; frame?: "none" | "gilt" | "chase" }`; the `data-tile` attribute on the tile button (the roving grid's handle, Task 9); classes `.tile--unseen`, `.tile--gilt`, `.tile--chase`; spans `.tile__badge`, `.tile__new`, `.tile__chip`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-// tests/e2e/binder.spec.ts
-import { expect, test, type Page } from "@playwright/test";
+// Append to tests/e2e/binder.spec.ts — the `@playwright/test` import and the
+// `Page` type already exist from Task 6; do not add a second import line.
 
 /** Writes the given keys, then reloads so boot hydration reads them. */
 async function seed(page: Page, entries: Readonly<Record<string, string>>): Promise<void> {
@@ -705,6 +788,7 @@ test("a collected tile carries the location badge and the state word", async ({ 
 
 test("a completed room's tiles wear the gilt frame and the note", async ({ page }) => {
   await seed(page, { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-02"]}' });
+  await showRooms(page);
   const row = page.locator("section.shelf", { hasText: "Der Ruhesaal" });
   await expect(row.locator(".tile--gilt")).toHaveCount(1);
   await expect(row).toContainText("Der Rahmen leuchtet, als hätte er gewartet!");
@@ -733,7 +817,7 @@ Expected: FAIL — the props and classes do not exist.
 
 - [ ] **Step 3: Implement the tile states**
 
-`CardTile` keeps `.tile` and its `aria-label` exactly as they are. Add the three optional props, compose the class list (`tile--unseen` when `!collected`, `tile--gilt` / `tile--chase` from `frame`), and render the badge only when collected, the `NEU` chip only when `isNew`, the set chip only when `chip` is non-null. Scoped CSS: tokens only — unseen = dashed `--elsa-colors-line` border plus `filter: grayscale(1)` on the photo; gilt = `--elsa-colors-metal` rim; chase = `--elsa-colors-accent` rim with a static highlight. `ShelfRow` passes `frame={framed ? "gilt" : card.chase ? "chase" : "none"}` (gilt wins over chase in a completed room) and `chip={roomOf(card.set) === "new-acquisitions" ? null : setChip(roomChip(roomOf(card.set), i18n.locale), i18n.locale)}`. `BinderShelf` supplies `framed={binder.frameUnlocked(room.id)}`.
+`CardTile` keeps `.tile` and its `aria-label` exactly as they are, and adds `data-tile` to the button — that attribute, not the styling class, is what the roving grid collects (Task 9), so a future class rename cannot break the keyboard model. Add the three optional props, compose the class list (`tile--unseen` when `!collected`, `tile--gilt` / `tile--chase` from `frame`), and render the badge only when collected, the `NEU` chip only when `isNew`, the set chip only when `chip` is non-null. Scoped CSS: tokens only — unseen = dashed `--elsa-colors-line` border plus `filter: grayscale(1)` on the photo; gilt = `--elsa-colors-metal` rim; chase = `--elsa-colors-accent` rim with a static highlight. `ShelfRow` passes `frame={framed ? "gilt" : card.chase ? "chase" : "none"}` (gilt wins over chase in a completed room) and `chip={roomOf(card.set) === "new-acquisitions" ? null : setChip(roomChip(roomOf(card.set), i18n.locale), i18n.locale)}`. `BinderShelf` supplies `framed={binder.frameUnlocked(room.id)}` to each row and the same `frame`/`chip` rule to the flat list.
 
 `App.svelte` also reads the `new` query (`?binder=fixture&new=elsa-04`) into a `ReadonlySet<string>` and passes it as `newIds` down to `BinderShelf` and `ShelfRow`; it is the stand-in for #14's arrival set, exactly as `?slice=1` stands in for the B2 matrix.
 
@@ -751,15 +835,17 @@ git commit -m "feat(collection): collected, unseen, new, frame and chase tile st
 
 ---
 
-### Task 8: The view toggle and the flat view
+### Task 8: The toggle announces, the lede follows the view
+
+The toggle itself and the flat branch ship in Task 6 (the section opens flat). This task adds the two behaviours the spec attaches to a switch: one announcement per real change, and the lede that names the view.
 
 **Files:**
-- Modify: `src/lib/components/BinderShelf.svelte`, `src/lib/components/ShelfRow.svelte`
+- Modify: `src/lib/components/BinderShelf.svelte`
 - Test: `tests/e2e/binder.spec.ts` (append)
 
 **Interfaces:**
-- Consumes: `nav.view.*`, `view.announce.*`, `catalogue.lede` / `catalogue.lede.rooms`, `grid.aria` (Task 4 keys), `announcer`.
-- Produces: `BinderShelf` internal `let view = $state<"flat" | "rooms">("rooms")`; `.view-toggle` with two `aria-pressed` buttons; flat branch = one `<ul aria-label={grid.aria}>` of every card in catalogue order.
+- Consumes: `nav.view.*`, `view.announce.*`, `catalogue.lede` / `catalogue.lede.rooms` (Task 4 keys), `announcer`.
+- Produces: no new export. `view` stays `$state<"flat" | "rooms">("flat")`; each half sets it, announces the matching `view.announce.*` line only when the value changed, and swaps the lede.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -768,20 +854,30 @@ test("the toggle swaps the view, announces once and keeps the focus on the press
   await page.goto("/?binder=fixture");
   const all = page.getByRole("button", { name: "Alle Karten", exact: true });
   const rooms = page.getByRole("button", { name: "Nach Räumen", exact: true });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#live-status")).toHaveText("");
+
+  await rooms.click();
+
   await expect(rooms).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#katalog section.shelf")).toHaveCount(4);
+  await expect(rooms).toBeFocused();
+  await expect(page.locator("#live-status")).toHaveText("Nach Räumen sortiert.");
 
   await all.click();
 
-  await expect(all).toHaveAttribute("aria-pressed", "true");
-  await expect(rooms).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#katalog section.shelf")).toHaveCount(0);
-  await expect(page.locator("#katalog ul.collection__grid > li")).toHaveCount(4);
   await expect(all).toBeFocused();
   await expect(page.locator("#live-status")).toHaveText("Alle Karten.");
 });
 
-test("the rooms view is the default and its lede names the rooms", async ({ page }) => {
+test("each view carries its own lede", async ({ page }) => {
   await page.goto("/?binder=fixture");
+  await expect(page.locator("#katalog .collection__lede"))
+    .toHaveText("Jedes Schmuckstück, das es gibt — öffne eines für die ganze Geschichte.");
+
+  await showRooms(page);
+
   await expect(page.locator("#katalog .collection__lede"))
     .toHaveText("Die Sammlung nach Räumen. Jeder Raum wächst für sich, in Ruhe.");
 });
@@ -790,11 +886,11 @@ test("the rooms view is the default and its lede names the rooms", async ({ page
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx playwright test tests/e2e/binder.spec.ts --project=chromium -g "toggle|lede"`
-Expected: FAIL — no toggle and no flat branch.
+Expected: FAIL — the region stays empty on a switch and the lede never changes.
 
-- [ ] **Step 3: Implement the toggle and the flat branch**
+- [ ] **Step 3: Implement the announcement and the lede swap**
 
-A `role="group"` labelled `nav.view.group` with two `type="button"` halves that set `view` and call `announcer.say(i18n.t(view === "rooms" ? "view.announce.rooms" : "view.announce.all"))` — only when the value actually changes. The lede swaps between `catalogue.lede` and `catalogue.lede.rooms`. The flat branch maps `cards` to `<li><CardTile …/></li>` with `frame` and `chip` computed as in Task 7.
+Each half sets `view`, and when the value actually changes calls `announcer.say(i18n.t(view === "rooms" ? "view.announce.rooms" : "view.announce.all"))`. Pressing the already-active half is a no-op: no re-render, no announcement. The lede renders `catalogue.lede.rooms` in the rooms view and `catalogue.lede` flat. Nothing else about the toggle changes — focus stays on the pressed half because the button is never replaced.
 
 - [ ] **Step 4: Run it to verify it passes**
 
@@ -804,8 +900,8 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/lib/components/BinderShelf.svelte src/lib/components/ShelfRow.svelte tests/e2e/binder.spec.ts
-git commit -m "feat(collection): room and flat views with the announced toggle (#16)"
+git add src/lib/components/BinderShelf.svelte tests/e2e/binder.spec.ts
+git commit -m "feat(collection): announced view switch and per-view lede (#16)"
 ```
 
 ---
@@ -818,21 +914,23 @@ git commit -m "feat(collection): room and flat views with the announced toggle (
 - Test: `tests/unit/grid-nav.test.ts`, `tests/e2e/binder.spec.ts` (append)
 
 **Interfaces:**
-- Consumes: the DOM rects and the browser's own focus behaviour.
-- Produces: `type GridKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End"`; `interface TileRect { left: number; top: number; width: number; height: number }`; `nextTileIndex(rects: readonly TileRect[], current: number, key: GridKey): number` (`-1` means "no move"); `resolveShortcut(input: { key: string; modifiers: boolean; typing: boolean; inGrid: boolean }): { kind: "grid"; key: GridKey } | null`; `rovingGrid(node: HTMLElement): { destroy(): void }`; `activeGrid(): { move(key: GridKey): void } | null`.
+- Consumes: the DOM rects and the browser's own focus behaviour; the `data-tile` attribute Task 7 puts on every tile button.
+- Produces: `type GridKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End"`; `type Scope = "page" | "card" | "grid" | "dialog"`; `interface ShortcutInput { key: string; modifiers: boolean; scope: Scope; inGrid: boolean; typing: boolean; hasPhotos: boolean; opening: boolean; reduce: boolean }`; `type Action = { kind: "grid"; key: GridKey }`; `resolveShortcut(input: ShortcutInput): Action | null`; `interface TileRect { left: number; top: number; width: number; height: number }`; `nextTileIndex(rects: readonly TileRect[], current: number, key: GridKey): number` (`-1` means "no move"); `rovingGrid(node: HTMLElement): { destroy(): void }`; `activeGrid(): { move(key: GridKey): void } | null`.
+
+  The resolver's input is **exactly ADR-0010 §5's** signature. B5 implements the grid scope only; `page`, `card` and `dialog` return `null` until #15/#17 add their bindings, so a later ticket extends the table instead of reworking the signature.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
 import { expect, it } from "vitest";
 import { nextTileIndex, type TileRect } from "$lib/domain/grid-nav";
-import { resolveShortcut } from "$lib/a11y/keys";
+import { resolveShortcut, type ShortcutInput } from "$lib/a11y/keys";
 
-// A 3 × 2 layout of 100 × 100 tiles with a 20 px gutter.
-const rects: readonly TileRect[] = [0, 1, 2].flatMap((column) =>
-  [0, 1].map((row) => ({ left: column * 120, top: row * 120, width: 100, height: 100 })),
+// A 3 × 2 layout of 100 × 100 tiles with a 20 px gutter, built row-major so the
+// index order is also the visual order: 0 1 2 / 3 4 5.
+const rects: readonly TileRect[] = [0, 1].flatMap((row) =>
+  [0, 1, 2].map((column) => ({ left: column * 120, top: row * 120, width: 100, height: 100 })),
 );
-// visual order: 0 1 2 / 3 4 5
 
 it("moves by geometry and stops at the edge without wrapping", () => {
   expect(nextTileIndex(rects, 0, "ArrowRight")).toBe(1);
@@ -841,23 +939,30 @@ it("moves by geometry and stops at the edge without wrapping", () => {
   expect(nextTileIndex(rects, 3, "ArrowUp")).toBe(0);
   expect(nextTileIndex(rects, 2, "ArrowRight")).toBe(-1);
   expect(nextTileIndex(rects, 0, "ArrowLeft")).toBe(-1);
+  expect(nextTileIndex(rects, 3, "ArrowLeft")).toBe(-1);
   expect(nextTileIndex(rects, 4, "ArrowDown")).toBe(-1);
   expect(nextTileIndex(rects, 0, "Home")).toBe(0);
   expect(nextTileIndex(rects, 4, "Home")).toBe(0);
   expect(nextTileIndex(rects, 1, "End")).toBe(5);
 });
 
-it("resolves grid keys only while the grid has focus and nothing is typed", () => {
-  expect(resolveShortcut({ key: "ArrowRight", modifiers: false, typing: false, inGrid: true }))
-    .toEqual({ kind: "grid", key: "ArrowRight" });
-  expect(resolveShortcut({ key: "End", modifiers: false, typing: false, inGrid: true }))
-    .toEqual({ kind: "grid", key: "End" });
-  expect(resolveShortcut({ key: "ArrowRight", modifiers: true, typing: false, inGrid: true })).toBeNull();
-  expect(resolveShortcut({ key: "ArrowRight", modifiers: false, typing: true, inGrid: true })).toBeNull();
-  expect(resolveShortcut({ key: "ArrowRight", modifiers: false, typing: false, inGrid: false })).toBeNull();
-  expect(resolveShortcut({ key: "Escape", modifiers: false, typing: false, inGrid: true })).toBeNull();
+const gridInput: ShortcutInput = {
+  key: "ArrowRight", modifiers: false, scope: "grid", inGrid: true,
+  typing: false, hasPhotos: true, opening: false, reduce: false,
+};
+
+it("resolves grid keys only in the grid scope, with focus inside it, and nothing typed", () => {
+  expect(resolveShortcut(gridInput)).toEqual({ kind: "grid", key: "ArrowRight" });
+  expect(resolveShortcut({ ...gridInput, key: "End" })).toEqual({ kind: "grid", key: "End" });
+  expect(resolveShortcut({ ...gridInput, modifiers: true })).toBeNull();
+  expect(resolveShortcut({ ...gridInput, typing: true })).toBeNull();
+  expect(resolveShortcut({ ...gridInput, inGrid: false })).toBeNull();
+  expect(resolveShortcut({ ...gridInput, scope: "page" })).toBeNull();
+  expect(resolveShortcut({ ...gridInput, scope: "card" })).toBeNull();
+  expect(resolveShortcut({ ...gridInput, scope: "dialog" })).toBeNull();
+  expect(resolveShortcut({ ...gridInput, key: "Escape" })).toBeNull();
   for (const key of ["p", "r", "Enter", " "]) {
-    expect(resolveShortcut({ key, modifiers: false, typing: false, inGrid: true })).toBeNull();
+    expect(resolveShortcut({ ...gridInput, key })).toBeNull();
   }
 });
 ```
@@ -869,27 +974,37 @@ Expected: FAIL — modules not found.
 
 - [ ] **Step 3: Implement the three modules and wire them**
 
-`nextTileIndex` picks, for a direction, the tile whose centre lies beyond the current centre on that axis and which minimises the axis distance then the cross-axis distance; `Home`/`End` return the first/last index; an edge returns `-1`. `rovingGrid` sets `tabindex="-1"` on every `[data-tile]` in the node except the first (or the one carrying `data-focus-id` from the last move), listens `focusin` to move the `0`, registers itself for `activeGrid()`, and clears the registration on `destroy`. `App.svelte` adds `on:keydown` to the existing `<svelte:window>`: resolve, and when the action is a grid move call `preventDefault()` and `activeGrid()?.move(key)`. Apply `use:rovingGrid` to the element that wraps all tiles in both views.
+`nextTileIndex` picks, for a direction, the tile whose centre lies beyond the current centre on that axis and which minimises the axis distance then the cross-axis distance; `Home`/`End` return the first/last index; an edge returns `-1`. `resolveShortcut` guards in this order: modifiers out, typing out, `scope !== "grid"` out, `inGrid` false out; then it maps `ArrowLeft/Right/Up/Down/Home/End` and returns `null` for everything else. `rovingGrid` gives every `[data-tile]` inside the node `tabindex="-1"` except one (`0`), moves the `0` on `focusin`, and registers itself with `activeGrid()` **on `focusin` inside the node and unregisters on `focusout` to outside it** — not on mount, because arrows pressed while the toggle has focus must not move the grid. `App.svelte` adds `on:keydown` to the existing `<svelte:window>`: build the `ShortcutInput` (`scope`: `"dialog"` when a `[open]` dialog exists, else `"grid"` when the active element is a `[data-tile]`, else `"page"`; `inGrid` from `closest("[data-tile]")`; `typing` from the tag/contenteditable; `hasPhotos` from the card count; `opening` false in B5), resolve, and when the action is a grid move call `preventDefault()` and `activeGrid()?.move(key)`. Apply `use:rovingGrid` to the element that wraps all tiles in both views.
 
 - [ ] **Step 4: Run it to verify it passes**
 
 Run: `npx vitest run tests/unit/grid-nav.test.ts; npx playwright test tests/e2e/binder.spec.ts tests/e2e/focus-return.spec.ts --project=chromium`
 Expected: PASS, including `focus-return.spec.ts` — `focus()` on a `tabindex="-1"` tile still works.
 
-- [ ] **Step 5: Append the E2E case and commit**
+- [ ] **Step 5: Append the E2E cases and commit**
 
 ```ts
 test("Tab enters the grid once, arrows move inside it, Tab leaves", async ({ page }) => {
   await page.goto("/?binder=fixture");
   await page.getByRole("button", { name: "Nach Räumen", exact: true }).focus();
   await page.keyboard.press("Tab");
-  await expect(page.locator('[data-focus-id="elsa-02"]')).toBeFocused(); // first room's only tile
-  await page.keyboard.press("ArrowDown");
-  await expect(page.locator('[data-focus-id="elsa-04"]')).toBeFocused(); // next room below
+  await expect(page.locator('[data-focus-id="elsa-01"]')).toBeFocused(); // flat is the default
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('[data-focus-id="elsa-02"]')).toBeFocused();
   await page.keyboard.press("End");
-  await expect(page.locator('[data-focus-id="elsa-03"]')).toBeFocused();
+  await expect(page.locator('[data-focus-id="elsa-04"]')).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(page.locator('[data-focus-id="elsa-01"]')).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Von vorn", exact: true })).toBeFocused();
+});
+
+test("arrows pressed on the toggle do not move grid focus", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  const rooms = page.getByRole("button", { name: "Nach Räumen", exact: true });
+  await rooms.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(rooms).toBeFocused();
 });
 ```
 
@@ -970,11 +1085,11 @@ git commit -m "feat(collection): reset clears room progress and frames (#16)"
 ### Task 11: The journey, the a11y sweep and the ticket's evidence
 
 **Files:**
-- Modify: `tests/e2e/binder.spec.ts` (append), `src/lib/components/CardTile.svelte`, `src/lib/components/BinderShelf.svelte` (the reduced-motion gap)
+- Modify: `tests/e2e/binder.spec.ts` (append), `tests/e2e/a11y.axe.spec.ts` (one binder case), `tests/e2e/README.md` (the coverage row), `src/lib/components/CardTile.svelte`, `src/lib/components/BinderShelf.svelte` (the reduced-motion gap)
 - Evidence: screenshots in `qa-shots/b5/` (git-ignored)
 
 **Interfaces:**
-- Consumes: everything above. Produces no new interface.
+- Consumes: `analyzeA11y`, `blockingViolations`, `describeViolations` from `tests/e2e/support/a11y.ts`. Produces no new interface; `npm run axe` gains the binder surface.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -988,6 +1103,7 @@ test("collecting a room's last card fires the completion once and survives a rel
   // milestone is the region's last line; the frame and the count carry the room.
   await expect(page.locator("#live-status"))
     .toHaveText("Sammlung: 25 Prozent geschafft — das Türschild ist vergoldet.");
+  await showRooms(page);
   const row = page.locator("section.shelf", { hasText: "Der Ruhesaal" });
   await expect(row.locator(".tile--gilt")).toHaveCount(1);
   await expect(row).toContainText("1 von 1 gesammelt");
@@ -999,16 +1115,25 @@ test("collecting a room's last card fires the completion once and survives a rel
   expect(await page.evaluate(() => localStorage.getItem("lucky-elsa.sets.v1"))).toBe(written);
 });
 
-test("a returning visitor's milestones are not re-announced on reload", async ({ page }) => {
+test("a second visit with complete snapshots is silent and writes nothing", async ({ page }) => {
+  // The first load is the transaction that completes both rooms: elsa-02 closes
+  // nap-wing, elsa-01 closes portrait-room. It writes sets.v1 and speaks. The
+  // ghost id proves the count is derived from manifest membership, not seen.size.
   await seed(page, {
-    "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-01","elsa-02"]}',
+    "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-01","elsa-02","ghost"]}',
     "lucky-elsa.flags.v1": '{"milestones":["25","50"],"lastManifestStamp":"s","diploma":null,"masterIndex":false}',
   });
+  const afterFirst = await page.evaluate(() => localStorage.getItem("lucky-elsa.sets.v1"));
+  expect(Object.keys(JSON.parse(afterFirst!)).sort()).toEqual(["nap-wing", "portrait-room"]);
+
+  // The second load finds snapshots for the current manifest: no completion, no
+  // milestone (both acked), so nothing is written and nothing is said.
   await page.reload();
 
   await expect(page.locator("#katalog .collection__count")).toHaveText("Du hast 2 von 4 gesammelt.");
   await expect(page.locator("#live-status")).toHaveText("");
   await expect(page.locator(".milestone")).toHaveText(["Türschild vergoldet", "Leselampe angezündet"]);
+  expect(await page.evaluate(() => localStorage.getItem("lucky-elsa.sets.v1"))).toBe(afterFirst);
   const flags = await page.evaluate(() => localStorage.getItem("lucky-elsa.flags.v1"));
   expect(JSON.parse(flags!).milestones).toEqual(["25", "50"]);
 });
@@ -1035,6 +1160,7 @@ test("no horizontal overflow at 320 and 1280 px", async ({ page }) => {
 test("the rooms view exposes a structure a screen reader can walk", async ({ page }) => {
   await page.goto("/?binder=fixture");
   await expect(page.locator("#katalog")).toHaveAttribute("aria-labelledby", "collection-title");
+  await showRooms(page);
   await expect(page.getByRole("group", { name: "Die Sammlung nach Räumen" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Ansicht" })).toBeVisible();
 
@@ -1051,12 +1177,27 @@ test("the rooms view exposes a structure a screen reader can walk", async ({ pag
 });
 ```
 
-The automated axe sweep is not available on this branch (`@axe-core/playwright` arrives with #124/#126); the structural case above is what proves the semantics until then, and the PR body says so.
+Append to `tests/e2e/a11y.axe.spec.ts` — the same harness the stage, card and reset rows use:
+
+```ts
+test("E-AXE-10: the collection (binder) has no blocking violation", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  await page.getByRole("button", { name: "Nach Räumen", exact: true }).click();
+  await page.evaluate(() => document.fonts.ready);
+  await settleFiniteAnimations(page);
+
+  const report = await analyzeA11y(page);
+  expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
+  expect(report.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
+});
+```
+
+`npm run axe` already covers the stage (E-AXE-01), the card dialog (E-AXE-03) and the reset dialog (E-AXE-04) — **not** the binder; this task adds the binder row and says so in the PR. Add the row to the coverage table in `tests/e2e/README.md` (`a11y.axe.spec.ts` → `… 03, 04, 10, …`).
 
 - [ ] **Step 2: Run them to verify they fail where they should**
 
-Run: `npx playwright test tests/e2e/binder.spec.ts --project=chromium`
-Expected: the completion, milestone, overflow and structure cases PASS on the Task 10 tree; the reduced-motion case FAILS until the `transition` is wrapped in `@media (prefers-reduced-motion: no-preference)`.
+Run: `npx playwright test tests/e2e/binder.spec.ts --project=chromium; npm run axe`
+Expected: the completion, second-visit, overflow and structure cases PASS on the Task 10 tree; the reduced-motion case FAILS until the `transition` is wrapped in `@media (prefers-reduced-motion: no-preference)`; `npm run axe` fails only if the binder row's scan finds a blocking violation (it should pass — if it does not, the finding is real and Task 7's token pair is the place to fix it).
 
 - [ ] **Step 3: Fix the gap the tests found**
 
@@ -1064,7 +1205,7 @@ Wrap the frame/marker transitions in `@media (prefers-reduced-motion: no-prefere
 
 - [ ] **Step 4: Capture the ticket's evidence**
 
-Run: `npx playwright test tests/e2e/binder.spec.ts tests/e2e/reset.spec.ts --project=chromium --project=webkit`
+Run: `npx playwright test tests/e2e/binder.spec.ts tests/e2e/reset.spec.ts --project=chromium --project=webkit; npm run axe`
 
 Then capture the two states the ticket's definition of done names (start `npm run preview` first):
 
@@ -1074,23 +1215,25 @@ npx playwright screenshot "http://127.0.0.1:4173/?binder=fixture" qa-shots/b5/ro
 npx playwright screenshot "http://127.0.0.1:4173/?binder=fixture" qa-shots/b5/rooms-mobile.png --viewport-size="390,844"
 ```
 
-Expected: both suites green; the screenshots show four rows and no `0 von 0` row. Attach them to the PR body.
+Expected: both suites green, the axe gate green with the binder row; the desktop screenshot shows the flat default and the mobile one the room rows after the toggle (capture `&` the toggle state by clicking it before the shot if the CLI cannot — use a short Playwright step instead of the CLI for the rooms shot). Attach them to the PR body.
 
 - [ ] **Step 5: Run the whole gate and commit**
 
-Run: `npm run verify`
-Expected: every gate green (canon, contrast, parity, tables, paths, plan-status, lint, stylelint, unit, e2e as configured). Then:
+Run: `npm run verify; npm run axe`
+Expected: every gate green (canon, contrast, parity, tables, paths, plan-status, lint, stylelint, unit, e2e as configured) and the axe gate green. Then:
 
 ```bash
-git add tests/e2e/binder.spec.ts src/lib/components/CardTile.svelte src/lib/components/BinderShelf.svelte
-git commit -m "test(collection): room journey, reduced motion and structure (#16)"
+git add tests/e2e/binder.spec.ts tests/e2e/a11y.axe.spec.ts tests/e2e/README.md src/lib/components/CardTile.svelte src/lib/components/BinderShelf.svelte
+git commit -m "test(collection): room journey, reduced motion, structure and axe (#16)"
 ```
 
 ---
 
 ## Self-Review Notes
 
-- **Spec coverage:** rooms and canonical order (T3/T6), per-room progress derived from the seen set (T3), empty rooms omitted (T3/T6), milestones at 25/50/75 with outfits and one-time firing (T3/T5), frame unlock, persistence across a manifest change and no shelf frame (T3/T5/T7), reset clearing room state (T10), the grid's tile states (T7), the view toggle (T8), the one-Tab-stop keyboard model (T9), the count line and announcements (T4/T6/T5). The capstone, the Master Index plaque and the second-lap stamp are Phase 3 and belong to #18/#17 — not built here.
+- **Spec coverage:** rooms and canonical order (T3/T6), per-room progress derived from the seen set (T3), empty rooms omitted (T3/T6), milestones at 25/50/75 with outfits and one-time firing (T3/T5), frame unlock, persistence across a manifest change and no shelf frame (T3/T5/T7), reset clearing room state (T10), the grid's tile states (T7), the flat default and the toggle (T6/T8), the one-Tab-stop keyboard model (T9), the count line and announcements (T4/T6/T5). The capstone, the Master Index plaque and the second-lap stamp are Phase 3 and belong to #18/#17 — not built here.
 - **B3 seam:** `binder.hydrate(cards, seen, stored)` after the catalogue resolves, plus the `cards`/`seen` props on `BinderShelf`. #14 replaces the fixture array and the `seen.v2` read with its manifest and pruned seen set; no other call changes.
-- **B4 seam:** `binder.settle(cards, collection.seen)` after the reveal completes, or with the revealed subset on a skip. It is idempotent, so calling it after each `markSeen` is correct and cheap.
-- **Type consistency:** `MilestoneId` is `"25" | "50" | "75"` everywhere; `RoomId` is the union of `ROOM_ORDER`; `SetsV1`/`FlagsV1` are the only storage shapes; `frameUnlocked` takes a plain `string` so a stale `sets.v1` key cannot be a type error.
+- **B4 seam:** `binder.settle(cards, seen)` **once per collection transaction** — once after a reveal's last card is collected and before its summary line is written, or with the revealed subset on a skip. It is idempotent, so a second call is harmless, but per-card settling would overwrite the reveal's own per-card lines (ADR-0010 §2, `pack-opening.md` §12).
+- **Defaults and order:** flat is the default view (binder §5.1/§6); the tab order is toggle → grid → "Von vorn" (binder §12), with the reset control rendered after the grid.
+- **Type consistency:** `MilestoneId` is `"25" | "50" | "75"` everywhere; `RoomId` is the union of `ROOM_ORDER`; `RoomMember` carries `set` and `chase`, which `CardFaceModel` does not; `SetsV1`/`FlagsV1` are the only storage shapes; `frameUnlocked` takes a plain `string` so a stale `sets.v1` key cannot be a type error; `resolveShortcut` takes ADR-0010 §5's full input so later scopes extend it rather than replace it.
+- **Supersessions are ticketed, not just asserted:** Task 0 files three source-doc issues (GDD R-E payload shape, GDD R-A frame colours, binder §5.3 row marker). The plan is only authoritative where an ADR already is; everywhere else the source doc gets corrected.
