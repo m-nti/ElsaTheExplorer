@@ -21,6 +21,7 @@ import { crc32, deflateSync } from "node:zlib";
 import sharp, { type Sharp } from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defaultUrlPrefix, isRepoRelativePrefix } from "../../scripts/photo-urls.mjs";
+import { slugify as generatorSlugify } from "../../scripts/photo-derivatives.mjs";
 
 /**
  * Static derivative ladder — manifest v2 + byte budgets (ticket #21).
@@ -963,6 +964,36 @@ describe.runIf(phpAvailable)("parity with photos.php", () => {
       }
     }
   }, RENDER_TIMEOUT);
+
+  /**
+   * The reviewer's end-to-end counterexample (#114): a ligature and a horned vowel both
+   * NFKD-fold to ASCII letters, and the runtime dropped both. Compared as one map so a
+   * "close enough" static id cannot pass.
+   */
+  it("gives a ligature and a horned vowel the same id in both emitters", () => {
+    const dirs = runDir("fold-filenames", { fixtures: [], captions: null });
+    const names = ["Ĳsselmeer.jpg", "Ơ Saigon.jpg"] as const;
+    for (const name of names) writeFileSync(join(dirs.source, name), fixtures.landscape);
+    expect(generate(dirs).status).toBe(0);
+
+    const harness = join(tempRoot(), "php-ids");
+    mkdirSync(join(harness, "photos"), { recursive: true });
+    mkdirSync(join(harness, "scripts"), { recursive: true });
+    writeFileSync(join(harness, "photos.php"), readFileSync(PHOTOS_PHP));
+    writeFileSync(join(harness, "scripts", "photo-ladder.json"), readFileSync(LADDER_FILE));
+    for (const name of names) writeFileSync(join(harness, "photos", name), fixtures.landscape);
+
+    const pairs = (manifest: Manifest): string[] =>
+      manifest.photos.map((entry) => `${entry.filename}=${entry.id}`).sort();
+
+    const staticIds = pairs(manifestOf(dirs.manifest));
+    // No ini and iconv disabled: the id may not depend on an extension (#114).
+    const runtimeIds = pairs(runtimeManifest(harness, ["-n", "-d", "disable_functions=iconv"]));
+
+    expect(runtimeIds).toEqual(staticIds);
+    expect(staticIds).toContain("Ĳsselmeer.jpg=ijsselmeer");
+    expect(staticIds).toContain("Ơ Saigon.jpg=o-saigon");
+  }, RENDER_TIMEOUT);
 });
 
 /**
@@ -1050,5 +1081,59 @@ describe.runIf(phpAvailable)("manifest id fold without optional extensions", () 
     expect(slug("Łódź")).toBe("odz");
     // No ASCII base at all: the caller's "photo" fallback owns that case.
     expect(slug("Жук")).toBe("");
+  }, 60_000);
+
+  /**
+   * The comment over `SLUG_FOLD` claims parity with the generator. This is where the
+   * claim is checked, not asserted: every code point of the blocks the table declares
+   * goes through both emitters — the generator imported in-process, the runtime in one
+   * PHP call with no ini and `iconv` disabled. A single differing entry is an id that
+   * differs between dev and production.
+   */
+  it("folds every code point of the declared blocks exactly as the generator does", () => {
+    const blocks: Array<[number, number]> = [
+      [0x00a0, 0x024f], // Latin-1 Supplement, Latin Extended-A, Latin Extended-B
+      [0x1e00, 0x1eff], // Latin Extended Additional
+    ];
+    const codePoints: number[] = [];
+    for (const [from, to] of blocks) for (let cp = from; cp <= to; cp += 1) codePoints.push(cp);
+
+    const php = spawnSync(
+      "php",
+      [
+        "-n",
+        "-d",
+        "disable_functions=iconv",
+        "-r",
+        'define("PHOTO_NO_DISPATCH", true); require $argv[1];' +
+          " $out = [];" +
+          " foreach (json_decode($argv[2], true) as $cp) {" +
+          ' $char = html_entity_decode("&#x" . dechex((int) $cp) . ";", ENT_QUOTES, "UTF-8");' +
+          " $out[(string) $cp] = slugify($char);" +
+          " }" +
+          " fwrite(STDOUT, json_encode($out));",
+        PHOTOS_PHP,
+        JSON.stringify(codePoints),
+      ],
+      { encoding: "utf8", timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
+    );
+    expect(php.status, php.stderr).toBe(0);
+
+    const runtime = JSON.parse(php.stdout) as Record<string, string>;
+    const diverged: string[] = [];
+    for (const cp of codePoints) {
+      const char = String.fromCodePoint(cp);
+      const generator = generatorSlugify(char);
+      const photo = runtime[String(cp)];
+      if (generator !== photo) {
+        const label = `U+${cp.toString(16).toUpperCase().padStart(4, "0")} ${char}`;
+        diverged.push(`${label}: generator ${JSON.stringify(generator)} vs photos.php ${JSON.stringify(photo)}`);
+      }
+    }
+
+    // The block list above is the contract; a silent shrink is a broken gate.
+    expect(codePoints).toHaveLength(688);
+    expect(diverged.slice(0, 40), `${diverged.length} of ${codePoints.length} code points fold differently`).toEqual([]);
+    expect(diverged).toHaveLength(0);
   }, 60_000);
 });

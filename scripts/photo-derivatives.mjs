@@ -287,8 +287,11 @@ function listSources(dir) {
   return { photos, skipped };
 }
 
-/** Mirrors photos.php slugify(): umlauts transliterated, ASCII, lowercase, single dashes, ≤ 80. */
-function slugify(value) {
+/**
+ * Mirrors photos.php slugify(): umlauts transliterated, ASCII, lowercase, single dashes, ≤ 80.
+ * Exported for the fold-parity test, which re-derives every id photos.php can emit (#114).
+ */
+export function slugify(value) {
   return value
     .replace(/ä/g, "ae")
     .replace(/ö/g, "oe")
@@ -1065,17 +1068,21 @@ function writeState(out, { ladder, manifest, photos }) {
   writeAtomic(target, serialized);
 }
 
-main(process.argv.slice(2))
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((error) => {
-    if (error instanceof UsageError) {
-      console.error(`photo-derivatives: ${error.message}\n\n${USAGE}`);
-      process.exitCode = 2;
-      return;
-    }
-    console.error(`photo-derivatives: ${error instanceof Error ? error.message : String(error)}`);
-    if (process.env.PHOTO_DEBUG === "1" && error instanceof Error && error.stack) console.error(error.stack);
-    process.exitCode = 1;
-  });
+// A test imports `slugify` to re-derive the fold; importing must not run the CLI (#114).
+if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error) => {
+      if (error instanceof UsageError) {
+        console.error(`photo-derivatives: ${error.message}\n\n${USAGE}`);
+        process.exitCode = 2;
+        return;
+      }
+      console.error(`photo-derivatives: ${error instanceof Error ? error.message : String(error)}`);
+      if (process.env.PHOTO_DEBUG === "1" && error instanceof Error && error.stack) console.error(error.stack);
+      process.exitCode = 1;
+    });
+}
+
