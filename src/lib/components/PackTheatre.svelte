@@ -561,7 +561,7 @@
   }
 
   .pack-stage[data-phase="revealing"] .pack-stage__pool {
-    opacity: 100%;
+    opacity: 1;
     transition: opacity var(--elsa-dur-fade) var(--elsa-ease-out);
   }
 
@@ -617,7 +617,7 @@
   }
 
   .pack-stage__cell[data-state="shown"] {
-    opacity: 100%;
+    opacity: 1;
   }
 
   .pack-stage__cell[data-state="entering"] {
@@ -631,7 +631,7 @@
     }
 
     to {
-      opacity: 100%;
+      opacity: 1;
       transform: translateY(0) scale(1);
     }
   }
@@ -731,7 +731,7 @@
     .pack-stage__cell,
     .pack-stage__cell[data-state="entering"] {
       animation: none;
-      opacity: 100%;
+      opacity: 1;
     }
 
     .pack-stage__pool {
