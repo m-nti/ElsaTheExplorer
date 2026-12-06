@@ -236,6 +236,21 @@ grep -qx 'index.html' "$MANIFEST" || fail "index.html is missing from the stage"
 grep -qx 'photos.php' "$MANIFEST" || fail "photos.php is missing from the stage"
 grep -qx 'photos/.htaccess' "$MANIFEST" || fail "photos/.htaccess is missing from the stage"
 
+# PWA completeness (ADR-0009 §3): a deploy without a worker or manifest is not
+# an installable app, and a worker that names a file the stage does not carry
+# fails its install. Every named URL must exist here, before any upload.
+[ -f "$STAGE/sw.js" ] || fail "sw.js is missing from the stage"
+[ -f "$STAGE/manifest.webmanifest" ] || fail "manifest.webmanifest is missing from the stage"
+[ -d "$STAGE/icons" ] || fail "icons/ is missing from the stage"
+grep -o '"url":"[^"]*"' "$STAGE/sw.js" | sed 's/^"url":"//; s/"$//' > "$WORK/precache" || true
+[ -s "$WORK/precache" ] || fail "sw.js carries no precache manifest"
+while IFS= read -r url; do
+  case "$url" in
+    /*|*..*|*\\*) fail "unsafe precache path: $url" ;;
+  esac
+  [ -f "$STAGE/$url" ] || fail "precaches a file that is not in the stage: $url"
+done < "$WORK/precache"
+
 COUNT=$(wc -l < "$MANIFEST" | tr -d ' ')
 [ "$COUNT" -gt 0 ] || fail "the stage is empty"
 
@@ -342,6 +357,7 @@ assert_plan_is_additive "$PLAN"
 
 if [ "$MODE" = dry-run ]; then
   say "dry run — no credentials checked, no network I/O"
+  say "upload order: assets/ -> fonts/ + icons/ -> manifest.webmanifest -> sw.js -> index.html"
   say "upload plan:"
   cat "$PLAN"
   exit 0
