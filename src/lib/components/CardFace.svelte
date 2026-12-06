@@ -85,8 +85,8 @@
   /**
    * The keyboard surface exists only in the QA matrix. Spreading the
    * attributes keeps the static a11y checker from treating the product card
-   * as an interactive element, while the slice gets a real button with a real
-   * action (Enter/Space resets the tilt).
+   * as an interactive element; the slice alone gets the focus target for the
+   * arrow-key tilt. B3 deletes this surface.
    */
   const interaction = $derived(
     keyboardTilt
