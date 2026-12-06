@@ -7,7 +7,7 @@
  * `src/sw/` must never import this file: it would bundle the token module into
  * the 25 KiB worker.
  */
-import { palette } from "@tokens";
+import { palette } from "../../../design/tokens/tokens";
 
 export interface ManifestIcon {
   readonly src: string;
@@ -29,8 +29,7 @@ export const MANIFEST = {
   id: "/",
   name: "Elsa the Explorer",
   short_name: "Elsa",
-  description:
-    "Ein Kartenarchiv für eine sehr wichtige Hündin: Pack öffnen, vier Karten lesen, die Sammlung füllen.",
+  description: "Elsa the Explorer",
   start_url: "/",
   scope: "/",
   display: "standalone",

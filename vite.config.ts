@@ -1,12 +1,85 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import pandacss from "@pandacss/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
+import { gzipSync } from "node:zlib";
+import { MANIFEST } from "./src/lib/pwa/web-manifest";
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+
+/**
+ * The one build identity (ADR-0009 §3): the env override (fixture builds), then
+ * `git rev-parse --short=12 HEAD` plus `-dirty`, then a content hash for a git-less
+ * CI checkout. It names the precache cache and `<html data-version>`; nothing else
+ * may invent a second identity.
+ */
+function buildHash(): string {
+  const override = process.env.ELSA_BUILD_HASH;
+  if (override !== undefined && override.length > 0) return override;
+
+  try {
+    const hash = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    const dirty = execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim();
+    if (hash.length > 0) return dirty.length > 0 ? `${hash}-dirty` : hash;
+  } catch {
+    // A tarball checkout has no git; the content hash below is the fallback.
+  }
+
+  const digest = createHash("sha256");
+  for (const file of ["package-lock.json", "index.html", "panda.config.ts"]) {
+    try {
+      digest.update(readFileSync(resolve(here("./"), file)));
+    } catch {
+      // A missing input cannot contribute; the remaining files still identify the build.
+    }
+  }
+  return digest.digest("hex").slice(0, 12);
+}
+
+const BUILD_HASH = buildHash();
+
+/** Write `data-version` on `<html>` — the test seam, never a user-facing string. */
+function buildIdentity(hash: string): Plugin {
+  return {
+    name: "elsa-build-identity",
+    transformIndexHtml(html) {
+      return html.replace(/<html\b/, `<html data-version="${hash}"`);
+    },
+  };
+}
+
+/** `reports/size.json` — the budget gate's input (one entry per emitted file). */
+function sizeReport(hash: string): Plugin {
+  let chunks: { file: string; gzip: number }[] = [];
+  return {
+    name: "elsa-size-report",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      chunks = Object.values(bundle)
+        .map((output) => {
+          const source = output.type === "chunk" ? output.code : output.source;
+          const body = typeof source === "string" ? Buffer.from(source) : Buffer.from(source);
+          return { file: output.fileName, gzip: gzipSync(body, { level: 9 }).length };
+        })
+        .sort((a, b) => a.file.localeCompare(b.file));
+    },
+    closeBundle() {
+      mkdirSync(resolve(here("./reports")), { recursive: true });
+      writeFileSync(
+        resolve(here("./reports/size.json")),
+        `${JSON.stringify({ buildHash: hash, chunks }, null, 2)}\n`,
+      );
+    },
+  };
+}
 
 const PHOTO_MIME: Readonly<Record<string, string>> = {
   ".jpg": "image/jpeg",
@@ -84,7 +157,37 @@ function photosDevServer(root: string): Plugin {
 }
 
 export default defineConfig({
-  plugins: [pandacss(), svelte(), photosDevServer(here("./"))],
+  plugins: [
+    pandacss(),
+    svelte(),
+    photosDevServer(here("./")),
+    buildIdentity(BUILD_HASH),
+    sizeReport(BUILD_HASH),
+    VitePWA({
+      strategies: "injectManifest",
+      srcDir: "src/sw",
+      filename: "sw.ts",
+      registerType: "prompt",
+      injectRegister: false,
+      manifest: MANIFEST as never,
+      manifestFilename: "manifest.webmanifest",
+      injectManifest: {
+        globPatterns: [
+          "index.html",
+          "assets/*.{js,css}",
+          "fonts/*.woff2",
+          "icons/*",
+          "favicon.svg",
+          "manifest.webmanifest",
+        ],
+      },
+      devOptions: { enabled: false },
+    }),
+  ],
+
+  define: {
+    __BUILD_HASH__: JSON.stringify(BUILD_HASH),
+  },
 
   resolve: {
     alias: {

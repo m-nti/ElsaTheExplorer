@@ -1,0 +1,64 @@
+/**
+ * The service worker — a thin adapter (ADR-0009 §2).
+ *
+ * Precache is Workbox's job (atomic install, revisioned entries, cleanup);
+ * every runtime decision is the pure policy in `src/lib/pwa/`. The runtime
+ * handlers arrive in the catalogue/derivative tasks; this first cut proves the
+ * build identity, the precache budget and the lifecycle.
+ *
+ * Lifecycle rules that are not negotiable: **no** `skipWaiting()` at install,
+ * `clients.claim()` at activate (offline works from the first visit), and
+ * `skipWaiting()` only from the `SKIP_WAITING` message a confirmed gesture
+ * posts.
+ */
+import { precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
+import { CACHE_PREFIX, PRECACHE_PREFIX, dataCacheNames } from "$lib/pwa/schema";
+
+interface LifecycleEvent extends Event {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+interface MessageEventLike extends Event {
+  readonly data?: { readonly type?: string };
+}
+
+interface WorkerScope {
+  readonly __WB_MANIFEST: (PrecacheEntry | string)[];
+  addEventListener(type: "activate", listener: (event: LifecycleEvent) => void): void;
+  addEventListener(type: "message", listener: (event: MessageEventLike) => void): void;
+  skipWaiting(): Promise<void>;
+  readonly clients: { claim(): Promise<void> };
+}
+
+declare const self: WorkerScope;
+
+export const BUILD_HASH = __BUILD_HASH__;
+
+precacheAndRoute(self.__WB_MANIFEST, {
+  cacheName: `${PRECACHE_PREFIX}${BUILD_HASH}`,
+});
+
+/** Everything `elsa-`-prefixed that this build does not own is stale. */
+function isCurrentCache(name: string): boolean {
+  if (name === `${PRECACHE_PREFIX}${BUILD_HASH}`) return true;
+  const data = dataCacheNames(1);
+  return name === data.collection || name === data.tile || name === data.large;
+}
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const names = await caches.keys();
+      await Promise.all(
+        names
+          .filter((name) => name.startsWith(CACHE_PREFIX) && !isCurrentCache(name))
+          .map((name) => caches.delete(name)),
+      );
+      await self.clients.claim();
+    })(),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
+});
