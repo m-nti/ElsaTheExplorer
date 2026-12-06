@@ -56,3 +56,8 @@ coverage/
 
 # Playwright run artifacts (traces, videos, failure screenshots)
 test-results/
+
+# Local run logs (a QA/agent run redirects `vite preview` and Playwright here).
+# Root-level only: a log is never part of the build, and a dirty tree must not
+# block the pre-push hook on artefacts the run itself created.
+/*.log
