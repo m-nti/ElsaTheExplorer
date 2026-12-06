@@ -9,11 +9,27 @@ import AxeBuilder from "@axe-core/playwright";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] as const;
 
+/**
+ * Owner decision 2026-12-06: colour contrast is advisory. axe still reports it,
+ * but it does not fail the gate; every other rule (roles, names, structure,
+ * targets, focus order) stays blocking.
+ */
+const ADVISORY_RULES: ReadonlySet<string> = new Set(["color-contrast"]);
+
 type AxeReport = Awaited<ReturnType<AxeBuilder["analyze"]>>;
 type AxeViolation = AxeReport["violations"][number];
 
 export async function analyzeA11y(page: Page): Promise<AxeReport> {
-  return new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze();
+  const report = await new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze();
+  const advisories = report.violations.filter((violation) => ADVISORY_RULES.has(violation.id));
+  for (const violation of advisories) {
+    console.warn(
+      `[contrast advisory] ${violation.id} (${violation.impact ?? "unknown"}): ${violation.nodes
+        .map((node) => node.target.join(" "))
+        .join(", ")}`,
+    );
+  }
+  return report;
 }
 
 /**
@@ -25,6 +41,7 @@ export const MODERATE_BASELINE: ReadonlyMap<string, number> = new Map<string, nu
 
 export function blockingViolations(violations: AxeViolation[]): AxeViolation[] {
   return violations.filter((violation) => {
+    if (ADVISORY_RULES.has(violation.id)) return false;
     if (violation.impact === "critical" || violation.impact === "serious") return true;
     if (violation.impact !== "moderate") return false;
     return (MODERATE_BASELINE.get(violation.id) ?? 0) < violation.nodes.length;

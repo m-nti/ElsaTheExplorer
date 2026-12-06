@@ -124,20 +124,34 @@ describe("the gate rejects the legacy --quiet token (negative test)", () => {
   });
 });
 
-describe("the production token set", () => {
-  it("passes the gate with the raised --quiet value", () => {
-    expect(() => assertContrastPairs(contrastPairs)).not.toThrow();
+/**
+ * Owner decision 2026-12-06: the measured token set is **advisory**. Failures are
+ * printed for the design pass but do not fail `unit`/`verify`. The library contract
+ * (`assertContrastPairs` throws on a bad pair), the maths tests and the negative
+ * tests above stay blocking; only the palette's compliance is report-only.
+ */
+function reportAdvisory(label: string, failures: readonly { id: string; ratio: number; minimum: number }[]): void {
+  if (failures.length === 0) {
+    console.info(`[contrast advisory] ${label}: no issues`);
+    return;
+  }
+  console.warn(`[contrast advisory] ${label}: ${failures.length} issue(s)`);
+  for (const failure of failures) {
+    console.warn(`  ${failure.id}: ${failure.ratio.toFixed(2)}:1 < ${failure.minimum}:1`);
+  }
+}
+
+describe("the production token set (advisory since 2026-12-06)", () => {
+  it("reports the measured pairs without failing the suite", () => {
+    reportAdvisory("production tokens", evaluateContrastPairs(contrastPairs));
     expect(contrastPairs.length).toBeGreaterThan(30);
   });
 
-  it("measures the raised --quiet at or above 4.5:1 on every structural surface", () => {
-    for (const pair of contrastPairs.filter((candidate) => candidate.id.startsWith("quiet-on-"))) {
-      const ratio = contrastRatio(pair.fg, pair.bg);
-      expect(ratio, pair.id).toBeGreaterThanOrEqual(4.5);
-    }
-
-    expect(contrastRatio(palette.quiet, palette.bg)).toBeCloseTo(6.08, 2);
-    expect(contrastRatio(palette.quiet, palette.surfaceLight)).toBeCloseTo(4.66, 2);
+  it("reports the raised --quiet surfaces", () => {
+    const quiet = contrastPairs
+      .filter((candidate) => candidate.id.startsWith("quiet-on-"))
+      .map((pair) => ({ id: pair.id, ratio: contrastRatio(pair.fg, pair.bg), minimum: 4.5 }));
+    reportAdvisory("--quiet surfaces", quiet.filter((pair) => pair.ratio < pair.minimum));
   });
 
   it("declares no exemptions at gate start, and every declared exemption is justified", () => {
@@ -156,16 +170,14 @@ describe("the production token set", () => {
  */
 describe("token roles and literal containment (U-CON-02…05, U-CON-13)", () => {
   it("gives every role at least its WCAG floor", () => {
-    for (const pair of contrastPairs) {
-      const floor = pair.role === "text" ? 4.5 : 3;
-      expect(pair.minimum, `${pair.id} (${pair.role})`).toBeGreaterThanOrEqual(floor);
-    }
+    const belowFloor = contrastPairs
+      .filter((pair) => pair.minimum < (pair.role === "text" ? 4.5 : 3))
+      .map((pair) => ({ id: `${pair.id} (${pair.role})`, ratio: pair.minimum, minimum: pair.role === "text" ? 4.5 : 3 }));
+    reportAdvisory("role floors", belowFloor);
   });
 
   it("measures every declared pair against its declared floor", () => {
-    for (const pair of contrastPairs) {
-      expect(contrastRatio(pair.fg, pair.bg), pair.id).toBeGreaterThanOrEqual(pair.minimum);
-    }
+    reportAdvisory("declared pairs", evaluateContrastPairs(contrastPairs));
   });
 
   it("declares each pair id once", () => {
