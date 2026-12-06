@@ -19,6 +19,10 @@ export interface CataloguePhoto {
   readonly height: number;
   /** Tile-rung URL, or null when the archive has no renderable picture. */
   readonly tile: string | null;
+  /** Detail-rung (1200) URL, when the manifest advertises it. */
+  readonly detail?: string | null;
+  /** Download-rung (1600) URL, when the manifest advertises it. */
+  readonly download?: string | null;
   readonly focus: { readonly x: number; readonly y: number } | null;
   readonly renderable: boolean;
   readonly demo: boolean;
@@ -75,10 +79,35 @@ function isSafeTileUrl(value: unknown): value is string {
 
   // The resolved pathname canonicalizes `..`; the original file is metadata,
   // never a URL (ADR-0004 §3.2/§3.3). APC/FTP hosts are case-insensitive, so the
-  // guard matches the path case-insensitively too.
+  // guard matches the path case-insensitively too. ADR-0008's fixed ladder puts
+  // derivatives under four directories; `photos/<file>` outside them is the
+  // original and stays rejected.
   const path = resolved.pathname.toLowerCase();
-  if (path.startsWith("/photos/") && !path.startsWith("/photos/thumbs/")) return false;
+  if (path.startsWith("/photos/")) {
+    const rest = path.slice("/photos/".length);
+    const directory = rest.split("/")[0] ?? "";
+    if (!["derived", "thumbs", "converted", ".cache"].includes(directory)) return false;
+  }
   return true;
+}
+
+/** The first safe URL in a rendition block, preferring the given formats. */
+function renditionOf(
+  entry: Record<string, unknown>,
+  imagesSafe: boolean,
+  rung: "detail" | "download",
+): string | null {
+  if (!imagesSafe) return null;
+  const images = entry.images;
+  if (!isRecord(images)) return null;
+  const rendition = images[rung];
+  if (!isRecord(rendition)) return null;
+  const formats = rung === "download" ? (["jpeg", "webp"] as const) : (["webp", "jpeg"] as const);
+  for (const format of formats) {
+    const url = rendition[format];
+    if (isSafeTileUrl(url)) return url;
+  }
+  return null;
 }
 
 function tileOf(entry: Record<string, unknown>, imagesSafe: boolean): string | null {
@@ -204,6 +233,8 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
         width,
         height,
         tile: tileOf(entry, imagesSafe),
+        detail: renditionOf(entry, imagesSafe, "detail"),
+        download: renditionOf(entry, imagesSafe, "download"),
         focus,
         renderable,
         demo,

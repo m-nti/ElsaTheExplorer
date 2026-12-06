@@ -56,6 +56,8 @@ describe("normalizeCatalogue", () => {
       width: 540,
       height: 720,
       tile: "/photos/thumbs/fx-01.webp",
+      detail: null,
+      download: null,
       focus: null,
       renderable: true,
       demo: false,

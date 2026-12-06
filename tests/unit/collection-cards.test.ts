@@ -42,6 +42,26 @@ it("maps identity, photo, room and chase from the catalogue record", () => {
   expect(card.rarityLabel).toBe("Häufig");
 });
 
+it("maps the detail and download rungs, and no original ever becomes one", () => {
+  const withRungs: CataloguePhoto = {
+    ...photo,
+    detail: "/photos/derived/detail/fx-01.webp",
+    download: "/photos/derived/download/fx-01.webp",
+  };
+  const card = binderCardFromCatalogue(withRungs, 0, "de");
+  expect(card.renditions).toEqual({
+    detail: { src: "/photos/derived/detail/fx-01.webp", width: 540, height: 720 },
+    download: { url: "/photos/derived/download/fx-01.webp", filename: "fx-01.jpg" },
+  });
+
+  const original: CataloguePhoto = {
+    ...photo,
+    detail: null,
+    download: null,
+  };
+  expect(binderCardFromCatalogue(original, 0, "de").renditions).toBeUndefined();
+});
+
 it("uses the locale and the placeholder fallback for a missing tile/focus", () => {
   const bare: CataloguePhoto = {
     id: "fx-02",

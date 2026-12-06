@@ -63,6 +63,10 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-01.jpg" },
+      },
       set: "portrait-room",
       chase: true,
     },
@@ -93,6 +97,10 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-02.jpg" },
+      },
       set: "nap-wing",
     },
     {
@@ -122,6 +130,10 @@
         height: 720,
         focus: { x: 0.5, y: 0.42 },
       },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-03.jpg" },
+      },
     },
     {
       id: "elsa-04",
@@ -149,6 +161,10 @@
         width: 540,
         height: 720,
         focus: { x: 0.5, y: 0.42 },
+      },
+      renditions: {
+        detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+        download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-04.jpg" },
       },
       set: "departure-hall",
     },

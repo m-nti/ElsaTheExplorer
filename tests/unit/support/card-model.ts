@@ -1,5 +1,6 @@
 import { cardStars } from "$lib/domain/card-stars";
 import type { CardFaceModel } from "$lib/domain/card";
+import type { CardRenditions } from "$lib/domain/card-renditions";
 
 /**
  * One shared `elsa-01` card model for the reading-room unit tests.
@@ -36,3 +37,11 @@ export const elsaOne: CardFaceModel = {
     focus: { x: 0.5, y: 0.42 },
   },
 };
+
+/** The shipped fixture's rungs: a 1200 detail and a 1600 download. */
+export const RENDITIONS: CardRenditions = {
+  detail: { src: "/img/photo-unavailable-detail.webp", width: 1200, height: 900 },
+  download: { url: "/img/photo-unavailable-download.webp", filename: "elsa-01.jpg" },
+};
+
+export const withRenditions: CardFaceModel = { ...elsaOne, renditions: RENDITIONS };
