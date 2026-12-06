@@ -258,10 +258,14 @@ audit states it rather than rounding it away; the gate measures the unhinted met
 where the two faces are 0.14 px apart.
 
 The CI run for this branch
-([run 47648825205](https://github.com/m-nti/ElsaTheExplorer/actions/runs/47648825205/job/146079930461),
-job `e2e`) reports **266 passed, 14 skipped, 0 failed in 3.4 min** on ubuntu-latest; the
-same commit is green on Windows (266 passed, 14 skipped) and passes `verify`,
-`verify-windows` and `axe`.
+([run 47660541117](https://github.com/m-nti/ElsaTheExplorer/actions/runs/47660541117/job/146116817189),
+job `e2e`, head `b3eb2da`, after merging B3) reports **327 passed, 25 skipped,
+0 failed in 5.6 min** on ubuntu-latest; the same head passes `verify`,
+`verify-windows` and `axe`. Merging B3 (#136) also surfaced two loading-phase
+races in `entrance.spec.ts`: a 1.2 s mocked delay expired before the page mounted
+under the full suite's load, so a "loading" assertion saw `ready`. The tests now
+hold the loading phase with a promise gate (`mockCatalogueHold`) instead of racing
+a timer — no assertion changed.
 
 | Gate | Where | Catches |
 |---|---|---|
