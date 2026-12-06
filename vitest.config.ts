@@ -23,6 +23,10 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           environment: "node",
+          // Spawn-heavy fixtures (git, fonts, deploy staging) measure 2–12 s
+          // each on Windows; the 5 s default reported them as failures under
+          // load (#111's class). 30 s is a hang guard, not an assertion.
+          testTimeout: 30_000,
         },
       },
       {
