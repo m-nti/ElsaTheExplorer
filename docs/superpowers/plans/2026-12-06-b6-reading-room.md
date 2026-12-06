@@ -367,6 +367,8 @@ git commit -m "feat(detail): flip state and the gesture ladder (#17)"
 
 - [ ] **Step 1: Write the failing test**
 
+`model` is `elsaOne` from the Task 2 support file.
+
 ```ts
 const payload = sharePayload(model, "https://archive.test/?lang=de#ausstellung/1", "en");
 it("carries the photo and the sender's language, and keeps the fragment", () => {
