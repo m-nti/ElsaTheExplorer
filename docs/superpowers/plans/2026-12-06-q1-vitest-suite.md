@@ -50,11 +50,13 @@
     readonly slots: readonly PackSlot[];
     readonly lap: number;
     readonly lapComplete: boolean;
+    /** Pre-order slot index that was promoted, or null. Exposed for U-PROMO-06. */
+    readonly promotionSlot: number | null;
   }
   export function drawPack(
     photos: readonly { readonly id: string; readonly rarityOverride?: string | null }[],
     seenIds: Iterable<string>,
-    options?: { readonly rng?: () => number },
+    options?: { readonly rng?: () => number; readonly lap?: number },
   ): DrawResult;
   ```
 
