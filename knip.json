@@ -2,7 +2,6 @@
   "$schema": "./node_modules/knip/schema.json",
   "entry": [
     "index.html",
-    "src/sw/sw.ts",
     "src/lib/stores/*.svelte.ts",
     "tests/unit/**/*.test.ts",
     "tests/canon/**/*.test.mjs",
