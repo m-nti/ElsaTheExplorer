@@ -115,7 +115,7 @@ night-dark, the pack is the only lit object, and the room reads as an
 eyebrow in museum-plaque style (DE: *"Sammlung I"* / EN: *"Collection I"* —
 copy-deck sync 2026-11-22, D1/D3), and a headline that answers the question
 before it is asked (DE: *"Was steckt im Sammlung?"* / EN: *"What's in the
-catalogue?"*, D2). German first (household language). The visitor must
+collection?"*, D2). German first (household language). The visitor must
 never see a loader as their first impression if it can be
 avoided: entries resolve from `photos.php?list=1` → `photos.json` → samples,
 and the layout must not shift while any of this happens. The pack (labeled
@@ -399,7 +399,7 @@ the family-sharing loop that defines the project never spins.
 
 ### Phase 6: The Return Visit (the second, third, fifth visit) · *Der Wiederbesuch*
 
-**Emotional state on arrival**: "I have a catalogue somewhere. Let me check
+**Emotional state on arrival**: "I have a collection somewhere. Let me check
 what's new." Mild possessive anticipation — the library owes them their
 reading progress.
 
