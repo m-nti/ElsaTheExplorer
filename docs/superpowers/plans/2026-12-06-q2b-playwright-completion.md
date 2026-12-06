@@ -110,8 +110,8 @@ Write the final owned-row list into the ledger. It starts as the gap matrix's **
 - Test: `tests/unit/e2e-coverage.test.ts`
 
 **Interfaces:**
-- Consumes: the two Markdown tables in `tests/e2e/README.md` (`## Covered here`, `## Not implementable in this build`) and the ID list in `docs/test-plan.md` §6.
-- Produces: `readCoverage(readme: string): { covered: Map<string, string>; blocked: Map<string, string> }` and `coverageIds(readme): Set<string>`. Each covered row is `| spec | IDs |`; each blocked row is `| section | IDs | tickets |`. The test asserts: every Wave-2 ID is in exactly one table; no ID is in both; every blocked row names at least one `#<n>`; and the Wave-2 owned list is a subset of `covered`.
+- Consumes: the two Markdown tables in `tests/e2e/README.md` (`## Covered here`, `## Not implementable in this build`).
+- Produces: `tableRows(readme, heading): string[]` (rows between that heading and the next `##`), `idsIn(text): Set<string>` (expands `E-XXX-NN…MM` to every ID in the range, so `E-BRW-01…14` yields `E-BRW-05`), and `ownedIds(owned: readonly string[], ids: Set<string>): string[]`. The test asserts: every Wave-2 owned ID is covered; no Wave-2 owned ID is in the blocked set after expansion; every blocked row names a `#<n>`; and `idsIn("E-BRW-01…14")` contains `E-BRW-05` so the abbreviation cannot hide a row.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -145,17 +145,40 @@ function tableRows(readme: string, heading: string): string[] {
     .slice(1);
 }
 
+/** `E-BRW-01…14` is one row and fourteen IDs; expand before comparing. */
+function idsIn(text: string): Set<string> {
+  const ids = new Set<string>();
+  for (const match of text.matchAll(/E-([A-Z]+)-(\d+)(?:…(\d+))?/g)) {
+    const group = match[1];
+    const from = Number(match[2]);
+    const to = match[3] === undefined ? from : Number(match[3]);
+    for (let n = from; n <= to; n += 1) ids.add(`E-${group}-${String(n).padStart(2, "0")}`);
+  }
+  return ids;
+}
+
+const ownedIds = (owned: readonly string[], ids: Set<string>) => owned.filter((id) => ids.has(id));
+
 describe("e2e coverage ledger (#124)", () => {
   it("lists every Wave-2 owned ID as covered", () => {
-    const covered = new Set(tableRows(readme, "## Covered here").join(" ").match(/E-[A-Z]+-\d+/g) ?? []);
+    const covered = idsIn(tableRows(readme, "## Covered here").join(" "));
     const missing = WAVE2_OWNED.filter((id) => !covered.has(id));
     expect(missing, `not covered: ${missing.join(", ")}`).toEqual([]);
   });
 
-  it("leaves no Wave-2 owned ID in the blocked table", () => {
-    const blocked = new Set(tableRows(readme, "## Not implementable in this build").join(" ").match(/E-[A-Z]+-\d+/g) ?? []);
-    const stillBlocked = WAVE2_OWNED.filter((id) => blocked.has(id));
+  it("leaves no Wave-2 owned ID in the blocked table after expanding ranges", () => {
+    const blocked = idsIn(tableRows(readme, "## Not implementable in this build").join(" "));
+    const stillBlocked = ownedIds(WAVE2_OWNED, blocked);
     expect(stillBlocked, `still blocked: ${stillBlocked.join(", ")}`).toEqual([]);
+  });
+
+  it("expands an abbreviated blocked range so it cannot hide an owned row", () => {
+    const ids = idsIn("| §6.8 browse | E-BRW-01…14 | #17 |");
+    expect(ids.has("E-BRW-05")).toBe(true);
+    expect(ids.has("E-BRW-14")).toBe(true);
+    expect(ownedIds(WAVE2_OWNED.filter((id) => id.startsWith("E-BRW")), ids)).toEqual([
+      "E-BRW-05", "E-BRW-08", "E-BRW-12",
+    ]);
   });
 
   it("gives every blocked row a ticket", () => {
@@ -167,12 +190,12 @@ describe("e2e coverage ledger (#124)", () => {
 });
 ```
 
-The section boundary matters: without it the second table's rows are read as covered rows and the "both" sets collapse into one. The ledger no longer asserts "never both" at ID granularity — `tests/e2e/README.md` legitimately covers a *sub-row* of an ID (E-RM-05's reset announcement) while another sub-row stays blocked (the pack/summary announcement). It asserts the stronger, ticket-scoped invariant: no ID **this ticket owns** is still listed as blocked, and every blocked row names its ticket.
+The section boundary stops the second table's rows being read as covered rows. The ledger does not assert "never both" at ID granularity — the README legitimately covers a *sub-row* of an ID while another sub-row stays blocked — it asserts the ticket-scoped invariant, and `idsIn` expands the README's `E-BRW-01…14` shorthand before that check.
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `npx vitest run --project unit tests/unit/e2e-coverage.test.ts`
-Expected: FAIL — the first two cases list most of `WAVE2_OWNED` as not covered / still blocked. The third case passes.
+Expected: FAIL — the first two cases list most of `WAVE2_OWNED` as not covered / still blocked. The range-expansion and ticket cases pass.
 
 - [ ] **Step 3: Confirm the README headings**
 
@@ -211,7 +234,7 @@ test("E-JRN-09/11/12: progress follows what was revealed, the switch persists, r
   await closePack(page);
   await expect(page.locator("#catalogue-label")).toHaveText(`Du hast 4 von ${READY_MANIFEST.photos.length} gesammelt.`);
 
-  await page.getByRole("button", { name: "EN" }).click();
+  await page.getByRole("button", { name: "EN — Englisch", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("#catalogue-label")).toHaveText(
     `You have collected 4 of ${READY_MANIFEST.photos.length}.`,
@@ -280,7 +303,7 @@ test("E-KBD-03/13: tiles read in DOM order and the switch keeps the focus anchor
 
   // E-FOC-13 — focus a tile, switch language by keyboard, stay anchored.
   await page.locator(`[data-focus-id="${firstTile}"]`).focus();
-  await page.getByRole("button", { name: "EN" }).focus();
+  await page.getByRole("button", { name: "EN — Englisch", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect.poll(() => focusId(page)).toBe(firstTile);
@@ -463,26 +486,28 @@ for (const row of CASES) {
   });
 }
 
-test("E-ERR-08: empty and error differ in heading, copy and action", async ({ page }) => {
+test("E-ERR-08: empty and error stay distinct in copy and action", async ({ page }) => {
   await mockManifest(page, "empty");
   await page.goto("/");
   await expectCatalogueState(page, "empty");
-  const emptyText = await page.locator("#stage").innerText();
-  const emptyHeading = await page.getByRole("heading", { level: 2 }).innerText();
+  await expect(page.locator("#catalogue-label")).toHaveText("Leer, aber bereit");
+  await expect(page.locator(".collection__empty")).toContainText("Noch keine Karten.");
+  await expect(page.getByRole("button", { name: "Noch keine Karten", exact: true })).toBeDisabled();
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockManifest(page, "both-timeout");
   await page.reload();
   await expectCatalogueState(page, "error");
-  expect(await page.getByRole("heading", { level: 2 }).innerText()).not.toBe(emptyHeading);
-  expect(await page.locator("#stage").innerText()).not.toBe(emptyText);
+  await expect(page.locator("#catalogue-label")).toHaveText("Die Sammlung kommt gleich wieder.");
+  await expect(page.locator(".collection__empty")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Noch keine Karten", exact: true })).toHaveCount(0);
 });
 
 test("E-ERR-11: the error copy switches language without a reload", async ({ page }) => {
   await mockManifest(page, "both-timeout");
   await page.goto("/");
   await expect(page.locator("#catalogue-label")).toHaveText("Die Sammlung kommt gleich wieder.");
-  await page.getByRole("button", { name: "EN" }).click();
+  await page.getByRole("button", { name: "EN — Englisch", exact: true }).click();
   await expect(page.locator("#catalogue-label")).toHaveText("The collection will be back shortly.");
 });
 
