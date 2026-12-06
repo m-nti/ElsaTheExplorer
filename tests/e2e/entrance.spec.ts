@@ -241,11 +241,10 @@ test.describe("reduced motion", () => {
 
 test("first contentful paint of the shell is under 200 ms locally", async ({
   page,
-  browserName,
-}) => {
+}, testInfo) => {
   test.skip(
-    browserName !== "chromium",
-    "The FCP budget is a Chromium paint-timeline measurement; WebKit's cold Playwright context is not the budget environment.",
+    testInfo.project.name !== "chromium",
+    "The FCP budget is measured on the desktop Chromium project; WebKit and phone emulation are not the budget environment.",
   );
   // Warm the preview server once: the first request of a Playwright run can
   // pay Node's lazy route/static setup, which is not the shell's paint cost.
