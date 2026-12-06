@@ -1,13 +1,14 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   FIXTURE_TEST_BUDGET_MS,
+  beginTestBudget,
   findPosixShell,
   gitEnv,
   makeRepo,
+  removeFixture,
   runGit,
   runStep,
   type GitOutput,
@@ -81,9 +82,30 @@ function paths(passed: string[]): string[] {
   return passed.filter((argument) => !argument.startsWith("--")).map((path) => path.replace(/^\.\//, ""));
 }
 
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Synchronous poll: `runStep` blocks, so the test cannot yield to the event loop. */
+function waitForDead(pid: number, timeoutMs = 10_000): boolean {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isAlive(pid)) return true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  return false;
+}
+
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeFixture(dir);
 });
+
+beforeEach(() => beginTestBudget());
 
 describe("pre-commit lint hook (#103)", () => {
   hookIt("rejects a staged unused import and names the file and line", () => {
@@ -166,13 +188,44 @@ describe("pre-commit lint hook (#103)", () => {
     const { dir } = makeRepo("precommit-");
     dirs.push(dir);
 
-    const result = spawnSync(process.execPath, [join(repoRoot, "scripts/git-hooks.mjs")], {
+    // `runStep`, not a bare `spawnSync`: a blocked worker cannot be preempted by the test
+    // budget, so every child in this suite carries its own named deadline (#111 review).
+    const result = runStep(process.execPath, [join(repoRoot, "scripts/git-hooks.mjs")], {
       cwd: dir,
       env: gitEnv(),
-      encoding: "utf8",
     });
 
     expect(result.status).toBe(0);
     expect(runGit(dir, ["config", "core.hooksPath"]).stdout.trim()).toBe(".githooks");
+  }, FIXTURE_TEST_BUDGET_MS);
+});
+
+describe("fixture teardown (#111 B2)", () => {
+  // Regression: at 8-way contention the step deadline fired on `sh` and left its `node`
+  // descendant running with the fixture as cwd, so `afterEach`'s rmSync failed EPERM.
+  // `sh` -> `node` reproduces the hook's shape: the descendant holds the directory handle.
+  hookIt("kills a timed-out step's whole tree, so teardown never sees EPERM", () => {
+    const { dir } = makeRepo("treekill-");
+    dirs.push(dir);
+    write(
+      dir,
+      "grandchild.mjs",
+      [
+        'import { writeFileSync } from "node:fs";',
+        'writeFileSync("grandchild.pid", String(process.pid));',
+        "setInterval(() => {}, 1000);",
+        "",
+      ].join("\n"),
+    );
+    write(dir, "run.sh", "node grandchild.mjs\n");
+
+    expect(() => runStep(shell as string, [join(dir, "run.sh")], { cwd: dir, timeoutMs: 5_000 })).toThrow(
+      /git-fixture: step `.*run\.sh.*` timed out after 5000 ms/,
+    );
+
+    const pid = Number(readFileSync(join(dir, "grandchild.pid"), "utf8"));
+    expect(Number.isInteger(pid), "the grandchild wrote its pid before the timeout").toBe(true);
+    expect(waitForDead(pid), `grandchild ${pid} survived the timed-out step`).toBe(true);
+    expect(() => removeFixture(dir)).not.toThrow();
   }, FIXTURE_TEST_BUDGET_MS);
 });

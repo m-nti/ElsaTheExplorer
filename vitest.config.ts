@@ -23,6 +23,11 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           environment: "node",
+          // `ci-gates` and the other spawn-driven cases block the worker in spawnSync, so
+          // Vitest's 5 s default cannot preempt them under full-suite oversubscription
+          // (#111 M1). Same hang-guard value as the canon project below; the git-fixture
+          // suites still pass their own explicit, longer budget.
+          testTimeout: 30_000,
         },
       },
       {

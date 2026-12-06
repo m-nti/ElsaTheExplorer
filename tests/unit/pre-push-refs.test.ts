@@ -1,14 +1,16 @@
-import { spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   FIXTURE_STEP_TIMEOUT_MS,
   FIXTURE_TEST_BUDGET_MS,
+  beginTestBudget,
+  effectiveStepTimeoutMs,
   findPosixShell,
+  fixtureStep,
   gitEnv,
   makeRepo,
+  removeFixture,
   runStep,
   samePath,
 } from "./support/git-fixture";
@@ -39,8 +41,10 @@ function run(dir: string, head: string, stdin: string) {
 }
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeFixture(dir);
 });
+
+beforeEach(() => beginTestBudget());
 
 describe("pre-push ref check", () => {
   hookIt("accepts a push of HEAD", () => {
@@ -105,7 +109,7 @@ describe("the fixture's own preconditions", () => {
     }
     // PATH may hand back a bare name ("sh") or an absolute path (Git's sh.exe); what
     // matters is that it runs, not how it is spelled.
-    expect(spawnSync(shell, ["-c", "exit 0"], { encoding: "utf8" }).status).toBe(0);
+    expect(runStep(shell, ["-c", "exit 0"], { cwd: process.cwd() }).status).toBe(0);
   }, FIXTURE_TEST_BUDGET_MS);
 
   // Regression for #111. These suites are spawn-bound: a fixture costs six to twelve
@@ -122,12 +126,42 @@ describe("the fixture's own preconditions", () => {
     ).toThrow(/git-fixture: step `.*node.*` timed out after 500 ms/);
   }, FIXTURE_TEST_BUDGET_MS);
 
-  // The test budget is a hang guard, not an assertion (#111). A step deadline at or above
-  // it would let the test die first and lose the step name, so the ordering is contract.
-  // Floor is the worst case measured on this host under 8-way CPU contention (188 s for the
-  // heaviest ESLint case); 300 s keeps 1.6x over it and 30x the worst idle test.
-  it("keeps every step deadline below the test budget, with headroom for contention", () => {
+  // The step deadline is a hang guard, not an assertion (#111). It must sit above the
+  // worst measured *step* (188 s: the whole pre-commit hook plus ESLint is one child), or
+  // it turns a named 5 s TestTimeoutError into a named 120 s one — still red. The test
+  // budget must sit above the step so the step, not Vitest, names a stall.
+  it("keeps the step deadline above the measured worst step and below the test budget", () => {
+    expect(FIXTURE_STEP_TIMEOUT_MS).toBeGreaterThanOrEqual(240_000);
     expect(FIXTURE_STEP_TIMEOUT_MS).toBeLessThan(FIXTURE_TEST_BUDGET_MS);
-    expect(FIXTURE_TEST_BUDGET_MS).toBeGreaterThanOrEqual(300_000);
+    expect(FIXTURE_TEST_BUDGET_MS).toBeGreaterThanOrEqual(360_000);
+  });
+
+  // A step deadline larger than the *remaining* test budget would let Vitest fire first
+  // and lose the step name. `runStep` clamps to what is left; assert the arithmetic
+  // without waiting for a real multi-minute stall.
+  it("clamps a step deadline to the remaining test budget", () => {
+    beginTestBudget(20_000);
+    expect(effectiveStepTimeoutMs(1_000)).toBe(1_000);
+    expect(effectiveStepTimeoutMs(60_000)).toBeLessThanOrEqual(20_000);
+    expect(effectiveStepTimeoutMs(60_000)).toBeGreaterThan(0);
+    beginTestBudget();
+  });
+
+  it("names the fixture step it wraps and never doubles the git-fixture prefix", () => {
+    expect(() =>
+      fixtureStep("commit", () => {
+        throw new Error("boom");
+      }),
+    ).toThrow('git-fixture: makeRepo step "commit" failed: boom');
+
+    let message = "";
+    try {
+      fixtureStep("commit", () => {
+        throw new Error("git-fixture: step `git commit` timed out after 1 ms");
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toBe('git-fixture: makeRepo step "commit" failed: step `git commit` timed out after 1 ms');
   });
 });
