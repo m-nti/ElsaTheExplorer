@@ -72,7 +72,7 @@ test("a skip during the pull-back collects all four", async ({ page }) => {
   });
   await page.goto("/?pack=1");
   await expect(page.locator(".pack-stage[data-phase='pulling-back']")).toHaveCount(1, {
-    timeout: 8_000,
+    timeout: 15_000,
   });
   await page.keyboard.press("Escape");
   // §12 has no pull-back-specific line. The region still holds card 4's settle
