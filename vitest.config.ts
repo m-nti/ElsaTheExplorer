@@ -1,9 +1,13 @@
 import { fileURLToPath, URL } from "node:url";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vitest/config";
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
+  // Rune modules (`*.svelte.ts`) are compiled by the same plugin the app uses,
+  // so a node unit test can boot a store instead of only its data module.
+  plugins: [svelte()],
   resolve: {
     alias: {
       $lib: here("./src/lib"),
