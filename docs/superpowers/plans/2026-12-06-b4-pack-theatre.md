@@ -25,7 +25,7 @@
 - **Accessibility tier Standard:** WCAG 2.2 AA, 4.5:1 text, 3:1 focus ring, 44 px targets, keyboard complete, visible focus at all times.
 - **Width:** the CardFace contract is 180–340 px; the pack's derived cells may reach ~132 px at a 320 px viewport and must still satisfy every band. No horizontal overflow at 320/390/768/1280/1920.
 - **B2/B3 seam:** consume `CardFaceModel`, `CardFace.svelte` and the B2 fixture models; do not build a manifest loader. `pack.request(cards, opener)` is the only entry point B3 calls. B4 must not wait for a B3 branch.
-- **Camera:** the solved target is the focused card's **photo-window centre** (the `photo-zone` band, which is centred on the window), not the card centre and not the plate's inner-height fraction applied to the card height. Face padding is `0.588em` against the `4cqw` root, so it is proportional to the card's **width**: at 144 px it is 3.38688 px, at 340 px it is 8 px. The camera code derives the centre from these values; it never uses a hand-picked pixel.
+- **Camera:** the solved target is the focused card's **photo-window centre** (the `photo-zone` band, which is centred on the window), not the card centre and not the plate's inner-height fraction applied to the card height. Face padding is the token's `0.588em` against the `4cqw` root, shared through `CARD_GEOMETRY` (`design/tokens/card-geometry.ts`), so it is proportional to the card's **width**: at 144 px it is 3.38688 px, at 340 px it is 8 px. The camera code derives the centre from these values; it never uses a hand-picked pixel.
 
 ## Review Focus
 
@@ -43,7 +43,7 @@
 
 - [ ] **Step 1: Confirm B2 landed and #89's em scale is in the tree**
 
-Run: `git log -1 --oneline 38e8f6f; npx vitest run tests/unit/card-scale.test.ts; Select-String -Path design/tokens/tokens.ts -Pattern '"space-2": "0.588em"'`
+Run: `git log -1 --oneline 38e8f6f; npx vitest run tests/unit/card-scale.test.ts; Select-String -Path design/tokens/tokens.ts -Pattern '"space-2"'`
 
 Expected: the B2 merge commit, `card-scale.test.ts` PASS, and one row showing the em-valued token. #89 may still be open as a tracker row; the em code is what this plan consumes.
 
@@ -292,14 +292,17 @@ it("a skip returns exactly the revealed prefix", () => {
 
 **Files:**
 - Create: `src/lib/domain/pack-camera.ts`
+- Create: `design/tokens/card-geometry.ts`
+- Modify: `design/tokens/tokens.ts`
 - Test: `tests/unit/pack-camera.test.ts`
 
 **Interfaces:**
 - Produces: `CAMERA = { anchorX: 0.5, anchorY: 0.42, fill: 0.74, min: 1.25, max: 2.4 }`
 - Produces: `StageSize { readonly width: number; readonly height: number }`
 - Produces: `CardRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }` — `x`/`y` are relative to the world plane's top-left.
+- Produces: `CARD_GEOMETRY = { facePaddingEm: 0.588, rootCqw: 4 }` in `design/tokens/card-geometry.ts` — the one source for the two card-scale values the camera shares with the token sheet. `tokens.ts` composes `cardScale["space-2"]` (`"0.588em"`) and `sizes["card-root"]` (`"4cqw"`) from it, so the emitted CSS strings do not change.
 - Produces: `photoCentreY(card: Pick<CardRect, "width" | "height">): number` — the photo-window centre in **card** coordinates:
-  `pad = 0.588 * 0.04 * card.width` (the `--elsa-card-space-2` em against the `4cqw` root); `pad + 0.3625 * (card.height - 2 * pad)`.
+  `PHOTO_BAND = (CARD_ZONES.plate + CARD_ZONES.photo / 2) / 100`; `pad = CARD_GEOMETRY.facePaddingEm * CARD_GEOMETRY.rootCqw / 100 * card.width`; `pad + PHOTO_BAND * (card.height - 2 * pad)`. No literal `0.588`, `0.04` or `0.3625` in the camera.
 - Produces: `focusScale(stage: StageSize, cardWidth: number): number` — `clamp(CAMERA.min, CAMERA.fill * Math.min(stage.width, stage.height) / cardWidth, CAMERA.max)`, i.e. `clamp(1.25, 0.74 * min(stage.width, stage.height) / cardWidth, 2.40)` (§5.1).
 - Produces: `cameraFrame(stage: StageSize, card: CardRect, scale = focusScale(stage, card.width)): CameraFrame` where `CameraFrame { tx: number; ty: number; scale: number }`.
 - Rule: `tx = CAMERA.anchorX * stage.width - scale * (card.x + card.width / 2)`; `ty = CAMERA.anchorY * stage.height - scale * (card.y + photoCentreY(card))`.
@@ -339,9 +342,9 @@ it("derives the row scale and clamps at both ends", () => {
 
 - [ ] **Step 2: Run it** — `npx vitest run tests/unit/pack-camera.test.ts` → FAIL (module absent).
 
-- [ ] **Step 3: Implement** — import `CARD_ZONES` from `$lib/domain/card-zones`; define `FACE_PADDING_EM = 0.588` (citing `cardScale["space-2"]`) and `CARD_ROOT_EM = 0.04` (citing `sizes["card-root"]`), so the padding is a fraction of the card width, not a pixel constant. Clamp with `Math.min`/`Math.max`; no literal 50 or 42 in the component. `cameraCss` formats px and a four-decimal scale.
+- [ ] **Step 3: Implement** — create `design/tokens/card-geometry.ts` with `CARD_GEOMETRY`; in `tokens.ts` build `cardScale["space-2"]` as `` `${CARD_GEOMETRY.facePaddingEm}em` `` and `sizes["card-root"]` as `` value(`${CARD_GEOMETRY.rootCqw}cqw`) `` — the emitted strings stay `"0.588em"` and `"4cqw"`. In `pack-camera.ts` import `CARD_GEOMETRY` from `@tokens/card-geometry` and `CARD_ZONES` from `$lib/domain/card-zones`; derive `PHOTO_BAND` from the zones, so the padding is a fraction of the card width and no card-scale number is re-typed. Clamp with `Math.min`/`Math.max`; no literal 50 or 42 in the component. `cameraCss` formats px and a four-decimal scale.
 
-- [ ] **Step 4: Run it** → PASS.
+- [ ] **Step 4: Run it** → PASS; `npx vitest run tests/unit/card-scale.test.ts` → PASS (the token sheet still emits `0.588em` / `4cqw`); `npm run gate:parity` → clean.
 
 - [ ] **Step 5: Commit** — `feat(pack): solved camera transform from the card rects (#15)`.
 
@@ -444,7 +447,7 @@ it("does not let the button box add width around the face", () => {
 
 **Interfaces:**
 - Produces: `PackStore` with `open = $state(false)`, `cards = $state<readonly CardFaceModel[]>([])`, `run = $state(0)`, `request(cards: readonly CardFaceModel[], opener: HTMLElement | null): void`, `restart(): void`, `finish(): void`; `request` calls `focusReturn.capture("pack", opener)`.
-- Produces: `PackTheatre` props `{ cards: readonly CardFaceModel[]; open: boolean; run: number; oncomplete: () => void; onselect: (model: CardFaceModel) => void; onclose: (result: PackCloseResult) => void; onanother: () => void; oncollection: () => void }`.
+- Produces: `PackTheatre` props `{ cards: readonly CardFaceModel[]; open: boolean; run: number; oncomplete: () => void; onclose: (result: PackSkipResult) => void; onanother: () => void; oncollection: () => void }`. The close result is Task 4's `PackSkipResult { ids, count, skippedMidReveal }` — one shape, defined before this task. There is no `onselect` prop: card selection is B6 and out of #15.
 - `?pack=1` opens `PACK_FIXTURE` with a `null` opener; the normal App CTA `#open-pack` calls `pack.request(PACK_FIXTURE, event.currentTarget)`. `?slice=1` still wins.
 - B3's obligations, stated once so #14 does not discover them late: import `pack` from `$lib/stores/pack.svelte`, pass the four `CardFaceModel`s its draw produced, and pass the element that triggered the draw (or `null` for a deep link). B3 does not construct `PackTheatre`, does not touch the camera and does not write collection state.
 - The dialog is a native `<dialog>` with `aria-labelledby`, a 44 px `nav.close.pack` button, and `.pack-stage` carrying `inert` while `phase !== "settled"`.
@@ -484,7 +487,7 @@ test("opens the pack shell with four cards and an inert stage", async ({ page })
 
 - [ ] **Step 2: Run them** — `npx vitest run tests/unit/pack-store.test.ts` → FAIL; `npm run build; npx playwright test tests/e2e/pack-reveal.spec.ts --project=chromium` → FAIL (no pack surface).
 
-- [ ] **Step 3: Implement** — store, App wiring, and the shell markup. `PackTheatre` shows the title, eyebrow, counter, four `PackCard`s in an `<ol aria-label={pack.list.aria}>`, hint and footer. The close button calls the close path from Task 12; for this task it may close with `{ revealed: 0, skippedMidReveal: true }` and no `pack:closed` dispatch yet.
+- [ ] **Step 3: Implement** — store, App wiring, and the shell markup. `PackTheatre` shows the title, eyebrow, counter, four `PackCard`s in an `<ol aria-label={pack.list.aria}>`, hint and footer. The close button calls the close path from Task 12; for this task it may close with `skipPack(initialPackState(cards.length, false), cards.map((card) => card.id))` and no `pack:closed` dispatch yet.
 
 - [ ] **Step 4: Run them** → PASS. `App.svelte`'s existing `#open-pack` label becomes `stage.cta` ("Pack öffnen"); remove `enterCollection`.
 
@@ -700,9 +703,9 @@ test("pulls back inside the budget and lands focus on card 1", async ({ page }) 
 - Modify: `tests/e2e/pack-a11y.spec.ts`
 
 **Interfaces:**
-- `PackCloseResult { collected: number; skippedMidReveal: boolean }`.
+- The close result is Task 4's `PackSkipResult { ids, count, skippedMidReveal }` — one shape shared by the reducer, `onclose` and the `pack:closed` payload. `PackCloseResult` does not exist.
 - Every close path funnels through `closeWithResult()`: the ✕ button, `Escape`/`cancel`, the settled backdrop click, and the footer exits. A backdrop click closes only when `phase === "settled"`.
-- `closeWithResult()` computes `skipPack(state, cards.map((card) => card.id))`, writes `skipAnnouncement(count, total, locale)` **only when `phase === "revealing"`**, dispatches `pack:closed` `{ revealed: count, skippedMidReveal }` on `document`, then closes the dialog.
+- `closeWithResult()` computes `result = skipPack(state, cards.map((card) => card.id))`, writes `skipAnnouncement(result.count, total, locale)` **only when `phase === "revealing"`**, dispatches `pack:closed` `{ revealed: result.count, skippedMidReveal: result.skippedMidReveal }` on `document`, then closes the dialog.
 - Mid-reveal close collects the landed prefix with **one** `collection.markSeenBatch(result.ids)` call (Ruling 1b). A close during the pull-back writes nothing: `pack:reveal-complete` already collected all four at the last settle, and `skipPack` reports `skippedMidReveal: false` because the reveal finished.
 - `onclose(result)` runs from the native `close` event; App calls `queueMicrotask(() => focusReturn.restore("pack"))`.
 
@@ -751,7 +754,10 @@ test("a skip during the pull-back collects all four", async ({ page }) => {
   await page.goto("/?pack=1");
   await expect(page.locator(".pack-stage[data-phase='pulling-back']")).toHaveCount(1, { timeout: 8_000 });
   await page.keyboard.press("Escape");
-  await expect(page.locator("#live-status")).toContainText("4 von 4 Karten gesammelt.");
+  // §12 has no pull-back-specific line. The region still holds card 4's settle
+  // line; the summary is written only at pack:pullback-complete, which this
+  // skip pre-empts, so no new line is expected.
+  await expect(page.locator("#live-status")).toContainText("Karte 4 von 4:");
   const closed = await page.evaluate(() => (window as unknown as { __closed: unknown }).__closed);
   expect(closed).toEqual({ revealed: 4, skippedMidReveal: false });
 });
