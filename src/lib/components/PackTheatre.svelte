@@ -474,6 +474,8 @@
 
 <style>
   .pack-dialog {
+    display: flex;
+    flex-direction: column;
     width: min(100%, var(--elsa-sizes-content));
     max-height: calc(100svh - 36px);
     overflow: hidden;
@@ -537,10 +539,14 @@
 
   .pack-stage {
     position: relative;
+    flex: 1 1 auto;
     overflow: hidden;
-    height: clamp(300px, 56svh, 460px);
+    height: auto;
+    min-height: 0;
+    max-height: clamp(300px, 56svh, 460px);
     margin-block: var(--elsa-spacing-3);
     contain: layout paint;
+    container-type: size;
     min-width: 0;
   }
 
@@ -573,6 +579,7 @@
   .pack-stage__world {
     position: relative;
     z-index: 1;
+    padding: var(--elsa-spacing-2);
     transform: translate3d(var(--cam-tx, 0), var(--cam-ty, 0), 0)
       scale(var(--cam-scale, 1));
     transform-origin: 0 0;
@@ -645,8 +652,38 @@
   }
 
   @media (min-width: 761px) {
+    .pack-stage {
+      max-height: clamp(280px, 46svh, 420px);
+    }
+
     .pack-stage__list {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /*
+   * A tall phone can fit the 2 × 2 by height: derive the row width from the
+   * stage, so both rows land at rest without clipping. The short tier
+   * (320 × 480) keeps width-driven cells and scrolls the stage instead.
+   */
+  @media (max-width: 760px) and (min-height: 700px) {
+    .pack-stage__world {
+      width: min(
+        100%,
+        calc(
+          (100cqh - 2 * var(--elsa-spacing-2) - var(--elsa-spacing-3)) * 0.7 +
+            var(--elsa-spacing-3) + 2 * var(--elsa-spacing-2)
+        )
+      );
+      margin-inline: auto;
+    }
+  }
+
+  /* Only the stage scrolls, and only in the compressed tier. */
+  @media (max-height: 620px) {
+    .pack-stage {
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
   }
 
