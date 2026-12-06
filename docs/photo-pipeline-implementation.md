@@ -957,7 +957,10 @@ photos/derived/download/<id>.jpg   photos/derived/download/<id>.webp
 ```
 
 - `<id>` is the **existing manifest id** (`slugify` + dedupe, `photos.mjs:53-74`), so a
-  renamed source file yields a stable public URL and a renamed card id only once.
+  renamed source file yields a stable public URL and a renamed card id only once. The
+  accent fold is a table in `photos.php` (`SLUG_FOLD`), never `iconv()`: that extension is
+  a shared module on Debian/Ubuntu and absent under `php -n`, and an id may not change with
+  the host's ini (#114). With no extension loaded, both emitters still agree.
 - `photos/thumbs/` and `photos/converted/` are no longer written. Keep the old
   directories deployed until the client is verified on the ladder, then delete them
   (rollback safety).

@@ -876,6 +876,14 @@ function runtimeManifest(harness: string, phpArgs: readonly string[] = []): Mani
     { encoding: "utf8", timeout: 60_000 },
   );
   expect(php.status, php.stderr).toBe(0);
+  if (php.stdout.trim() === "") {
+    // An empty body is the file's failure contract (§11.1), and a CLI fatal still
+    // exits 0 — say what happened instead of letting JSON.parse report only
+    // "Unexpected end of JSON input" (#114).
+    throw new Error(
+      `photos.php emitted no manifest (${phpArgs.join(" ") || "host ini"}); stderr: ${php.stderr.trim()}`,
+    );
+  }
   return JSON.parse(php.stdout) as Manifest;
 }
 
@@ -1002,3 +1010,41 @@ describe.runIf(phpAvailable)("EXIF orientation header parser", () => {
   }, 60_000);
 });
 
+/**
+ * Manifest ids may not depend on which extensions the host's PHP loads (#114).
+ * `iconv` is a shared module on Debian/Ubuntu and absent under `-n`: the earlier
+ * iconv-based fold made the parity run above emit an empty body there, which
+ * surfaced only as "Unexpected end of JSON input". The expected ids are the sharp
+ * generator's own NFKD fold (`scripts/photo-derivatives.mjs`), written out here on
+ * purpose: this copy is the gate, not a mirror edited together with photos.php.
+ */
+describe.runIf(phpAvailable)("manifest id fold without optional extensions", () => {
+  const slug = (stem: string): string => {
+    const php = spawnSync(
+      "php",
+      [
+        "-n",
+        "-r",
+        "define('PHOTO_NO_DISPATCH', true); require $argv[1]; fwrite(STDOUT, slugify($argv[2]));",
+        PHOTOS_PHP,
+        stem,
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    expect(php.status, php.stderr).toBe(0);
+    return php.stdout;
+  };
+
+  it("folds Latin names to the generator's ids with no ini and no shared module", () => {
+    // German digraphs are not single letters: they survive with or without any extension.
+    expect(slug("Grüße aus München")).toBe("gruesse-aus-muenchen");
+    expect(slug("Café Crème (1)")).toBe("cafe-creme-1");
+    // Latin Extended-A: NFKD strips the accents even though iconv is gone.
+    expect(slug("Žluťoučký kůň")).toBe("zlutoucky-kun");
+    expect(slug("Škoda 120 L")).toBe("skoda-120-l");
+    // A letter NFKD does not decompose stays a separator, as it does in the generator.
+    expect(slug("Łódź")).toBe("odz");
+    // No ASCII base at all: the caller's "photo" fallback owns that case.
+    expect(slug("Жук")).toBe("");
+  }, 60_000);
+});
