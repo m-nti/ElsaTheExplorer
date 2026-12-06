@@ -8,7 +8,7 @@
 
 **Tech Stack:** Svelte 5.59.1 runes, Vite 8.3.8, TypeScript 7.0.2 (strict), Panda CSS 2.6.0 typed tokens, Vitest 5.1.1, Playwright 1.65.1, Node 26.
 
-**Spec:** `design/ux/binder.md` §3/§5.1/§5.3/§6/§7/§12/§14, `design/gdd/collection-meta.md` R-A/R-B/R-C/R-D/R-E/R-F/R-J and Formulas/Edge Cases (E1, E4, E7, E8), `design/ux/interaction-patterns.md` Set Progress Line / Progress Bar / View Toggle / Collection Grid Tile / Catalogue Grid Roving Arrows / Reset with Confirmation, `design/copy/copy-deck.md` §6.2/§6.3/§6.5/§8/§9, `docs/adr/ADR-0003-state-persistence.md` §1–§5, `docs/adr/ADR-0010-accessibility-runtime.md` §1–§5, `docs/test-plan.md` §5.4/§5.6/§6.9, and the merged B2 plan `docs/superpowers/plans/2026-11-22-b2-cardface.md`.
+**Spec:** `design/ux/binder.md` §3/§5.1/§5.3/§6/§7/§12/§14, `design/gdd/collection-meta.md` R-A/R-B/R-C/R-D/R-E/R-F/R-J and Formulas/Edge Cases (E1, E4, E7, E8), `design/ux/interaction-patterns.md` Set Progress Line / Progress Bar / View Toggle / Collection Grid Tile / Catalogue Grid Roving Arrows / Reset with Confirmation, `design/copy/copy-deck.md` §6.2/§6.3/§6.5/§8/§9, `docs/adr/ADR-0003-state-persistence.md` §1–§5, `docs/adr/ADR-0010-accessibility-runtime.md` §1–§5, `docs/test-plan.md` §5.4/§5.6/§6.9/§6.10 (E-AXE-14), the merged B4 plan `docs/superpowers/plans/2026-12-06-b4-pack-theatre.md` (#131) for the pack callback names, and the merged B2 plan `docs/superpowers/plans/2026-11-22-b2-cardface.md`.
 
 **Crew and skills:** Studio owner `ui-programmer`; cross-check `cs-accessibility-engineer` (focus order, announcements, reduced motion) with `cs-code-auditor` on the PR. Skills applied: `writing-plans` (task shape), `ux-design` (spec reading), `design-system` (tokens, scoped-CSS discipline), `a11y-audit` (contrast, focus, announcement rules), `test-driven-development` (every task starts with a failing test), `consistency-check` (set names, copy-deck values, the `sets.v1` payload conflict), `verification-before-completion` (final gates). Rejected for this ticket: the manifest loader and the stage shell (#14), the pack theatre (#15), CardDetail and share (#17), the capstone and the Master Index plaque (#18 — Phase 3), per-wing frame colours (needs the art token pass), PWA, audio synthesis (the `chime` cue already exists as a port).
 
@@ -22,8 +22,8 @@
 - **Default view is flat (binder §5.1/§6):** the section opens on **Alle Karten / All cards**; **Nach Räumen / By room** is the second half of the toggle, session-only, never persisted.
 - **Focus order (binder §12):** view toggle → the grid (one Tab stop) → "Von vorn". The reset control therefore renders **after the grid**, never above it.
 - **Milestones (R-F):** overall-collection only, thresholds **25 / 50 / 75 %**, fired once per reset cycle, in threshold order even after a jump; outfits are the gilded door sign, the reading lamp lit and the velvet rope strung — each with its text label, never colour alone. No per-set milestone events and no per-set milestone storage.
-- **Frames (R-D, E1):** a completed room's tiles gain the gilt frame and a one-line note; the frame persists across a manifest change even though the room re-opens; it clears only with reset. One gilt variant — the per-wing colour roles in GDD R-A are deferred to the art token pass (Task 0 decision 3, ticketed).
-- **Storage (ADR-0003 §1–§2):** only `lucky-elsa.{lang,sound,seen}.v2` and `lucky-elsa.{sets,flags}.v1` are touched. `sets.v1` / `flags.v1` are **self-describing bare payloads**, not `{v,data}` envelopes; GDD R-E's "every payload is wrapped" sentence is superseded for these two keys by ADR-0003 §1 (Task 0 decision 1, ticketed). `flags.v1` fields this ticket does not own — `lastManifestStamp`, `diploma`, `masterIndex` — are preserved on every write.
+- **Frames (R-D, E1):** a completed room's tiles gain the gilt frame and a one-line note; the frame persists across a manifest change even though the room re-opens; it clears only with reset. One gilt variant — the per-wing colour roles in GDD R-A are deferred to the art token pass (Task 0 decision 3, #139).
+- **Storage (ADR-0003 §1–§2):** only `lucky-elsa.{lang,sound,seen}.v2` and `lucky-elsa.{sets,flags}.v1` are touched. `sets.v1` / `flags.v1` are **self-describing bare payloads**, not `{v,data}` envelopes; GDD R-E's "every payload is wrapped" sentence is superseded for these two keys by ADR-0003 §1 (Task 0 decision 1, #138). `flags.v1` fields this ticket does not own — `lastManifestStamp`, `diploma`, `masterIndex` — are preserved on every write.
 - **Empty rooms (E4):** a room with zero members is omitted, never rendered as "0 von 0"; the loose row is omitted too when it holds no cards.
 - **Accessibility (tier Standard, WCAG 2.2 AA):** 4.5:1 text, 3:1 focus ring at 2 px offset, 44 px targets, every action keyboard-complete, one polite live region written only through `announcer.say`, `data-focus-id` is the focus identity, and reduced motion removes movement without removing information.
 - **No new dependency, no `localStorage` outside `io/persistence.svelte.ts`, no component writes `sets.v1`/`flags.v1`.**
@@ -48,40 +48,31 @@
 Run: `gh issue view 16 --repo m-nti/ElsaTheExplorer --json state,title --jq '.state + " " + .title'; git log -1 --oneline`
 Expected: `OPEN [B5] Collection: rooms, milestones, frames` and the merged B2 `38e8f6f` in history. If #16 is closed, **stop** — the work is already filed elsewhere.
 
-- [ ] **Step 2: Confirm #14 has no branch, so the loader is not consumable**
+- [ ] **Step 2: Confirm the two neighbouring tickets' contracts**
 
-Run: `git ls-remote --heads origin | Select-String -Pattern "b3|entrance"`
-Expected: no output. Decision: B5 ships against the four in-repo fixtures and exposes the seam in Task 6 (`binder.hydrate(cards, seen, stored)` on load, `binder.settle(cards, seen)` once per collection transaction). Do not build a manifest loader and do not wait for #14.
+Run: `gh pr list --repo m-nti/ElsaTheExplorer --state open --json headRefName,title; git log --oneline -3 -- docs/superpowers/plans/2026-12-06-b4-pack-theatre.md`
+Expected: `feat/b3-entrance-hall` (#136) may be open; the B4 plan is merged as `89bc6b7` (#131). Decision: B5 ships against the four in-repo fixtures and exposes the seam in Task 6 (`binder.hydrate(cards, seen, stored)` on load, `binder.settle(cards, seen)` once per collection transaction). Do not build a manifest loader; if #136 names its catalogue differently, adapt only where Task 6 reads `cards`, and do not wait for its merge.
+
+Then confirm the B4 names Task 6 depends on, because they are merged and not negotiable:
+
+Run: `Select-String -Path docs/superpowers/plans/2026-12-06-b4-pack-theatre.md -Pattern "oncomplete|onclose|markSeenBatch|pack:reveal-complete|pack:closed"`
+Expected: all five appear. Task 6's table names exactly these: `oncomplete`, `onclose(result)`, `collection.markSeenBatch(ids)`, `pack:reveal-complete`, `pack:closed`. If a name has moved, stop and re-read B4 — do not invent a parallel seam.
 
 - [ ] **Step 3: Record the four decisions**
 
 Record all four, each with the source it departs from and the reason:
 
-1. **Payload shape.** `sets.v1` / `flags.v1` are bare self-describing payloads, not `{v,data}` envelopes. Source of the conflict: GDD R-E says "every payload is wrapped as `{v:n,data}`"; ADR-0003 §1 (Accepted) says keys introduced after the v1→v2 migration — `sets.v1`, `flags.v1`, `exhibition.v1`, `cardback.v1` — "may store a self-describing bare payload". ADR wins; the suffix is the version. Task 1 pins it with a test.
-2. **Milestone carrier.** The collection head's strip is the outfit's only visible carrier; no per-row `.shelf__milestone` is built. Source: `binder.md` §5.3 lists a row-header marker. Reason: seven repeated labels are a second text carrier, and the a11y contract allows one. If a later pass wants the row marker, it must be `aria-hidden` decoration beside the head.
-3. **Frame variant.** B5 ships **one gilt frame** for every completed room, as `binder.md` §5.1/§12 describe it. Source of the conflict: GDD R-A gives each room its own frame colour role. Reason: those colours are an art-token decision that does not exist yet, and inventing seven gradients in a build ticket is the wrong place. Deferred, not dropped.
-4. **One settle per transaction.** `binder.settle(cards, seen)` is called once per collection transaction — once after a single card opening, once after a B4 reveal — never once per card inside a reveal. Source: ADR-0010 §2 (writes replace, never queue) and `pack-opening.md` §12 (per-card lines are the reveal's).
+1. **Payload shape.** `sets.v1` / `flags.v1` are bare self-describing payloads, not `{v,data}` envelopes. Source of the conflict: GDD R-E says "every payload is wrapped as `{v:n,data}`"; ADR-0003 §1 (Accepted) says keys introduced after the v1→v2 migration — `sets.v1`, `flags.v1`, `exhibition.v1`, `cardback.v1` — "may store a self-describing bare payload". ADR wins; the suffix is the version. Task 1 pins it with a test. Source doc file: **#138**.
+2. **Milestone carrier.** The collection head's strip is the outfit's only visible carrier; no per-row `.shelf__milestone` is built. Source: `binder.md` §5.3 lists a row-header marker. Reason: seven repeated labels are a second text carrier, and the a11y contract allows one. If a later pass wants the row marker, it must be `aria-hidden` decoration beside the head. Source doc file: **#140**.
+3. **Frame variant.** B5 ships **one gilt frame** for every completed room, as `binder.md` §5.1/§12 describe it. Source of the conflict: GDD R-A gives each room its own frame colour role. Reason: those colours are an art-token decision that does not exist yet, and inventing seven gradients in a build ticket is the wrong place. Deferred, not dropped. Source doc file: **#139**.
+4. **One settle per transaction.** `binder.settle(cards, seen)` is called once per collection transaction — once after a single card opening, once after a B4 reveal — never once per card inside a reveal. Source: ADR-0010 §2 (writes replace, never queue) and `pack-opening.md` §12 (per-card lines are the reveal's). Task 6 names the B4 call sites exactly.
 
-- [ ] **Step 4: File the three source-doc tickets**
+- [ ] **Step 4: Link the three source-doc tickets**
 
-The three supersessions above are only honest if the sources are corrected. File one ticket each and link them from the ledger:
+The three supersessions are only honest if the sources are corrected. They are already filed — link them from the ledger and from the PR body, and check they are still open:
 
-```bash
-gh issue create --repo m-nti/ElsaTheExplorer \
-  --title "[D6] GDD R-E: sets.v1/flags.v1 are bare self-describing payloads" \
-  --label area:design --label type:docs --label phase:build \
-  --body "GDD R-E says every payload is wrapped as {v:n,data}; ADR-0003 §1 (Accepted) allows sets.v1/flags.v1 to store a self-describing bare payload, and B5 (#16) implements that. Scope: correct R-E's paragraph and cite ADR-0003 §1. Acceptance: R-E no longer claims an envelope for the .v1 event keys; plan 2026-12-06-b5-collection.md Task 1 and §Global Constraints agree."
-
-gh issue create --repo m-nti/ElsaTheExplorer \
-  --title "[D6] GDD R-A vs binder: one gilt frame now, per-room frame colours after the art pass" \
-  --label area:design --label type:docs --label phase:build \
-  --body "GDD R-A gives each room a frame colour role (amber/leaf/asphalt/court/gold/slate); binder §5.1 and §12 describe one gilt completion frame, which B5 (#16) ships. Scope: decide whether R-A's per-room colours become art tokens; if so, schedule them with the art pass and state the gilt frame as the interim. Acceptance: R-A and binder agree on one frame rule, or R-A names the gilt frame as the shipped variant with per-room colours explicitly deferred."
-
-gh issue create --repo m-nti/ElsaTheExplorer \
-  --title "[D4] binder §5.3: the milestone outfit has one carrier (head strip), not a per-row marker" \
-  --label area:design --label type:docs --label phase:build \
-  --body "binder §5.3's component inventory lists .shelf__milestone in the row header; B5 (#16) puts the outfit labels in the collection head instead, because seven repeated labels duplicate the text carrier the a11y contract allows one of. Scope: update §5.3 (and the §5.1 wireframe note) to name the head strip. Acceptance: no component inventory row promises a per-row milestone marker unless it is marked decorative and aria-hidden."
-```
+Run: `gh issue view 138 --repo m-nti/ElsaTheExplorer --json number,state,title; gh issue view 139 --repo m-nti/ElsaTheExplorer --json number,state,title; gh issue view 140 --repo m-nti/ElsaTheExplorer --json number,state,title`
+Expected: three `OPEN` issues — #138 (GDD R-E payload shape), #139 (GDD R-A frame colours), #140 (binder §5.3 milestone carrier). If one is missing, recreate it from the body in this plan's PR #132 resolution comment before continuing; do not proceed with an unlinked supersession.
 
 ---
 
@@ -722,7 +713,18 @@ binder.hydrate(fixtures, collection.seen, {
 });
 ```
 
-Call `binder.settle(fixtures, collection.seen)` **once per collection transaction**: once after the single `collection.markSeen` an opened tile performs, once on the deep-link path after its `markSeen`, and (for #15) once after a reveal's last card is collected — never once per card inside a multi-card reveal. `settle` is idempotent, so a stray extra call is harmless, but the contract is one call per transaction because the announcer replaces rather than queues (ADR-0010 §2) and a per-card settle would overwrite the reveal's own per-card lines (`pack-opening.md` §12).
+Call `binder.settle(fixtures, collection.seen)` **once per collection transaction** — the exact four call sites:
+
+| Transaction | Where the call goes | What has already happened |
+| --- | --- | --- |
+| Boot | `onMount`, after `binder.hydrate` | `seen.v2` read, cards known |
+| One card opened from the binder or a deep link | right after that single `collection.markSeen(id)` | one id added |
+| A pack reveal completed (#15) | App's `PackTheatre` **`oncomplete`** prop callback | #15's last beat has run `collection.markSeenBatch(ids)`, dispatched `pack:reveal-complete { ids, revealed }`, then called `oncomplete()` — in that order, in one frame. B5 adds nothing inside the batch. |
+| A mid-reveal close (#15) | App's `PackTheatre` **`onclose(result)`** prop callback (the native `close` handler) | #15's `closeWithResult()` has run one `collection.markSeenBatch(result.ids)` and dispatched `pack:closed { revealed, skippedMidReveal }` |
+
+`pack:reveal-complete` and `pack:closed` are **not** B5's listeners: B4 dispatches them and B4's own callback (`oncomplete` / `onclose`) is the seam, so B5 never races a document event for state it owns. A close during the pull-back wrote nothing to `seen` (the last settle already collected all four), so the `onclose` settle is a no-op by construction.
+
+`settle` is idempotent, so a stray extra call is harmless, but the contract is one call per transaction: the announcer replaces rather than queues (ADR-0010 §2), and a per-card settle would overwrite the reveal's own per-card lines (`pack-opening.md` §12).
 
 Add `const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture"` and skip `<section class="stage">` when it is set (keep the dialog and the deep link). Move `<ResetConfirmDialog />` out of `.stage-tools` into the collection's tools row, after the grid.
 
@@ -817,7 +819,7 @@ Expected: FAIL — the props and classes do not exist.
 
 - [ ] **Step 3: Implement the tile states**
 
-`CardTile` keeps `.tile` and its `aria-label` exactly as they are, and adds `data-tile` to the button — that attribute, not the styling class, is what the roving grid collects (Task 9), so a future class rename cannot break the keyboard model. Add the three optional props, compose the class list (`tile--unseen` when `!collected`, `tile--gilt` / `tile--chase` from `frame`), and render the badge only when collected, the `NEU` chip only when `isNew`, the set chip only when `chip` is non-null. Scoped CSS: tokens only — unseen = dashed `--elsa-colors-line` border plus `filter: grayscale(1)` on the photo; gilt = `--elsa-colors-metal` rim; chase = `--elsa-colors-accent` rim with a static highlight. `ShelfRow` passes `frame={framed ? "gilt" : card.chase ? "chase" : "none"}` (gilt wins over chase in a completed room) and `chip={roomOf(card.set) === "new-acquisitions" ? null : setChip(roomChip(roomOf(card.set), i18n.locale), i18n.locale)}`. `BinderShelf` supplies `framed={binder.frameUnlocked(room.id)}` to each row and the same `frame`/`chip` rule to the flat list.
+`CardTile` keeps `.tile` and its `aria-label` exactly as they are, and adds `data-tile` to the button — that attribute, not the styling class, is what the roving grid collects (Task 9), so a future class rename cannot break the keyboard model. Add the three optional props, compose the class list (`tile--unseen` when `!collected`, `tile--gilt` / `tile--chase` from `frame`), and render the badge only when collected, the `NEU` chip only when `isNew`, the set chip only when `chip` is non-null. Scoped CSS: tokens only — unseen = dashed `--elsa-colors-line` border plus `filter: grayscale(1)` on the photo; gilt = `--elsa-colors-metal` rim; chase = `--elsa-colors-accent` rim with a static highlight. `ShelfRow` passes `frame={framed ? "gilt" : card.chase ? "chase" : "none"}` (gilt wins over chase in a completed room) and `chip={roomOf(card.set) === "new-acquisitions" ? null : setChip(roomChip(roomOf(card.set), i18n.locale), i18n.locale)}`. `BinderShelf` supplies `framed={binder.frameUnlocked(room.id)}` to each row and the same `frame`/`chip` rule to the flat list, and passes **`isNew={newIds.has(card.id)}`** on both views — the `NEU` case runs on the default flat grid, so the flat list must forward it explicitly rather than relying on the row. `ShelfRow` does the same for its members.
 
 `App.svelte` also reads the `new` query (`?binder=fixture&new=elsa-04`) into a `ReadonlySet<string>` and passes it as `newIds` down to `BinderShelf` and `ShelfRow`; it is the stand-in for #14's arrival set, exactly as `?slice=1` stands in for the B2 matrix.
 
@@ -1177,22 +1179,29 @@ test("the rooms view exposes a structure a screen reader can walk", async ({ pag
 });
 ```
 
-Append to `tests/e2e/a11y.axe.spec.ts` — the same harness the stage, card and reset rows use:
+Append to `tests/e2e/a11y.axe.spec.ts` — the same harness the stage, card and reset rows use. **E-AXE-14** is the id `docs/test-plan.md` §6.10 now carries for this surface; E-AXE-10 is already the manual pixel-sampling row, and #134's PWA plan claims 11–13.
 
 ```ts
-test("E-AXE-10: the collection (binder) has no blocking violation", async ({ page }) => {
+test("E-AXE-14: the collection (binder) has no blocking violation in either view", async ({ page }) => {
   await page.goto("/?binder=fixture");
-  await page.getByRole("button", { name: "Nach Räumen", exact: true }).click();
   await page.evaluate(() => document.fonts.ready);
   await settleFiniteAnimations(page);
 
-  const report = await analyzeA11y(page);
-  expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
-  expect(report.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
+  // The default view: seen/unseen tiles, the location badge, the set chips.
+  const flat = await analyzeA11y(page);
+  expect(describeViolations(blockingViolations(flat.violations))).toEqual([]);
+  expect(flat.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
+
+  // The rooms view: row headers, progress lines, the frame note.
+  await page.getByRole("button", { name: "Nach Räumen", exact: true }).click();
+  await settleFiniteAnimations(page);
+  const rooms = await analyzeA11y(page);
+  expect(describeViolations(blockingViolations(rooms.violations))).toEqual([]);
+  expect(rooms.passes.some((pass) => pass.id === "color-contrast")).toBe(true);
 });
 ```
 
-`npm run axe` already covers the stage (E-AXE-01), the card dialog (E-AXE-03) and the reset dialog (E-AXE-04) — **not** the binder; this task adds the binder row and says so in the PR. Add the row to the coverage table in `tests/e2e/README.md` (`a11y.axe.spec.ts` → `… 03, 04, 10, …`).
+`npm run axe` already covers the stage (E-AXE-01), the card dialog (E-AXE-03) and the reset dialog (E-AXE-04) — **not** the binder; this task adds the binder row and says so in the PR. Add the row to the coverage table in `tests/e2e/README.md` (`a11y.axe.spec.ts` → `… 03, 04, 14, …`). The test-plan row was added in this PR (`docs/test-plan.md` §6.10, E-AXE-14), so the id cannot be claimed twice.
 
 - [ ] **Step 2: Run them to verify they fail where they should**
 
@@ -1233,7 +1242,7 @@ git commit -m "test(collection): room journey, reduced motion, structure and axe
 
 - **Spec coverage:** rooms and canonical order (T3/T6), per-room progress derived from the seen set (T3), empty rooms omitted (T3/T6), milestones at 25/50/75 with outfits and one-time firing (T3/T5), frame unlock, persistence across a manifest change and no shelf frame (T3/T5/T7), reset clearing room state (T10), the grid's tile states (T7), the flat default and the toggle (T6/T8), the one-Tab-stop keyboard model (T9), the count line and announcements (T4/T6/T5). The capstone, the Master Index plaque and the second-lap stamp are Phase 3 and belong to #18/#17 — not built here.
 - **B3 seam:** `binder.hydrate(cards, seen, stored)` after the catalogue resolves, plus the `cards`/`seen` props on `BinderShelf`. #14 replaces the fixture array and the `seen.v2` read with its manifest and pruned seen set; no other call changes.
-- **B4 seam:** `binder.settle(cards, seen)` **once per collection transaction** — once after a reveal's last card is collected and before its summary line is written, or with the revealed subset on a skip. It is idempotent, so a second call is harmless, but per-card settling would overwrite the reveal's own per-card lines (ADR-0010 §2, `pack-opening.md` §12).
+- **B4 seam:** App's `PackTheatre` callbacks, not document listeners — `oncomplete` calls `binder.settle` after #15's `markSeenBatch` + `pack:reveal-complete` and before the pack summary; `onclose(result)` calls it after the mid-reveal `markSeenBatch` + `pack:closed`; the close-during-pull-back path is a no-op because the last settle already collected. One call per transaction (ADR-0010 §2, `pack-opening.md` §12).
 - **Defaults and order:** flat is the default view (binder §5.1/§6); the tab order is toggle → grid → "Von vorn" (binder §12), with the reset control rendered after the grid.
 - **Type consistency:** `MilestoneId` is `"25" | "50" | "75"` everywhere; `RoomId` is the union of `ROOM_ORDER`; `RoomMember` carries `set` and `chase`, which `CardFaceModel` does not; `SetsV1`/`FlagsV1` are the only storage shapes; `frameUnlocked` takes a plain `string` so a stale `sets.v1` key cannot be a type error; `resolveShortcut` takes ADR-0010 §5's full input so later scopes extend it rather than replace it.
-- **Supersessions are ticketed, not just asserted:** Task 0 files three source-doc issues (GDD R-E payload shape, GDD R-A frame colours, binder §5.3 row marker). The plan is only authoritative where an ADR already is; everywhere else the source doc gets corrected.
+- **Supersessions are ticketed, not just asserted:** the three source-doc corrections are filed as **#138** (GDD R-E payload shape), **#139** (GDD R-A frame colours) and **#140** (binder §5.3 row marker), and Task 0 Step 4 checks they are still open before implementation. The plan is only authoritative where an ADR already is; everywhere else the source doc gets corrected.

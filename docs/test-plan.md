@@ -774,6 +774,7 @@ UX spec; the architecture text is the stale document.
 | E-AXE-08 | Focus not obscured (2.4.11) and focus appearance (2.4.13) on the densest viewport | Manual assertion |
 | E-AXE-09 | No duplicate landmark/heading-order violations introduced by dialogs | Same |
 | E-AXE-10 | Manual: text over photos is checked by pixel sampling, not axe | axe cannot judge images |
+| E-AXE-14 | Collection (binder), both views: the default flat grid (badges, set chips, seen/unseen tiles) and the rooms view (row headers, progress notes, frames) | Zero `critical`/`serious`; `color-contrast` must have run in both scans |
 
 ### 6.11 Privacy and request audit — `tests/e2e/privacy.spec.ts`
 
