@@ -25,7 +25,7 @@ export const READY_MANIFEST = {
       alt: { de: `Elsa, Motiv ${index + 1}`, en: `Elsa, picture ${index + 1}` },
       width: 540,
       height: 720,
-      images: { tile: { webp: "/img/photo-unavailable.webp" } },
+      images: { tile: { webp: `/img/photo-unavailable.webp?v=${id}` } },
     };
   }),
 } as const;

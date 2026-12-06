@@ -8,7 +8,7 @@
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
   import type { CardFaceModel } from "$lib/domain/card";
   import { cardStars } from "$lib/domain/card-stars";
-  import { newArrivalCount } from "$lib/domain/catalogue";
+  import { newArrivalCount } from "$lib/domain/manifest";
   import { zuwachsKey } from "$lib/domain/entrance";
   import {
     readDeepLinkLocale,
@@ -347,6 +347,7 @@
         newCount={catalogue.newCount}
         cover={catalogue.cover}
         onopen={() => openPack("button")}
+        onseal={() => openPack("seal")}
         onbrowse={enterCollection}
       />
 
@@ -357,14 +358,19 @@
           <div class="collection__tools">
             <ResetConfirmDialog />
           </div>
+          {#if catalogue.phase === "empty"}
+            <p class="collection__empty">{i18n.t("state.empty.owner")}</p>
+          {/if}
         </div>
-        <ul class="collection__grid">
-          {#each fixtures as model (model.id)}
-            <li class="collection__item">
-              <CardTile {model} collected={collection.has(model.id)} onactivate={activateCard} />
-            </li>
-          {/each}
-        </ul>
+        {#if catalogue.phase === "ready"}
+          <ul class="collection__grid">
+            {#each fixtures as model (model.id)}
+              <li class="collection__item">
+                <CardTile {model} collected={collection.has(model.id)} onactivate={activateCard} />
+              </li>
+            {/each}
+          </ul>
+        {/if}
       </section>
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
@@ -452,6 +458,14 @@
     color: var(--elsa-colors-muted);
     font-size: var(--elsa-font-sizes-md);
     max-width: var(--elsa-sizes-content);
+  }
+
+  .collection__empty {
+    max-width: var(--elsa-sizes-content);
+    color: var(--elsa-colors-muted);
+    font-family: var(--elsa-fonts-body);
+    font-size: var(--elsa-font-sizes-md);
+    line-height: var(--elsa-line-heights-ui);
   }
 
   .collection__grid {

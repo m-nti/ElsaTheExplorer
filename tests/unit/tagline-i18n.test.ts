@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Tagline i18n gate (#66, B2/B3).
  *
  * The masthead tagline is dictionary copy. `app.tagline` in

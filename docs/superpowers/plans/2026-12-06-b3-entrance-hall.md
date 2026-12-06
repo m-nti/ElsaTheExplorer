@@ -56,7 +56,7 @@
 ### Task 2: Catalogue normalizer
 
 **Files:**
-- Create: `src/lib/domain/catalogue.ts`
+- Create: `src/lib/domain/manifest.ts`
 - Test: `tests/unit/catalogue-manifest.test.ts` (create)
 
 **Interfaces:**
@@ -75,7 +75,7 @@
 ### Task 3: Manifest fetch chain
 
 **Files:**
-- Create: `src/lib/io/catalogue.ts`
+- Create: `src/lib/io/manifest.ts`
 - Test: `tests/unit/catalogue-load.test.ts` (create)
 
 **Interfaces:**
@@ -195,7 +195,7 @@
 **Files:**
 - Modify: `tests/e2e/entrance.spec.ts`
 - Modify: `tests/e2e/lcp.spec.ts` (seal cover may be eager/high; every other image lazy)
-- Create: `tests/e2e/support/catalogue.ts` (route fixtures)
+- Create: `tests/e2e/support/manifest.ts` (route fixtures)
 
 - [ ] **Step 1: Failing tests.** Add the overflow matrix (`320, 390, 414, 640, 768, 1024, 1280, 1920`; DE+EN), reduced-motion (seal has no transition/transform, fill has no transition), Zuwachs plural/singular from seeded `flags.v1` + `seen.v2`, return-visit progress, FCP < 200 ms on the local preview, and screenshots for ready/loading/empty/error at 390 and 1280.
 - [ ] **Step 2: Run** → FAIL on missing states/FCP.

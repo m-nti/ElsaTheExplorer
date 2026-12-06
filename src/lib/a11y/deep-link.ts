@@ -50,3 +50,11 @@ export function withLangParam(search: string, locale: Locale): string {
   params.set(LANG_PARAM, locale);
   return `?${params.toString()}`;
 }
+
+/** Remove `lang`, preserving every other param (Reset returns to the default). */
+export function withoutLangParam(search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete(LANG_PARAM);
+  const next = params.toString();
+  return next.length > 0 ? `?${next}` : "";
+}

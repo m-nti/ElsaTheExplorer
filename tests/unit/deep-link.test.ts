@@ -5,6 +5,7 @@ import {
   resolveDeepLink,
   withLangParam,
   withPhotoParam,
+  withoutLangParam,
 } from "$lib/a11y/deep-link";
 
 const cards = [{ id: "a" }, { id: "b" }] as const;
@@ -54,5 +55,11 @@ describe("language URL parameter", () => {
   it("sets lang while preserving other params and removes the stray question mark", () => {
     expect(withLangParam("?photo=b", "en")).toBe("?photo=b&lang=en");
     expect(withLangParam("", "de")).toBe("?lang=de");
+  });
+
+  it("removes lang while preserving the other params", () => {
+    expect(withoutLangParam("?photo=b&lang=en")).toBe("?photo=b");
+    expect(withoutLangParam("?lang=en")).toBe("");
+    expect(withoutLangParam("")).toBe("");
   });
 });

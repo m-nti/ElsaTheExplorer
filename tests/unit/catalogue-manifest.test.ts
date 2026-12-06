@@ -14,7 +14,7 @@ import {
   newArrivalCount,
   normalizeCatalogue,
   type CataloguePhoto,
-} from "$lib/domain/catalogue";
+} from "$lib/domain/manifest";
 
 function photo(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {

@@ -34,6 +34,7 @@ export type MessageKey =
   | "zuwachs.line.one"
   | "state.loading.stage"
   | "state.empty.count"
+  | "state.empty.owner"
   | "card.serial"
   | "card.image.alt"
   | "catalogue.title"
@@ -89,6 +90,8 @@ const DE: Dictionary = {
   "zuwachs.line.one": "1 neues Schmuckstück ist da!",
   "state.loading.stage": "Karten werden gesucht",
   "state.empty.count": "Leer, aber bereit",
+  "state.empty.owner":
+    "Noch keine Karten. Leg Elsa-Fotos in den Ordner photos und führe dann npm run photos aus.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
   "catalogue.title": "Die Sammlung",
@@ -144,6 +147,8 @@ const EN: Dictionary = {
   "zuwachs.line.one": "1 new treasure has arrived!",
   "state.loading.stage": "Finding the cards",
   "state.empty.count": "Empty, but ready",
+  "state.empty.owner":
+    "No cards yet. Put Elsa's photos in the photos folder, then run npm run photos.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
   "catalogue.title": "The Collection",

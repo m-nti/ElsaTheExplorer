@@ -152,6 +152,9 @@ test("E-RST-05/E-RST-06/E-FOC-11: confirm clears every lucky key, keeps stranger
   await page.evaluate(() => {
     const region = document.getElementById("live-status");
     if (region === null) throw new Error("#live-status is missing");
+    // B3 announces the catalogue state on load; isolate the reset write so a
+    // replacement of an existing line is not counted as two mutations.
+    region.textContent = "";
     (window as unknown as { __writes: number }).__writes = 0;
     new MutationObserver(() => {
       (window as unknown as { __writes: number }).__writes += 1;

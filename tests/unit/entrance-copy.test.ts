@@ -42,6 +42,7 @@ const KEY_MAP = [
   ["zuwachs.line.one", "zuwachs.line.one"],
   ["state.loading.stage", "state.loading.stage"],
   ["state.empty.count", "state.empty.count"],
+  ["state.empty.owner", "state.empty.owner"],
   ["state.error.catalogue", "state.error.catalogue"],
   ["nav.wordmark.aria", "nav.wordmark.aria"],
   ["nav.skip", "nav.skip"],

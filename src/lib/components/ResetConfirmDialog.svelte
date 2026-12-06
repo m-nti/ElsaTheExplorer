@@ -1,5 +1,6 @@
 <script lang="ts">
   import { announcer } from "$lib/a11y/announcer.svelte";
+  import { withoutLangParam } from "$lib/a11y/deep-link";
   import { focusReturn } from "$lib/a11y/focus.svelte";
   import { persistence } from "$lib/io/persistence.svelte";
   import { audio } from "$lib/stores/audio.svelte";
@@ -53,8 +54,11 @@
       resetPreferences: () => {
         // First-visit preferences: sound on, German; the wipe already removed
         // every stored key, so the locale is applied without writing it back.
+        // Clearing `?lang` matters: a leftover override would be persisted on
+        // the next boot and break "reset stays reset".
         audio.setMuted(true);
-        applyLocale("de", { persist: false, updateUrl: true });
+        applyLocale("de", { persist: false, updateUrl: false });
+        history.replaceState(history.state, "", withoutLangParam(window.location.search));
       },
       translate: (key) => i18n.t(key),
       announce: (message) => announcer.say(message),

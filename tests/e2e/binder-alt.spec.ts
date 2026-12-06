@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { mockCatalogue } from "./support/manifest";
 
 test.describe("binder tile text alternatives", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockCatalogue(page);
+  });
+
   test("every tile image has a non-empty alt", async ({ page }) => {
     await page.goto("/");
     const alts = await page.locator("#katalog .tile__photo").evaluateAll((images) =>

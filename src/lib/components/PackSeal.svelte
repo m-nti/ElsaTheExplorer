@@ -1,6 +1,6 @@
 <script lang="ts">
   import { focusToObjectPosition } from "$lib/domain/card-photo";
-  import type { CataloguePhoto } from "$lib/domain/catalogue";
+  import type { CataloguePhoto } from "$lib/domain/manifest";
   import { i18n } from "$lib/stores/i18n.svelte";
   import type { CataloguePhase } from "$lib/stores/catalogue.svelte";
 
@@ -49,6 +49,7 @@
       {#if imageSrc !== null}
         <img
           class="seal__photo"
+          data-seal-cover
           src={imageSrc}
           alt=""
           width={imageWidth}

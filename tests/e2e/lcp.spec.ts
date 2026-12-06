@@ -19,6 +19,7 @@
  * Run against a build: `npm run build && npx playwright test tests/e2e/lcp.spec.ts`.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { mockCatalogue } from "./support/manifest";
 
 interface ImageRequest {
   readonly url: string;
@@ -34,6 +35,7 @@ interface ImageFact {
   readonly naturalHeight: number;
   readonly fetchpriority: string | null;
   readonly loading: string | null;
+  readonly seal: boolean;
 }
 
 interface LcpFact {
@@ -85,6 +87,7 @@ interface MeasureOptions {
  */
 async function measureFirstView(page: Page, options: MeasureOptions = {}): Promise<FirstView> {
   const requests: ImageRequest[] = [];
+  await mockCatalogue(page);
 
   page.on("response", async (response) => {
     if (response.request().resourceType() !== "image") return;
@@ -194,6 +197,7 @@ async function measureFirstView(page: Page, options: MeasureOptions = {}): Promi
       naturalHeight: image.naturalHeight,
       fetchpriority: image.getAttribute("fetchpriority"),
       loading: image.getAttribute("loading"),
+      seal: image.closest(".seal__window") !== null,
     })),
   }));
 
@@ -242,12 +246,19 @@ test("the first-view pictures are fetched once each, at their own size, with no 
     expect(seen.images.map((image) => image.src)).toContain(seen.lcp.url);
   }
 
-  // Art-bible §8: binder tiles are lazy and below the fold, so none of them
-  // claims the LCP priority. (The #26 single stage card that did was replaced by
-  // the binder grid in B2; this assertion follows the shipped surface.)
+  // Art-bible §8: binder tiles are lazy and below the fold; the seal cover is
+  // the one eager, high-priority image (LCP). Both are asserted by role, not by
+  // "the page has exactly one policy".
+  const sealImages = seen.images.filter((image) => image.seal);
+  expect(sealImages).toHaveLength(1);
   for (const image of seen.images) {
-    expect(image.loading).toBe("lazy");
-    expect(image.fetchpriority).toBeNull();
+    if (image.seal) {
+      expect(image.loading).toBe("eager");
+      expect(image.fetchpriority).toBe("high");
+    } else {
+      expect(image.loading).toBe("lazy");
+      expect(image.fetchpriority).toBeNull();
+    }
   }
   expect(seen.preloads.length).toBeLessThanOrEqual(1);
   for (const href of seen.preloads) expect(urls).toContain(href);

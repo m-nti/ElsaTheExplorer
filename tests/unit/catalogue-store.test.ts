@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { CatalogueStore } from "$lib/stores/catalogue.svelte";
-import type { CatalogueFetch } from "$lib/io/catalogue";
+import type { CatalogueFetch } from "$lib/io/manifest";
 
 const MANIFEST = {
   generated: "2026-12-01T00:00:00.000Z",

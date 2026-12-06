@@ -7,8 +7,8 @@
  * `loading`.
  */
 import { describe, expect, it } from "vitest";
-import { loadCatalogue, type CatalogueFetch } from "$lib/io/catalogue";
-import { ManifestError } from "$lib/domain/catalogue";
+import { loadCatalogue, type CatalogueFetch } from "$lib/io/manifest";
+import { ManifestError } from "$lib/domain/manifest";
 
 const VALID = {
   generated: "2026-12-01T00:00:00.000Z",

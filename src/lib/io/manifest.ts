@@ -5,7 +5,7 @@
  * abort, a failed source is a fall-through, and the caller receives a value:
  * no loader path throws (test-plan §6.5, ADR-0004).
  */
-import { normalizeCatalogue, type Catalogue } from "$lib/domain/catalogue";
+import { normalizeCatalogue, type Catalogue } from "$lib/domain/manifest";
 
 export interface CatalogueResponse {
   readonly ok: boolean;
@@ -75,18 +75,22 @@ async function fetchOnce(
   }
 }
 
+type SourceResult =
+  | { readonly ok: true; readonly catalogue: Catalogue }
+  | { readonly ok: false; readonly reason: "network" | "invalid" };
+
 async function trySource(
   fetchImpl: CatalogueFetch,
   url: string,
   timeoutMs: number,
-): Promise<{ readonly catalogue: Catalogue } | { readonly reason: "network" | "invalid" }> {
+): Promise<SourceResult> {
   const fetched = await fetchOnce(fetchImpl, url, timeoutMs);
-  if (!fetched.ok) return { reason: fetched.reason };
+  if (!fetched.ok) return { ok: false, reason: fetched.reason };
 
   try {
-    return { catalogue: normalizeCatalogue(fetched.body) };
+    return { ok: true, catalogue: normalizeCatalogue(fetched.body) };
   } catch {
-    return { reason: "invalid" };
+    return { ok: false, reason: "invalid" };
   }
 }
 
@@ -97,10 +101,10 @@ export async function loadCatalogue(options: LoadOptions = {}): Promise<Catalogu
   const base = basePath();
 
   const php = await trySource(fetchImpl, `${base}photos.php?list=1`, phpTimeoutMs);
-  if ("catalogue" in php) return { ok: true, catalogue: php.catalogue };
+  if (php.ok) return { ok: true, catalogue: php.catalogue };
 
   const staticJson = await trySource(fetchImpl, `${base}photos.json`, jsonTimeoutMs);
-  if ("catalogue" in staticJson) return { ok: true, catalogue: staticJson.catalogue };
+  if (staticJson.ok) return { ok: true, catalogue: staticJson.catalogue };
 
   // Error is one state; the reason is kept for tests and logs, not for copy.
   return { ok: false, reason: staticJson.reason };

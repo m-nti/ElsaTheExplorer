@@ -6,8 +6,8 @@
  * awaits it before rendering. Empty and Error are separate phases because the
  * stage copy, seal and announcement differ.
  */
-import { coverPhoto, type CataloguePhoto } from "$lib/domain/catalogue";
-import { loadCatalogue, type LoadOptions } from "$lib/io/catalogue";
+import { coverPhoto, type CataloguePhoto } from "$lib/domain/manifest";
+import { loadCatalogue, type LoadOptions } from "$lib/io/manifest";
 
 export type CataloguePhase = "loading" | "ready" | "empty" | "error";
 

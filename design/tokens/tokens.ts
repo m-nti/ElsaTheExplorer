@@ -303,6 +303,10 @@ export const tokens = defineTokens({
     md: value("13px"),
     xl: value("19px"),
     display: value("clamp(52px, 6vw, 86px)"),
+    // The entrance hall's two-line H1 is the only display face that must fit
+    // "in der Sammlung?" at 320 px and stay on two lines at desktop; the
+    // wordmark keeps the larger `display`.
+    "display-stage": value("clamp(36px, 5.8vw, 66px)"),
   },
 
   fontWeights: {

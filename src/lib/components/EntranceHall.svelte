@@ -1,7 +1,7 @@
 <script lang="ts">
   import CatalogueLine from "$lib/components/CatalogueLine.svelte";
   import PackSeal from "$lib/components/PackSeal.svelte";
-  import type { CataloguePhoto } from "$lib/domain/catalogue";
+  import type { CataloguePhoto } from "$lib/domain/manifest";
   import { ctaKey, hintParts } from "$lib/domain/entrance";
   import { i18n } from "$lib/stores/i18n.svelte";
   import type { CataloguePhase } from "$lib/stores/catalogue.svelte";
@@ -13,10 +13,11 @@
     readonly newCount: number;
     readonly cover: CataloguePhoto | null;
     readonly onopen: () => void;
+    readonly onseal: () => void;
     readonly onbrowse: () => void;
   }
 
-  let { phase, seen, total, newCount, cover, onopen, onbrowse }: Props = $props();
+  let { phase, seen, total, newCount, cover, onopen, onseal, onbrowse }: Props = $props();
 
   const disabled = $derived(phase !== "ready" || total === 0);
   const ctaLabel = $derived(i18n.t(ctaKey(phase)));
@@ -54,7 +55,7 @@
   </div>
 
   <div class="hall__crate">
-    <PackSeal {phase} {cover} {disabled} onopen={onopen} />
+    <PackSeal {phase} {cover} {disabled} onopen={onseal} />
   </div>
 </section>
 
@@ -90,7 +91,7 @@
   .hall__title {
     color: var(--elsa-colors-ink);
     font-family: var(--elsa-fonts-print);
-    font-size: var(--elsa-font-sizes-display);
+    font-size: var(--elsa-font-sizes-display-stage);
     font-weight: var(--elsa-font-weights-regular);
     letter-spacing: var(--elsa-letter-spacings-display-tight);
     line-height: var(--elsa-line-heights-display);

@@ -43,7 +43,3 @@ export function switchLocaleTo(locale: Locale): void {
   applyLocale(locale, { persist: true, updateUrl: true });
   announcer.say(i18n.t("live.lang.switch"));
 }
-
-export function switchLocale(): void {
-  switchLocaleTo(i18n.locale === "de" ? "en" : "de");
-}
