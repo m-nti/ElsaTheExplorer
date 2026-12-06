@@ -674,17 +674,13 @@ the 360 rung, `fetchpriority="high"`. Binder tiles are lazy (`loading="lazy"` +
 `decoding="async"`). The pack reveal is eager the moment the pack opens; the detail
 rung is eager on dialog open; the download rung is on demand only and never preloaded.
 
-**HOST-VERIFIED-PENDING — do not assume locally.** All of the following are unverified
-on IONOS and must be measured there before they are relied on, with the result recorded
-in this section: GD present and enabled; `imagewebp`/`imageavif` support and their
-compiled versions; PHP memory limit vs a 24.47 MP decode (a 5712×4284 source needs
-~98 MB just for the true-colour buffer before resize — today's silent fallback is
-plausibly the memory kill), against the 512 MiB host baseline and the 28.5 MP GD rendering
-ceiling (a 32 MP source is accepted but 28.5–32 MP needs Imagick); max execution time on
-first-request encoding; cache
-directory writability and quota; and whether a host-level rule can deny direct
-`/photos/*.jpg|jpeg` access while PHP still reads the directory. Until each is
-measured, the ladder's runtime half is a proposal, not a fact.
+**Verified 2026-12-06 — `docs/audits/ionos-host-verification.md`.** Measured on IONOS:
+PHP 8.4.28; GD 2.3.3 with JPEG/PNG/WebP/AVIF; `memory_limit = -1` (no host cap — the
+derivative layer must enforce the fixed 512 MiB working budget and call `set_time_limit()`);
+EXIF present; Imagick absent (no server-side HEIC; client fallback or `415`); docroot and
+above-webroot writable; a synthetic 24.47 MP GD encode produced 383,393 B (a real hero
+through `photos.php` is still to run); and direct `/photos/<file>` returned 200 on the v1
+site, so the root `.htaccess` deny is **not live** (#129).
 
 **What this costs the owner:** nothing new in the workflow — same FTP drop, same
 manifest, ladder generated on first request. The bytes it buys: reading-room detail
