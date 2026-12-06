@@ -15,6 +15,7 @@
     type BinderCard,
   } from "$lib/domain/collection-progress";
   import { MILESTONE_IDS } from "$lib/domain/collection-state";
+  import { announcer } from "$lib/a11y/announcer.svelte";
   import { binder } from "$lib/stores/binder.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
@@ -42,7 +43,11 @@
   );
 
   function setView(next: "flat" | "rooms"): void {
+    if (view === next) return;
     view = next;
+    announcer.say(
+      i18n.t(next === "rooms" ? "view.announce.rooms" : "view.announce.all"),
+    );
   }
 
   function chipFor(value: string | null | undefined): string | null {

@@ -102,3 +102,39 @@ test("a new arrival carries the NEU marker", async ({ page }) => {
   await expect(page.locator('[data-focus-id="elsa-04"] .tile__new')).toHaveText("NEU");
   await expect(page.locator('[data-focus-id="elsa-03"] .tile__new')).toHaveCount(0);
 });
+
+test("the toggle swaps the view, announces once and keeps the focus on the pressed half", async ({
+  page,
+}) => {
+  await page.goto("/?binder=fixture");
+  const all = page.getByRole("button", { name: "Alle Karten", exact: true });
+  const rooms = page.getByRole("button", { name: "Nach Räumen", exact: true });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#live-status")).toHaveText("");
+
+  await rooms.click();
+
+  await expect(rooms).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#katalog section.shelf")).toHaveCount(4);
+  await expect(rooms).toBeFocused();
+  await expect(page.locator("#live-status")).toHaveText("Nach Räumen sortiert.");
+
+  await all.click();
+
+  await expect(all).toBeFocused();
+  await expect(page.locator("#live-status")).toHaveText("Alle Karten.");
+});
+
+test("each view carries its own lede", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  await expect(page.locator("#katalog .collection__lede")).toHaveText(
+    "Jedes Schmuckstück, das es gibt — öffne eines für die ganze Geschichte.",
+  );
+
+  await showRooms(page);
+
+  await expect(page.locator("#katalog .collection__lede")).toHaveText(
+    "Die Sammlung nach Räumen. Jeder Raum wächst für sich, in Ruhe.",
+  );
+});
