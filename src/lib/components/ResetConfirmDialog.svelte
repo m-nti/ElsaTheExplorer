@@ -5,6 +5,7 @@
   import { audio } from "$lib/stores/audio.svelte";
   import { collection } from "$lib/stores/collection.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
+  import { applyLocale } from "$lib/stores/locale";
   import { performReset } from "$lib/stores/reset";
 
   /**
@@ -50,9 +51,10 @@
       wipe: () => persistence.wipe(),
       resetCollection: () => collection.reset(),
       resetPreferences: () => {
-        // First-visit preferences: sound on, German.
+        // First-visit preferences: sound on, German; the wipe already removed
+        // every stored key, so the locale is applied without writing it back.
         audio.setMuted(true);
-        i18n.setLocale("de");
+        applyLocale("de", { persist: false, updateUrl: true });
       },
       translate: (key) => i18n.t(key),
       announce: (message) => announcer.say(message),
