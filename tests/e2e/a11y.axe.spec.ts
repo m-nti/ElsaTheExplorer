@@ -5,10 +5,14 @@
  * with reduced motion so the foil's infinite glint and layer opacities cannot
  * change computed colours between runs.
  *
- * Shipped rows: E-AXE-01 (stage), E-AXE-03 (card dialog), E-AXE-04 (reset
- * dialog), E-AXE-06 (contrast rule ran), E-AXE-07 (target size), E-AXE-08
- * (focus not obscured). Pack and error surfaces are blocked; see
- * `tests/e2e/README.md`.
+ * Shipped rows: E-AXE-01 (stage, **DE only** — the language switch does not ship,
+ * #16), E-AXE-03 (card dialog), E-AXE-04 (reset dialog), E-AXE-06 (contrast rule
+ * ran), E-AXE-07 (target size), E-AXE-08 (focus not obscured). Pack and error
+ * surfaces are blocked; see `tests/e2e/README.md`.
+ *
+ * Scope note: the tag set is `wcag2a wcag2aa wcag21a wcag21aa wcag22aa`
+ * (`support/a11y.ts`). Best-practice rules such as `heading-order` are
+ * deliberately outside a WCAG-tagged audit, so E-AXE-09 is not claimed.
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -54,7 +58,7 @@ test.describe("axe", () => {
   test.use({ reducedMotion: "reduce" });
   test.skip(({ browserName }) => !isChromium(browserName), SKIP_NON_CHROMIUM_AXE);
 
-  test("E-AXE-01/06: the stage has no blocking violation and contrast was measured", async ({
+  test("E-AXE-01 (DE)/06: the stage has no blocking violation and contrast was measured", async ({
     page,
   }) => {
     await page.goto("/");

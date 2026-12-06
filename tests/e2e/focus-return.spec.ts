@@ -56,14 +56,17 @@ test("an unknown deep link opens no dialog and leaves the URL alone", async ({ p
   expect(new URL(page.url()).searchParams.get("photo")).toBe("missing");
 });
 
-test("E-FOC-14/15: the dialog itself takes focus, and restore beats the next painted frame", async ({
+test("E-FOC-15: the dialog takes focus itself, and restore beats the next painted frame", async ({
   page,
 }) => {
   await page.goto("/");
   await page.locator('[data-focus-id="elsa-02"]').click();
   await expect(page.locator("dialog[open]")).toBeVisible();
 
-  // E-FOC-14: focus is on the dialog element, never chasing its content.
+  // Shipped invariant: opening focus lands on the dialog element, never chasing
+  // its content. E-FOC-14's own criterion (step to the next card, then assert the
+  // dialog still holds focus) needs the detail stepper, which does not ship (#17),
+  // so that row is reported blocked rather than claimed from this assertion.
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("DIALOG");
 
   await page.getByRole("button", { name: "Diese Karte schließen" }).click();

@@ -6,9 +6,15 @@
  * contract (entrance → binder → card → close → deep link); the pack/detail rows
  * of E-JRN are recorded as blocked in `tests/e2e/README.md`.
  *
- * Shipped rows: E-JRN-01, E-JRN-02 (the CTA enters the binder), E-JRN-06,
- * E-JRN-08, E-JRN-10 (text state, not colour), E-JRN-13 (intrinsic rarity),
- * E-JRN-14. Byte assertions: E-DLV-02 through the cold-load trace.
+ * Shipped rows: E-JRN-01, E-JRN-06, E-JRN-08, E-JRN-10 (text state, not colour),
+ * E-JRN-13 (intrinsic rarity), E-JRN-14. Byte assertions: E-DLV-02 through the
+ * cold-load trace, on the placeholder image only (real photo rungs need the
+ * manifest layer, #14).
+ *
+ * E-JRN-02 is **not** claimed: it requires the pack trigger's opening state, a
+ * disabled trigger and re-entry lock, and no pack surface ships (#15/#16). The
+ * CTA handing focus to the first tile is the shipped entrance, asserted below and
+ * labelled as such rather than mislabelled as E-JRN-02.
  */
 import { expect, test } from "@playwright/test";
 import {
@@ -29,7 +35,7 @@ import {
 } from "./support/app";
 
 test.describe("golden journey", () => {
-  test("E-JRN-01/02/06/08/10/13/14: entrance → card → close → deep link, no console errors", async ({
+  test("E-JRN-01/06/08/10/13/14: entrance → card → close → deep link, no console errors", async ({
     page,
   }) => {
     const errors = watchPageErrors(page);
@@ -58,8 +64,8 @@ test.describe("golden journey", () => {
     // E-DLV-02 — every cold-load picture inside the tile rung.
     await expectImagesWithinTileBudget(page, images);
 
-    // E-JRN-02 — the CTA is the entrance; it hands focus to the first tile
-    // rather than opening a pack surface this build does not have.
+    // Shipped entrance (E-JRN-02's pack surface does not exist, #15/#16): the CTA
+    // hands focus to the first tile rather than opening a pack.
     await page.locator(`#${CTA_ID}`).click();
     await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
 
@@ -74,7 +80,12 @@ test.describe("golden journey", () => {
       "data-rarity",
       CARD_ONE.rarity,
     );
-    expect(new URL(page.url()).searchParams.get("photo")).toBe(CARD_ONE.id);
+    // The query is written by the app, not the router: poll the committed URL
+    // instead of reading Playwright's cached value once (the close path below
+    // already does this).
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("photo"))
+      .toBe(CARD_ONE.id);
 
     // E-JRN-10 — the collected state is text, not colour alone.
     await expect(tile(page, CARD_ONE.id).locator(".tile__state")).toHaveText("gesammelt");

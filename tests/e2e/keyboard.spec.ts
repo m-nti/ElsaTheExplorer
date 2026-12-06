@@ -5,10 +5,17 @@
  * so a future edit cannot quietly turn the pass into a mixed-input test. Focus is
  * moved with Tab/Shift+Tab, Enter and Escape only.
  *
- * Shipped rows: E-KBD-01 (the entrance CTA is the first stop), E-KBD-03, E-KBD-04,
- * E-KBD-05, E-KBD-07, E-KBD-08, E-KBD-10 (shipped journey). Pack (`P`), card
- * arrows/Escape internals and chevrons are recorded as blocked in
- * `tests/e2e/README.md`.
+ * Shipped rows: E-KBD-04, E-KBD-05, E-KBD-07, E-KBD-08, E-KBD-10 (shipped
+ * journey). Pack (`P`), card arrows/Escape internals and chevrons are recorded as
+ * blocked in `tests/e2e/README.md`.
+ *
+ * Two rows are deliberately **not** claimed:
+ * - E-KBD-01 requires the "Direkt zum Pack" skip link, which does not exist yet
+ *   (#14). The shipped first stop is the CTA, and that is what is asserted.
+ * - E-KBD-03's sequence (stage trigger → pack row → tiles → toggles → reset) spans
+ *   surfaces that do not ship (#15/#16). The shipped order is
+ *   CTA → reset → tiles, and DOM order matches visual order; only that half is
+ *   asserted here.
  */
 import { expect, test } from "@playwright/test";
 import {
@@ -30,11 +37,14 @@ import {
 import { focusAppearance, type FocusAppearance } from "./support/a11y";
 
 test.describe("keyboard-only", () => {
-  test("E-KBD-01/03/05: the CTA is the first stop, the tab order is the reading order", async ({
+  test("E-KBD-05: the CTA is the first stop, the tab order is the reading order", async ({
     page,
   }) => {
     await page.goto("/");
 
+    // Shipped tab order. E-KBD-03's plan sequence puts reset last because it
+    // follows the pack row and toggles; neither surface ships yet (#15/#16), and
+    // the reset control sits above the catalogue in both DOM and paint order.
     const stops = await tabStops(page, 6);
     expect(stops[0]?.id).toBe(CTA_ID);
     expect(stops[1]?.label).toBe("Von vorn");

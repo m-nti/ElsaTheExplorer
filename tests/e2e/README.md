@@ -21,7 +21,14 @@ npm run axe                     # Chromium only, a11y.axe.spec.ts
 - **Server reuse is off** unless `PLAYWRIGHT_REUSE_SERVER=1`. A foreign listener
   therefore fails the run instead of answering with another worktree's `dist/` —
   the false green recorded on #24 (two worktrees shared 4173 on #26).
+- **Repeat runs on Windows**: `npm run preview` starts `vite preview` as a
+  grandchild, and a run that is killed can leave it listening. Playwright then fails
+  loudly with "Port … is already in use" (never a false green). Kill the listener
+  (`Get-NetTCPConnection -LocalPort 4199` → `Stop-Process`) or set a fresh
+  `ELSA_E2E_PORT` before running again.
 - Browsers: `npx playwright install --with-deps chromium webkit` (CI does this).
+- `retries: 1` under CI only. A retried pass still shows as "flaky" in the report;
+  local runs never retry, so a flake is visible here first.
 
 ## Determinism rules
 
@@ -38,12 +45,12 @@ npm run axe                     # Chromium only, a11y.axe.spec.ts
 
 | Spec | Plan rows (shipped subset) |
 | --- | --- |
-| `journey.spec.ts` | E-JRN-01, 02 (CTA enters the binder), 06, 08, 10, 13, 14; E-DLV-02 tile byte ceiling |
-| `keyboard.spec.ts` | E-KBD-01, 03, 04, 05, 07, 08, 10 (shipped journey) |
+| `journey.spec.ts` | E-JRN-01, 06, 08, 10, 13, 14; E-DLV-02 tile byte ceiling (**placeholder image only** — real-photo rungs need #14) |
+| `keyboard.spec.ts` | E-KBD-04, 05, 07, 08, 10 (shipped journey) |
 | `reduced-motion.spec.ts` | E-RM-02, 03, 05 (reset announcement), 08, 09 |
-| `focus-return.spec.ts` | E-FOC-01/02/03/06/07/08 in `focus-return.spec.ts` and `reset.spec.ts`; E-FOC-10/11 in `reset.spec.ts`; E-FOC-14/15 here |
-| `overflow.spec.ts` | E-OVF-01, 02, 03, 04, 05, 06, 07, 08, 09, 12 |
-| `a11y.axe.spec.ts` | E-AXE-01, 03, 04, 06, 07, 08 |
+| `focus-return.spec.ts` | E-FOC-01/02/03/06/07/08 in `focus-return.spec.ts` and `reset.spec.ts`; E-FOC-10/11 in `reset.spec.ts`; E-FOC-15 here |
+| `overflow.spec.ts` | E-OVF-01, 02, 03, 04, 05 (200 % = 640 CSS px at DPR 2), 07, 08, 09, 12 |
+| `a11y.axe.spec.ts` | E-AXE-01 (**DE only**; EN needs the language switch, #16), 03, 04, 06, 07, 08 |
 | `lcp.spec.ts` | E-DLV-02, 09, 10, 16 (pre-existing) |
 | `reset.spec.ts` | E-RST-01…10 (pre-existing) |
 | `binder-alt.spec.ts` | tile alt text and state name (pre-existing) |
@@ -57,17 +64,17 @@ detail, #18 meta, #19 PWA.
 
 | Plan section | Missing rows | Blocked by |
 | --- | --- | --- |
-| §6.1 journey | E-JRN-02 (pack open), 03–05 (reveal), 09 (progress after reveal), 11 (language switch UI), 12 (reload persistence) | #15, #16 |
-| §6.2 keyboard | E-KBD-02 (`P`), 06 (flip/tilt keys), 09 (chevrons) | #15, #17 |
+| §6.1 journey | E-JRN-02 (pack open: opening state, disabled trigger, re-entry lock), 03–05 (reveal), 09 (progress after reveal), 11 (language switch UI), 12 (reload persistence) | #15, #16 |
+| §6.2 keyboard | E-KBD-01 (skip link "Direkt zum Pack" — none exists; the CTA is the first stop today), E-KBD-02 (`P`), 03 (full sequence: stage trigger → pack row → tiles → toggles → reset; the shipped order is CTA → reset → tiles with DOM = visual order), 06 (flip/tilt keys), 09 (chevrons) | #14, #15, #16, #17 |
 | §6.3 reduced motion | E-RM-01 (reveal timing), 05 (pack/summary/restart announcements), 06 (flip), 07 (progress fill), 10 (sound state) | #15, #16, #17 |
-| §6.4 focus matrix | E-FOC-04/05 (mid-reveal), 09 (another pack), 12 (Diplom), 13 (language/view toggle re-anchor) | #15, #18, #16 |
+| §6.4 focus matrix | E-FOC-04/05 (mid-reveal), 09 (another pack), 12 (Diplom), 13 (language/view toggle re-anchor), 14 (step to the next card — needs the detail stepper) | #15, #18, #16, #17 |
 | §6.5 manifest errors | E-ERR-01…13 | #14 |
 | §6.6 image errors | E-IMG-01…08 | #14, #17 |
-| §6.7 overflow | `max-strings.json` fixture (E-OVF-01…06 at longest permitted strings) | #14 |
+| §6.7 overflow | E-OVF-06 (card zones at max strings; the `max-strings.json` fixture belongs to the manifest layer, so the suite measures the shipped strings) | #14 |
 | §6.8 browse | E-BRW-01…14 (chevrons, arrow keys, pointer swipe) | #17 |
-| §6.10 axe | E-AXE-02 (pack surface), E-AXE-05 (empty/error states) | #15, #14 |
+| §6.10 axe | E-AXE-01 EN half (no language switch), E-AXE-02 (pack surface), E-AXE-05 (empty/error states), E-AXE-09 (best-practice rules, outside the WCAG tag set) | #15, #14, #16 |
 | §6.12 PWA | E-PWA-01…12 | #19 |
-| §7 delivery | E-DLV-03/04 (pack/detail rungs), E-ORG-01…10 | #17, #21 integration |
+| §7 delivery | E-DLV-02 real-photo rungs (the suite measures the placeholder), E-DLV-03/04 (pack/detail rungs), E-ORG-01…10 | #17, #21 integration, #14 |
 
 ## Evidence
 

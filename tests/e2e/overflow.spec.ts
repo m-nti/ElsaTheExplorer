@@ -2,9 +2,9 @@
  * Overflow matrix — `docs/test-plan.md` §6.7 (#24).
  *
  * Uses the shipped strings; the `max-strings.json` manifest fixture belongs to
- * the manifest layer and is recorded as blocked in `tests/e2e/README.md`. The
- * long-name row is exercised with the 40-character unbroken string the plan
- * names, injected into the rendered name plates.
+ * the manifest layer, so **E-OVF-06 is not claimed here** (recorded as blocked in
+ * `tests/e2e/README.md`). The long-name row is exercised with the 40-character
+ * unbroken string the plan names, injected into the rendered name plates.
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -27,7 +27,9 @@ const VIEWPORTS = [
   { width: 1024, height: 768, row: "E-OVF-04 4:3" },
   { width: 1920, height: 1080, row: "E-OVF-04 16:9" },
   { width: 2560, height: 1080, row: "E-OVF-04 21:9" },
-  { width: 640, height: 360, row: "E-OVF-05 200% at 1280" },
+  // 200 % zoom at 1280 wide, as the row defines it: half the CSS viewport at DPR 2,
+  // not a plain 640x360 window (which is a small landscape viewport, not a zoom).
+  { width: 640, height: 360, dpr: 2, row: "E-OVF-05 200% (640 CSS x DPR 2)" },
 ] as const;
 
 async function expectDocumentFits(page: Page): Promise<void> {
@@ -76,7 +78,10 @@ async function expectInsideViewport(page: Page, selector: string): Promise<void>
 test.describe("overflow matrix", () => {
   for (const viewport of VIEWPORTS) {
     test.describe(viewport.row, () => {
-      test.use({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
+      test.use({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: "dpr" in viewport ? viewport.dpr : 1,
+      });
 
       test("E-OVF-01/02/03/04/07/08: no horizontal overflow, card dialog inside, zones clipped", async ({
         page,

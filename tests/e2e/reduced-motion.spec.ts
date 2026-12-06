@@ -41,8 +41,18 @@ test.describe("reduced motion", () => {
     expect(await runningAnimations(page)).toBe(0);
     await expect(cardDialog(page).locator(".glint")).toHaveCSS("animation-name", "none");
     await expect(cardDialog(page).locator(".glint")).toHaveCSS("opacity", "0");
-    await expect(cardDialog(page).locator(".glitter")).toHaveCSS("opacity", "0");
-    await expect(cardDialog(page).locator(".photo-foil")).toHaveCSS("opacity", "0");
+
+    // E-RM-03: the five foil layers are present and static — the reduced-motion
+    // contract is "no animation", not "no foil" (main's five-layer rename).
+    for (const layer of ["foil-rim", "foil-chip", "foil-photo", "foil-etch", "foil-glitter"]) {
+      await expect(cardDialog(page).locator(`.${layer}`), layer).toHaveCount(1);
+    }
+    expect(
+      await cardDialog(page)
+        .locator(".card-face")
+        .evaluate((element) => element.getAnimations({ subtree: true }).length),
+      "no animation may run inside the card under reduced motion",
+    ).toBe(0);
 
     await page.keyboard.press("Escape");
     await expect(cardDialog(page)).toHaveCount(0);

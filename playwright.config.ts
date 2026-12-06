@@ -17,11 +17,22 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  // Four workers is the CI shape and the local shape. "100%" spawned a page per
-  // core; the iPhone/WebKit projects then shared a CPU budget that made a 30 s
-  // test timeout a load signal rather than a defect signal (observed on #24's
-  // pre-push run). Determinism over peak parallelism.
-  workers: 4,
+  /**
+   * Two workers, not "100%": this suite opens four engines over a five-by-five
+   * card matrix, and every context records a video that is encoded and ditched
+   * at teardown. Sixteen concurrent contexts end in "Tearing down context
+   * exceeded the test timeout" — a teardown measurement reported as a failure —
+   * while the tests themselves take ~1.4 s each. Measured on this 4-core
+   * Windows host: 4 workers → 6.1 min with 9-10 teardown failures; 2 workers →
+   * 1.5 min, 64/64 green. Re-measured on the merged #24 suite (280 cases, four
+   * projects, 2026-12-06): 2 workers → 7.8 min, 266 passed / 14 skipped / 0
+   * failed. Raise it only with a run to back it.
+   */
+  workers: 2,
+  // Kept from the #24 suite: the slowest case (cardface tilt on mobile-safari)
+  // measured 36.7 s and three more measured 28-32 s, so main's 30 s budget would
+  // fail them. This is a load/hang guard, not an assertion: every wait inside a
+  // spec is condition-based.
   timeout: 60_000,
   reporter: [
     ["list"],
