@@ -355,7 +355,7 @@
       reduce: motion.reduce,
     });
 
-    if (action?.kind === "grid") {
+    if (action !== null && "kind" in action && action.kind === "grid") {
       event.preventDefault();
       activeGrid()?.move(action.key, action.reduce);
       return;
