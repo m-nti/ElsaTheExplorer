@@ -4,6 +4,7 @@
  * fallback when the archive has no renderable tile.
  */
 import { expect, it } from "vitest";
+import { fantasyStats } from "$lib/domain/card-stats";
 import { binderCardFromCatalogue } from "$lib/domain/collection-cards";
 import type { CataloguePhoto } from "$lib/domain/manifest";
 
@@ -20,6 +21,26 @@ const photo: CataloguePhoto = {
   set: "nap-wing",
   chase: true,
 };
+
+it("derives three Fantasiewerte in 60-99, deterministic per id", () => {
+  const first = fantasyStats("fx-01", "de");
+  const again = fantasyStats("fx-01", "de");
+
+  expect(first).toEqual(again);
+  expect(first.map((stat) => stat.label)).toEqual(["Blickkontakt", "Ruhe", "Reiselust"]);
+  for (const stat of first) {
+    const value = Number(stat.value);
+    expect(Number.isInteger(value)).toBe(true);
+    expect(value).toBeGreaterThanOrEqual(60);
+    expect(value).toBeLessThanOrEqual(99);
+  }
+  expect(fantasyStats("fx-02", "de")).not.toEqual(first);
+  expect(fantasyStats("fx-01", "en").map((stat) => stat.label)).toEqual([
+    "Eye contact",
+    "Calm",
+    "Wanderlust",
+  ]);
+});
 
 it("maps identity, photo, room and chase from the catalogue record", () => {
   const card = binderCardFromCatalogue(photo, 0, "de");
