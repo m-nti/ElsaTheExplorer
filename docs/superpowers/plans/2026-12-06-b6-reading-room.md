@@ -612,7 +612,7 @@ git commit -m "feat(detail): the reading-room session store (#17)"
 - Consumes: `detail.open(cards, id, opener, opts?)`, `detail.closed()`, `resolveDeepLink`, `readPhotoParam`.
 - Behaviour: tile activation calls `detail.open(cards, id, event.currentTarget)`; the deep link calls `detail.open(cards, linked.id, null, { url: "none" })`; an unknown id calls nothing and leaves the URL untouched; `popstate` with no `photo` closes an open dialog. The dialog's `close` event calls `announcer.release(node)` and then `detail.closed()`. `selectedId`, `selected`, `activateCard` and `handleClosed` are deleted.
 - The dialog renders `model={detail.view}` and `open={detail.isOpen}` and carries `data-card-id={detail.model?.id}` so every later spec can identify the exhibit. A `?solo=1` QA route narrows the list to the first card so E-BRW-02's hidden-chevron branch is provable; it is not a product surface and **#16 removes it** when the collection surface lands. It is not the `?slice=1` technique (that swaps the whole tree for the QA matrix); it only narrows the data.
-- Keep Task 1's `announcer.follow(node)` after `showModal()` and `announcer.release()` on close.
+- Keep Task 1's `announcer.follow(node)` after `showModal()` and `announcer.release(node)` on close.
 
 - [ ] **Step 1: Write the failing test**
 
