@@ -335,15 +335,17 @@ it("evicts an entry the index does not know first", () => {
   expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 }).evict).toEqual(["/ghost"]);
 });
 it("never plans an eviction in the other pool, even when that entry is the oldest", () => {
-  // Three tile entries over a two-entry cap; the large entry is globally oldest.
-  // A pool-blind implementation evicts /large first and fails the exact set.
+  // Four entries, three of them tile, against a two-entry tile cap: exactly one
+  // eviction is needed (3 > 2). The large entry is globally oldest, so a pool-blind
+  // sort evicts "/large" and "/tile-a"; a per-pool sort evicts only "/tile-a",
+  // which is also the oldest tile. The exact set separates the two behaviours.
   const entries = [
     { ...at("/large", 1), pool: "large" as const },
     at("/tile-a", 2),
     at("/tile-b", 3),
     at("/tile-new", 4),
   ];
-  expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 })).toEqual({ evict: ["/tile-a", "/tile-b"], admit: true });
+  expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 })).toEqual({ evict: ["/tile-a"], admit: true });
 });
 it("holds the byte bound per pool too", () => {
   const entries = [
@@ -357,7 +359,7 @@ it("holds the byte bound per pool too", () => {
 
 - [ ] **Step 2 — Verify red.** Same file → FAIL.
 
-- [ ] **Step 3 — GREEN.** Sort a filtered copy: unindexed first, then ascending `lastAccess`. Evict until `count <= entries` and `bytes <= bytes`. If the incoming entry alone exceeds the budget, return `{ evict: [], admit: false }` — the worker then serves without storing.
+- [ ] **Step 3 — GREEN.** Filter to the entries whose `pool` matches the budget, then sort: unindexed first, then ascending `lastAccess`. Count and bytes are summed over that filtered set only — an entry in the other pool is never counted against this cap and never a candidate. Evict until `count <= entries` **and** `bytes <= bytes`. Worked arithmetic for the cross-pool row: three tile entries against `entries: 2` is one eviction (`3 - 2 = 1`), the oldest tile is `/tile-a`, and `/large` is not a candidate even though it is globally oldest; a pool-blind sort would evict `/large` and `/tile-a`, which is the starvation the row rejects. If the incoming entry alone exceeds the budget, return `{ evict: [], admit: false }` — the worker then serves without storing.
 
 - [ ] **Step 4 — Verify green.** `npx vitest run --project unit tests/unit/pwa.cachepolicy.test.ts --coverage` → PASS, `cachePolicy.ts` 100 % branches (Tasks 4–6 together).
 
@@ -435,6 +437,13 @@ it("never reloads an unconfirmed build — the first-visit claim() fires no relo
   expect(shouldReloadNow("b8b8", session)).toBe(false);
   expect(shouldReloadNow("b8b8", session)).toBe(false);
 });
+it("does not poison the guard when an unconfirmed change arrives first", () => {
+  const session = memoryStore();
+  expect(shouldReloadNow("b8b8", session)).toBe(false); // clients.claim() before any gesture
+  markConfirmed("b8b8", session);
+  expect(shouldReloadNow("b8b8", session)).toBe(true); // the confirmed build still reloads once
+  expect(shouldReloadNow("b8b8", session)).toBe(false);
+});
 it("reloads exactly once after a gesture confirms that build", () => {
   const session = memoryStore();
   markConfirmed("b8b8", session);
@@ -456,7 +465,7 @@ it("names the dismissal key under the app prefix", () => {
 
 - [ ] **Step 2 — Verify red.** `npx vitest run --project unit tests/unit/pwa.update.test.ts` → FAIL.
 
-- [ ] **Step 3 — GREEN.** Implement the decisions only; the browser wiring (`register`, `message`, `controllerchange`) belongs to Task 15. Two markers, both under `lucky-elsa.`, both in `sessionStorage`: `confirmKey(buildHash)` written by `markConfirmed` **before** the page posts `SKIP_WAITING`, and `reloadGuardKey(buildHash)` written by `shouldReloadNow`. A reload is therefore impossible without a prior gesture, which is what makes the first-visit `clients.claim()` harmless.
+- [ ] **Step 3 — GREEN.** Implement the decisions only; the browser wiring (`register`, `message`, `controllerchange`) belongs to Task 15. Two markers, both under `lucky-elsa.`, both in `sessionStorage`: `confirmKey(buildHash)` written by `markConfirmed` **before** the page posts `SKIP_WAITING`, and `reloadGuardKey(buildHash)` written by `shouldReloadNow`. A reload is therefore impossible without a prior gesture, which is what makes the first-visit `clients.claim()` harmless. A `false` return must **not** write `reloadGuardKey` — writing it on the unconfirmed call would consume the one reload the later gesture earns, which is the row above.
 
 - [ ] **Step 4 — Verify green.** Same command → PASS, 100 % branches.
 
@@ -679,16 +688,16 @@ expect(await cachedKeys(page)).not.toContain("/photos.php?image=huge.jpg&size=de
 - Create: `tests/e2e/pwa/registration.spec.ts`
 
 **Interfaces:**
-- Produces: `bootPwa(win?: Window): void` — attaches the two `beforeinstallprompt`/`appinstalled` listeners immediately, then `requestIdleCallback` (2 s fallback) imports `register.ts` and registers with `{ scope: "/", updateViaCache: "none" }`; `startUpdateLoop(reg, { buildHash, session, now })` (boot plus `visibilitychange` → visible, gated by `updateCheckDue`); `confirmUpdate(reg, { buildHash, session })` — calls `markConfirmed` (Task 8) **first**, then posts `{ type: SKIP_WAITING }`; and `onControllerChange` → `shouldReloadNow(buildHash, session)` → `location.reload()` only when it returns true.
-- Consumes: Task 8's `markConfirmed`, `shouldReloadNow`, `updateCheckDue`.
+- Produces: `bootPwa(win?: Window): void` — attaches the two `beforeinstallprompt`/`appinstalled` listeners immediately, then `requestIdleCallback` (2 s fallback) imports `register.ts` and registers with `{ scope: "/", updateViaCache: "none" }`; `pageBuildHash(): string` (reads `document.documentElement.dataset.version`, the single identity Task 11 writes, and throws on an empty value); `startUpdateLoop(reg, { buildHash, session, now })` (boot plus `visibilitychange` → visible, gated by `updateCheckDue`); `confirmUpdate(reg, { session })` — calls `markConfirmed(pageBuildHash(), session)` **first**, then posts `{ type: SKIP_WAITING }`; and `onControllerChange` → `shouldReloadNow(pageBuildHash(), session)` → `location.reload()` only when it returns true.
+- Consumes: Task 8's `markConfirmed`, `shouldReloadNow`, `updateCheckDue`; Task 11's `data-version`.
 
-- [ ] **Step 1 — RED.** E-PWA-04 (page half) in `registration.spec.ts`: after a full load, `await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.active?.scriptURL ?? null))` equals the origin's `/sw.js` — before this task the app never registers, so the assertion fails on `null` (no timeout). A second row asserts no `sw.js` entry appears in `performance.getEntriesByType("resource")` before the LCP entry's `startTime`. A third row is the ADR-0009 §6 invariant: capture `performance.timeOrigin` after the first `clients.claim()` has landed, wait for the worker to be `active`, and assert `timeOrigin` is **unchanged** — a first visit must not reload itself. Run: `npx playwright test --project=pwa tests/e2e/pwa/registration.spec.ts` → FAIL, `null`.
+- [ ] **Step 1 — RED.** E-PWA-04 (page half) in `registration.spec.ts`: after a full load, `await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.active?.scriptURL ?? null))` equals the origin's `/sw.js` — before this task the app never registers, so the assertion fails on `null` (no timeout). A second row asserts no `sw.js` entry appears in `performance.getEntriesByType("resource")` before the LCP entry's `startTime`. A third row is the ADR-0009 §6 invariant: read `t0 = performance.timeOrigin` **immediately after `goto("/")`**, before the lazy registration can run, then `waitForController` (which is what lets `clients.claim()` fire), then assert `performance.timeOrigin === t0` — capturing after the claim would read the already-replaced document or race its unload. A fourth row asserts both markers carry the same hash: after confirm, `sessionStorage` holds `confirmKey(h)` and, after the change, `reloadGuardKey(h)` with one identical `h` equal to `document.documentElement.dataset.version`; a change reporting a different hash never reloads. Run: `npx playwright test --project=pwa tests/e2e/pwa/registration.spec.ts` → FAIL, `null`.
 
-- [ ] **Step 2 — GREEN.** Register only after idle. `confirmUpdate` writes the confirm marker before it posts the message, and `onControllerChange` reloads only when `shouldReloadNow` says so — so a `controllerchange` from `clients.claim()` (or from a build nobody confirmed) cannot replace the document. The offline row from Task 12 must stay green (the spec registers itself, so it is unaffected).
+- [ ] **Step 2 — GREEN.** Register only after idle. `confirmUpdate` writes the confirm marker before it posts the message, and `onControllerChange` reloads only when `shouldReloadNow` says so — so a `controllerchange` from `clients.claim()` (or from a build nobody confirmed) cannot replace the document. Both paths take the hash from `pageBuildHash()`; neither invents its own, so a page whose `data-version` is A can never mark a change for B. The offline row from Task 12 must stay green (the spec registers itself, so it is unaffected).
 
-- [ ] **Step 3 — Verify.** Same command → PASS, 3 tests. Then `npx playwright test --project=pwa tests/e2e/pwa/offline.spec.ts` → still PASS, and assert there that the explicit `reload()` **does** change `timeOrigin` (a vacuous reload assertion is what hid the defect).
+- [ ] **Step 3 — Verify.** Same command → PASS, 4 tests. Then `npx playwright test --project=pwa tests/e2e/pwa/offline.spec.ts` → still PASS, and assert there that the explicit `reload()` **does** change `timeOrigin` (a vacuous reload assertion is what hid the defect).
 
-- [ ] **Step 4 — Seed the failure.** Remove the confirm-marker check (`if (true)` at `shouldReloadNow`'s first line) and reload on every `controllerchange`: the `timeOrigin` row must fail on the first visit. Revert.
+- [ ] **Step 4 — Seed the failure.** Remove the confirm-marker check (`if (true)` at `shouldReloadNow`'s first line) and reload on every `controllerchange`: the `t0` row must fail on the first visit, because the claim-driven change replaces the document and `timeOrigin` moves. Revert.
 
 - [ ] **Step 5 — Commit.** `feat(#19): register after first paint and reload only a confirmed build`
 
@@ -1021,7 +1030,7 @@ it("stays inside its character cap", () => { /* caps table above */ });
 ## Self-Review
 
 - **Spec coverage.** ADR-0009 §1 scope: installable (3, 10, 11, 27), offline shell (11, 12), offline collection snapshot (2, 13, 19), offline derivatives (14), update prompt (8, 15, 17, 20), install offer (7, 17). §4 cache schema and §9 admission: 1, 2, 4, 6, 14, 26. §5 strategies: 5. §6 lifecycle: 11, 15. §7 taxonomy: 19 (cold/warm/stale/image-miss) plus `update-waiting` (17) and `online-restored` (19). §8 install: 7, 17. §9 privacy: 4, 14, 18, 26. §10 degradation: 18 (quota path is the evictive insert in 6/14) and 19 (shell-cold). Performance rows: 9, 11, 22, 24. Deploy: 21. Gate 10 and #25: 23, 28. A11y Standard audit: 25. Test-plan §6.12 IDs E-PWA-01..12 all have an owning task: 12 (01 shell), 19 (01 copy, 02, 03), 17 (04 UI, 07), 13 (12), 14 (05, 06), 18 (09), 10 + 11 (10), 26 (08), 27 (11), 20 (04 pack). Two spec paths deviate from §6.12 and say so in their tasks: E-PWA-10 is a script plus a Vitest case over a fixture directory (Task 10), E-PWA-11 is `installability.spec.ts` because it is a CDP probe (Task 27).
-- **Every RED is reachable.** Task 23's RED is a new `ci-gates.mjs` rule, because the old one only inspected `enforced` gates. Task 12's RED is a missing `fetch` handler (the spec registers the worker itself). Task 15's RED is `getRegistration()` returning `null` plus a `timeOrigin` row that fails if `clients.claim()` can reload the first visit. Three tasks prove an assertion that is green on a correct tree by **mutation**, and say so in the step: Task 20 (add `location.reload()`, call `skipWaiting()` at install), Task 24 (register statically), Task 27 (remove the **192 `any`** entry from the built manifest — a required icon; the maskable entry is a Lighthouse audit and would leave `installabilityErrors` empty). No step claims a failure the code path cannot produce, and no task calls a green run a RED.
+- **Every RED is reachable.** Task 23's RED is a new `ci-gates.mjs` rule, because the old one only inspected `enforced` gates. Task 12's RED is a missing `fetch` handler (the spec registers the worker itself). Task 15's RED is `getRegistration()` returning `null` plus a `t0` captured **before** registration that moves if `clients.claim()` can reload the first visit. Three tasks prove an assertion that is green on a correct tree by **mutation**, and say so in the step: Task 20 (add `location.reload()`, call `skipWaiting()` at install), Task 24 (register statically), Task 27 (remove the **192 `any`** entry from the built manifest — a required icon; the maskable entry is a Lighthouse audit and would leave `installabilityErrors` empty). No step claims a failure the code path cannot produce, and no task calls a green run a RED.
 - **No vacuous document-identity assertion.** A per-document `getEntriesByType("navigation").length` is 1 before and after any reload, so it cannot detect one. Tasks 12, 15, 17 and 20 assert `performance.timeOrigin` (changed after an explicit reload, unchanged when no reload may happen), which is the only in-page signal that the document was replaced.
 - **Interfaces named once.** `LIMITS`/`ceilingFor` (1) feed 4, 6, 14, 22; `dataCacheNames` and `CatalogueSnapshot` (2) feed 11, 13, 14, 18; `MANIFEST`/`MANIFEST_ICONS`/`APPLE_TOUCH_ICON` (3) feed 10, 11; `shouldCache`/`isDerivativeUrl` (4), `pickStrategy`/`cacheKey` (5), `planEvictions` (6) feed 14, 26; `updateCheckDue`/`shouldReloadNow` (8) feed 15; `KeyValueStore` (7) feeds 8. No later task re-declares an earlier name.
 - **Project isolation.** The four existing Playwright projects gain `testIgnore: ["**/pwa/**"]` in Task 12, so no PWA row is ever collected under `serviceWorkers: "block"`; the `pwa` project owns the directory.
