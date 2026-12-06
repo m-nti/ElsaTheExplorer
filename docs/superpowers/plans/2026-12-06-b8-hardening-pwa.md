@@ -137,13 +137,13 @@ it("accepts only a current snapshot with a parseable body", () => {
 ### Task 3: Web app manifest from the palette token
 
 **Files:**
-- Create: `src/lib/pwa/manifest.ts`
+- Create: `src/lib/pwa/web-manifest.ts`
 - Test: `tests/unit/pwa.manifest.test.ts`
 
 **Interfaces:**
 - Produces: `MANIFEST` — the object `vite-plugin-pwa` writes to `dist/manifest.webmanifest`; `MANIFEST_ICONS` (exactly **three** manifest icons: 192 `any`, 512 `any`, 512 `maskable`); `APPLE_TOUCH_ICON = "/icons/apple-touch-icon-180.png"` — an HTML `<link>`, not a manifest icon.
 - Consumes: `palette` from `@tokens`.
-- Deviation recorded: U-PWA-10 names `schema.ts` as the home of `theme_color`/`background_color`. They live in `manifest.ts` so the worker never bundles `design/tokens/tokens.ts` into a 25 KiB file. The test id and its assertion are unchanged.
+- Deviation recorded: U-PWA-10 names `schema.ts` as the home of `theme_color`/`background_color`. They live in `web-manifest.ts` so the worker never bundles `design/tokens/tokens.ts` into a 25 KiB file. The test id and its assertion are unchanged.
 
 - [ ] **Step 1 — RED.**
 
