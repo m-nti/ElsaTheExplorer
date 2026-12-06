@@ -43,7 +43,16 @@ export function createCacheIndex(factory: IDBFactory = indexedDB): CacheIndex {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "url" });
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        // A reset deletes the database from the page; an open worker connection
+        // would block it forever, so close on versionchange and reopen lazily.
+        db.onversionchange = () => {
+          db.close();
+          database = null;
+        };
+        resolve(db);
+      };
       request.onerror = () => reject(request.error ?? new Error("indexeddb open failed"));
     });
     return database;
