@@ -25,11 +25,13 @@ const shell = findPosixShell();
 const shellReason = shell === null ? "no POSIX shell (sh or bash) on this host" : null;
 if (shellReason !== null) console.warn(`[pre-commit-lint] six hook tests skipped — ${shellReason}`);
 /** Skip with a named reason instead of spawning a command that cannot exist here. */
-const hookIt: typeof it =
-  shell === null
-    ? ((title: string, _fn: () => void, _timeout?: number) =>
-        it.skip(`${title} — skipped: ${shellReason}`, () => {})) as typeof it
-    : it;
+const hookIt = (title: string, fn: () => void, timeout = FIXTURE_TEST_BUDGET_MS): void => {
+  if (shell === null) {
+    it.skip(`${title} — skipped: ${shellReason}`, () => {});
+    return;
+  }
+  it(title, fn, timeout);
+};
 
 /**
  * The teardown lock is a Windows behavior: a process whose cwd is a directory blocks
@@ -37,15 +39,13 @@ const hookIt: typeof it =
  * (see `support/git-fixture.ts`); asserting a dead grandchild there would test a
  * behavior the fixture deliberately does not implement.
  */
-const teardownIt: typeof it =
-  process.platform === "win32"
-    ? hookIt
-    : ((title: string, _fn: () => void, timeout?: number) =>
-        it.skip(
-          `${title} — skipped: Windows-only teardown lock (POSIX has no EPERM)`,
-          () => {},
-          timeout,
-        )) as typeof it;
+const teardownIt = (title: string, fn: () => void, timeout = FIXTURE_TEST_BUDGET_MS): void => {
+  if (process.platform !== "win32") {
+    it.skip(`${title} — skipped: Windows-only teardown lock (POSIX has no EPERM)`, () => {});
+    return;
+  }
+  hookIt(title, fn, timeout);
+};
 
 /**
  * A fixture repository that runs the repository's *real* ESLint config.

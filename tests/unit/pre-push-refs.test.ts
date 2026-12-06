@@ -24,10 +24,13 @@ const shell = findPosixShell();
 const shellReason = shell === null ? "no POSIX shell (sh or bash) on this host" : null;
 if (shellReason !== null) console.warn(`[pre-push-refs] five hook tests skipped — ${shellReason}`);
 /** Skip with a named reason instead of spawning a command that cannot exist here. */
-const hookIt: typeof it =
-  shell === null
-    ? ((title: string, _fn: () => void) => it.skip(`${title} — skipped: ${shellReason}`, () => {})) as typeof it
-    : it;
+const hookIt = (title: string, fn: () => void, timeout = FIXTURE_TEST_BUDGET_MS): void => {
+  if (shell === null) {
+    it.skip(`${title} — skipped: ${shellReason}`, () => {});
+    return;
+  }
+  it(title, fn, timeout);
+};
 
 function repo() {
   const { dir, git } = makeRepo("prepush-");
