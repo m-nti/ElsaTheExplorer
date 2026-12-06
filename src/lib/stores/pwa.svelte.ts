@@ -4,6 +4,7 @@
  * browser events into the three states `PwaStatus.svelte` renders.
  */
 import { announcer } from "$lib/a11y/announcer.svelte";
+import { isStandaloneDisplay } from "$lib/a11y/motion.svelte";
 import { bootPwa, confirmUpdate, pageBuildHash } from "$lib/pwa/boot";
 import {
   InstallStore,
@@ -46,7 +47,7 @@ export class PwaStore {
       session: window.sessionStorage,
     });
     this.#standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
+      isStandaloneDisplay() ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
     this.#ios = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
 

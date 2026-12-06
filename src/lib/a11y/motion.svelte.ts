@@ -26,3 +26,13 @@ export class MotionStore {
 }
 
 export const motion = new MotionStore();
+
+/**
+ * `display-mode: standalone` — the installed-app launch. Kept beside the motion
+ * query so `src/` still has exactly one `matchMedia` reader (ADR-0010 §4); the
+ * PWA surface consumes this instead of asking the browser itself.
+ */
+export function isStandaloneDisplay(): boolean {
+  if (typeof matchMedia !== "function") return false;
+  return matchMedia("(display-mode: standalone)").matches;
+}

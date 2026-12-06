@@ -1,4 +1,4 @@
-﻿<script lang="ts">
+<script lang="ts">
   /**
    * The PWA surfaces (ADR-0009 Â§7/Â§8): three reserved rows and one iOS sheet.
    *
