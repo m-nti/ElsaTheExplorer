@@ -1,0 +1,134 @@
+/**
+ * Accessibility audit — `docs/test-plan.md` §6.10 (#24).
+ *
+ * Axe runs on Chromium only; the gate script pins the project. The scan runs
+ * with reduced motion so the foil's infinite glint and layer opacities cannot
+ * change computed colours between runs.
+ *
+ * Shipped rows: E-AXE-01 (stage), E-AXE-03 (card dialog), E-AXE-04 (reset
+ * dialog), E-AXE-06 (contrast rule ran), E-AXE-07 (target size), E-AXE-08
+ * (focus not obscured). Pack and error surfaces are blocked; see
+ * `tests/e2e/README.md`.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import {
+  analyzeA11y,
+  blockingViolations,
+  describeViolations,
+  focusAppearance,
+  isChromium,
+  SKIP_NON_CHROMIUM_AXE,
+  targetSizes,
+} from "./support/a11y";
+import {
+  cardDialog,
+  resetDialog,
+  resetTrigger,
+  settleFiniteAnimations,
+} from "./support/app";
+
+async function expectFocusInsideViewport(page: Page): Promise<void> {
+  const geometry = await page.evaluate(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    const rect = active.getBoundingClientRect();
+    return {
+      label: (active.getAttribute("aria-label") ?? active.textContent ?? "").trim().slice(0, 50),
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    };
+  });
+  expect(geometry, "a focus stop has no rendered box").not.toBeNull();
+  if (geometry === null) return;
+  expect(geometry.left, `${geometry.label}: left`).toBeGreaterThanOrEqual(-1);
+  expect(geometry.top, `${geometry.label}: top`).toBeGreaterThanOrEqual(-1);
+  expect(geometry.right, `${geometry.label}: right`).toBeLessThanOrEqual(geometry.width + 1);
+  expect(geometry.bottom, `${geometry.label}: bottom`).toBeLessThanOrEqual(geometry.height + 1);
+}
+
+test.describe("axe", () => {
+  test.use({ reducedMotion: "reduce" });
+  test.skip(({ browserName }) => !isChromium(browserName), SKIP_NON_CHROMIUM_AXE);
+
+  test("E-AXE-01/06: the stage has no blocking violation and contrast was measured", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.evaluate(() => document.fonts.ready);
+
+    const report = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
+    expect(
+      report.passes.some((pass) => pass.id === "color-contrast"),
+      "axe must actually evaluate colour contrast",
+    ).toBe(true);
+  });
+
+  test("E-AXE-03: the card dialog has no blocking violation", async ({ page }) => {
+    await page.goto("/");
+    await page.locator('[data-focus-id="elsa-01"]').click();
+    await expect(cardDialog(page)).toBeVisible();
+    await settleFiniteAnimations(page);
+
+    const report = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
+  });
+
+  test("E-AXE-04: the reset dialog has no blocking violation", async ({ page }) => {
+    await page.goto("/");
+    await resetTrigger(page).click();
+    await expect(resetDialog(page)).toBeVisible();
+    await settleFiniteAnimations(page);
+
+    const report = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
+  });
+
+  test("E-AXE-07/08: targets meet 44 px and focus is never obscured", async ({ page }) => {
+    await page.goto("/");
+
+    for (const target of await targetSizes(page)) {
+      expect(target.width, `${target.label}: width`).toBeGreaterThanOrEqual(44);
+      expect(target.height, `${target.label}: height`).toBeGreaterThanOrEqual(44);
+    }
+
+    for (let stop = 0; stop < 6; stop += 1) {
+      await page.keyboard.press("Tab");
+      expect(await focusAppearance(page), `stop ${String(stop)} must paint a ring`).not.toBeNull();
+      await expectFocusInsideViewport(page);
+    }
+
+    await page.locator('[data-focus-id="elsa-01"]').click();
+    await expect(cardDialog(page)).toBeVisible();
+    await settleFiniteAnimations(page);
+    for (const target of await cardDialog(page).getByRole("button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { label: button.getAttribute("aria-label") ?? "", width: rect.width, height: rect.height };
+      }),
+    )) {
+      expect(target.width, `${target.label}: width`).toBeGreaterThanOrEqual(44);
+      expect(target.height, `${target.label}: height`).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(cardDialog(page)).toHaveCount(0);
+
+    await resetTrigger(page).click();
+    await expect(resetDialog(page)).toBeVisible();
+    await settleFiniteAnimations(page);
+    for (const target of await resetDialog(page).getByRole("button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { label: button.textContent?.trim() ?? "", width: rect.width, height: rect.height };
+      }),
+    )) {
+      expect(target.width, `${target.label}: width`).toBeGreaterThanOrEqual(44);
+      expect(target.height, `${target.label}: height`).toBeGreaterThanOrEqual(44);
+    }
+  });
+});

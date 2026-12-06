@@ -1,0 +1,164 @@
+/**
+ * Keyboard-only pass — shipped subset of `docs/test-plan.md` §6.2 (#24).
+ *
+ * This file issues no pointer events: `eslint.config.js` bans them mechanically
+ * so a future edit cannot quietly turn the pass into a mixed-input test. Focus is
+ * moved with Tab/Shift+Tab, Enter and Escape only.
+ *
+ * Shipped rows: E-KBD-01 (the entrance CTA is the first stop), E-KBD-03, E-KBD-04,
+ * E-KBD-05, E-KBD-07, E-KBD-08, E-KBD-10 (shipped journey). Pack (`P`), card
+ * arrows/Escape internals and chevrons are recorded as blocked in
+ * `tests/e2e/README.md`.
+ */
+import { expect, test } from "@playwright/test";
+import {
+  CARD_FOUR,
+  CARD_ONE,
+  CARDS,
+  CARD_TILES,
+  CTA_ID,
+  activeTag,
+  activeText,
+  cardDialog,
+  focusId,
+  resetDialog,
+  resetTrigger,
+  tabStops,
+  tile,
+  tilesReadInDomOrder,
+} from "./support/app";
+import { focusAppearance, type FocusAppearance } from "./support/a11y";
+
+test.describe("keyboard-only", () => {
+  test("E-KBD-01/03/05: the CTA is the first stop, the tab order is the reading order", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const stops = await tabStops(page, 6);
+    expect(stops[0]?.id).toBe(CTA_ID);
+    expect(stops[1]?.label).toBe("Von vorn");
+    expect(stops.slice(2).map((stop) => stop.id)).toEqual(CARDS.map((card) => card.id));
+    expect(stops.every((stop) => stop.tag === "BUTTON")).toBe(true);
+    expect(stops.some((stop) => stop.tag === "BODY")).toBe(false);
+    expect(await tilesReadInDomOrder(page)).toBe(true);
+
+    // The browser wraps through the document after the last stop; the next stop
+    // is the CTA again, never a hidden control.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe(CTA_ID);
+  });
+
+  test("E-KBD-04/E-KBD-05: every control paints a 2 px ring at 3:1 and focus never rests on body", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const appearances: FocusAppearance[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      await page.keyboard.press("Tab");
+      const appearance = await focusAppearance(page);
+      expect(appearance, "a Tab stop must have a rendered box").not.toBeNull();
+      if (appearance === null) continue;
+      appearances.push(appearance);
+    }
+
+    // The sixth stop is the last tile; Enter opens its card, Tab lands on the
+    // dialog's close control — the seventh stop this pass must also style.
+    await page.keyboard.press("Enter");
+    await expect(cardDialog(page)).toBeVisible();
+    await page.keyboard.press("Tab");
+    const dialogAppearance = await focusAppearance(page);
+    expect(dialogAppearance).not.toBeNull();
+    if (dialogAppearance !== null) appearances.push(dialogAppearance);
+
+    for (const appearance of appearances) {
+      expect(appearance.outlineStyle, `${appearance.label}: outline style`).toBe("solid");
+      expect(appearance.outlineWidth, `${appearance.label}: outline width`).toBeGreaterThanOrEqual(2);
+      expect(appearance.outlineOffset, `${appearance.label}: outline offset`).toBeGreaterThanOrEqual(2);
+      expect(appearance.contrast, `${appearance.label}: ring contrast`).toBeGreaterThanOrEqual(3);
+    }
+
+    expect(await activeTag(page)).not.toBe("BODY");
+    await page.keyboard.press("Escape");
+    await expect(cardDialog(page)).toHaveCount(0);
+    expect(await focusId(page)).toBe(CARD_FOUR.id);
+  });
+
+  test("E-KBD-07: each dialog keeps every stop inside the dialog or the document", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    await tile(page, "elsa-02").focus();
+    await page.keyboard.press("Enter");
+    await expect(cardDialog(page)).toBeVisible();
+
+    const cardStops = await tabStops(page, 4);
+    expect(cardStops.filter((stop) => stop.tag === "BUTTON" && !stop.inDialog)).toEqual([]);
+    expect(cardStops.some((stop) => stop.inDialog && stop.label === "Diese Karte schließen")).toBe(
+      true,
+    );
+
+    await page.keyboard.press("Escape");
+    await expect(cardDialog(page)).toHaveCount(0);
+
+    await resetTrigger(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(resetDialog(page)).toBeVisible();
+
+    const resetStops = await tabStops(page, 4);
+    expect(resetStops.filter((stop) => stop.tag === "BUTTON" && !stop.inDialog)).toEqual([]);
+    expect(resetStops.some((stop) => stop.inDialog && stop.label === "Abbrechen")).toBe(true);
+    expect(resetStops.some((stop) => stop.inDialog && stop.label === "Alles löschen")).toBe(true);
+
+    await page.keyboard.press("Escape");
+    await expect(resetDialog(page)).toBeHidden();
+    await expect(resetTrigger(page)).toBeFocused();
+  });
+
+  test("E-KBD-08: no key resets the collection", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("lucky-elsa.seen.v2", "seeded"));
+
+    for (const key of ["r", "R", "Shift+R"]) {
+      await page.keyboard.press(key);
+      await expect(resetDialog(page)).toBeHidden();
+    }
+
+    expect(await page.evaluate(() => localStorage.getItem("lucky-elsa.seen.v2"))).toBe("seeded");
+  });
+
+  test("E-KBD-10: the shipped journey completes without a pointer", async ({ page }) => {
+    await page.goto("/");
+
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe(CTA_ID);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
+
+    await page.keyboard.press("Enter");
+    await expect(cardDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(cardDialog(page)).toHaveCount(0);
+    await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
+
+    // Walk the tab cycle to the reset control with a bounded condition, not a
+    // fixed number of presses: engine tab cycles differ around the document.
+    for (let press = 0; press < 12; press += 1) {
+      if ((await activeText(page)) === "Von vorn") break;
+      await page.keyboard.press("Tab");
+    }
+    expect(await activeText(page)).toBe("Von vorn");
+
+    await page.keyboard.press("Enter");
+    await expect(resetDialog(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Abbrechen", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(resetDialog(page)).toBeHidden();
+    await expect(resetTrigger(page)).toBeFocused();
+
+    expect(await page.locator(CARD_TILES).count()).toBe(CARDS.length);
+  });
+});

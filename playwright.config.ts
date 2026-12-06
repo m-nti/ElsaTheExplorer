@@ -1,5 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
+/**
+ * The port is per-run, not per-checkout: two worktrees sharing 4173 made #26
+ * report a pass against the sibling's `dist/` (issue #24 comment). Override with
+ * `ELSA_E2E_PORT`; server reuse is opt-in, so a foreign listener fails fast
+ * instead of being tested.
+ */
+const port = Number(process.env.ELSA_E2E_PORT ?? 4173);
+if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+  throw new Error(`ELSA_E2E_PORT must be a TCP port, got ${process.env.ELSA_E2E_PORT}`);
+}
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
@@ -12,7 +24,7 @@ export default defineConfig({
     ["junit", { outputFile: "reports/playwright.xml" }],
   ],
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    baseURL,
     locale: "de-DE",
     timezoneId: "Europe/Berlin",
     colorScheme: "dark",
@@ -26,9 +38,9 @@ export default defineConfig({
     toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
   },
   webServer: {
-    command: "npm run preview",
-    url: "http://127.0.0.1:4173",
-    reuseExistingServer: !process.env.CI,
+    command: `npm run preview -- --port ${port}`,
+    url: baseURL,
+    reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "1",
     timeout: 120_000,
   },
   projects: [

@@ -66,4 +66,52 @@ export default tseslint.config(
       "no-console": "off",
     },
   },
+
+  // Determinism (#24): a fixed sleep is how an e2e suite becomes flaky. Wait on
+  // a condition the page reaches. The keyboard pass additionally bans pointer
+  // helpers so a later edit cannot quietly make it a mixed-input test.
+  {
+    files: ["tests/e2e/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='waitForTimeout']",
+          message: "No fixed sleeps in tests/e2e: wait on a condition (docs/test-plan.md §2.2).",
+        },
+      ],
+    },
+  },
+  {
+    files: ["tests/e2e/keyboard.spec.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='waitForTimeout']",
+          message: "No fixed sleeps in tests/e2e: wait on a condition (docs/test-plan.md §2.2).",
+        },
+        {
+          selector: "CallExpression[callee.property.name='click']",
+          message: "keyboard.spec.ts is keyboard-only: use focus()/keyboard.press().",
+        },
+        {
+          selector: "CallExpression[callee.property.name='dblclick']",
+          message: "keyboard.spec.ts is keyboard-only: use focus()/keyboard.press().",
+        },
+        {
+          selector: "CallExpression[callee.property.name='tap']",
+          message: "keyboard.spec.ts is keyboard-only: use focus()/keyboard.press().",
+        },
+        {
+          selector: "CallExpression[callee.property.name='hover']",
+          message: "keyboard.spec.ts is keyboard-only: use focus()/keyboard.press().",
+        },
+        {
+          selector: "CallExpression[callee.property.name='dragTo']",
+          message: "keyboard.spec.ts is keyboard-only: use focus()/keyboard.press().",
+        },
+      ],
+    },
+  },
 );
