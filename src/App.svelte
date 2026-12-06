@@ -326,10 +326,13 @@
 
   function enterCollection(event?: MouseEvent): void {
     // The hall link's anchor would move focus to the section; the reader path
-    // puts it on the first card instead, and focus scrolls it into view.
+    // puts it on the first card instead, and focus scrolls it into view. Before
+    // the catalogue is ready there is no tile: fall back to the section itself,
+    // which is focusable for exactly that case.
     event?.preventDefault();
     const firstTile = document.querySelector<HTMLElement>("#katalog [data-focus-id]");
-    firstTile?.focus();
+    const target = firstTile ?? document.getElementById("katalog");
+    target?.focus();
   }
 </script>
 
@@ -361,7 +364,7 @@
         onbrowse={enterCollection}
       />
 
-      <section class="collection" id="katalog" aria-labelledby="collection-title">
+      <section class="collection" id="katalog" tabindex="-1" aria-labelledby="collection-title">
         <div class="collection__head">
           <h2 class="collection__title" id="collection-title">{i18n.t("catalogue.title")}</h2>
           <p class="collection__lede">{i18n.t("catalogue.lede")}</p>

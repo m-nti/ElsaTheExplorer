@@ -58,7 +58,11 @@
         // the next boot and break "reset stays reset".
         audio.setMuted(true);
         applyLocale("de", { persist: false, updateUrl: false });
-        history.replaceState(history.state, "", withoutLangParam(window.location.search));
+        history.replaceState(
+          history.state,
+          "",
+          withoutLangParam(window.location.search) || window.location.pathname,
+        );
       },
       translate: (key) => i18n.t(key),
       announce: (message) => announcer.say(message),

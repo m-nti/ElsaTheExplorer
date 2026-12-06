@@ -73,9 +73,9 @@ function isSafeTileUrl(value: unknown): value is string {
   return true;
 }
 
-function tileOf(entry: Record<string, unknown>): string | null {
+function tileOf(entry: Record<string, unknown>, imagesSafe: boolean): string | null {
   const images = entry.images;
-  if (isRecord(images)) {
+  if (imagesSafe && isRecord(images)) {
     const tile = images.tile;
     if (isRecord(tile)) {
       for (const format of ["webp", "jpeg"] as const) {
@@ -86,6 +86,26 @@ function tileOf(entry: Record<string, unknown>): string | null {
   }
   const thumb = entry.thumb;
   return isSafeTileUrl(thumb) ? thumb : null;
+}
+
+/**
+ * ADR-0004 §3.3: one unsafe URL invalidates the whole `images` block. The entry
+ * survives on its bounded aliases, so a bad webp can never quietly degrade to
+ * the jpeg sibling as if nothing happened.
+ */
+function imagesAreSafe(images: unknown): boolean {
+  if (images === undefined) return true;
+  if (!isRecord(images)) return false;
+  for (const rung of ["tile", "pack", "detail", "download"] as const) {
+    const rendition = images[rung];
+    if (rendition === undefined) continue;
+    if (!isRecord(rendition)) return false;
+    for (const format of ["jpeg", "webp"] as const) {
+      const url = rendition[format];
+      if (url !== undefined && !isSafeTileUrl(url)) return false;
+    }
+  }
+  return true;
 }
 
 function focusOf(value: unknown): { x: number; y: number } | null | undefined {
@@ -161,6 +181,9 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
     }
 
     seen.add(id);
+    const imagesSafe = imagesAreSafe(entry.images);
+    // ADR-0004 §3.3: a dropped block is counted even though the entry survives.
+    if (!imagesSafe) dropped += 1;
     const name = asLocalized(entry.name) ?? id;
     const alt = asLocalized(entry.alt) ?? name;
     photos.push(
@@ -170,7 +193,7 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
         alt,
         width,
         height,
-        tile: tileOf(entry),
+        tile: tileOf(entry, imagesSafe),
         focus,
         renderable,
         demo,
