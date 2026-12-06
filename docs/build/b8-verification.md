@@ -8,6 +8,11 @@
 >
 > **Measured on:** Windows 11 (owner host), Node 26.13.1, npm 11.20.0, Chromium
 > 2026-12-06. A row without a measurement is `NOT ASSESSED`, never a pass.
+>
+> **Deviation:** E-PWA-08 lives in `tests/e2e/pwa/cache-privacy.spec.ts`. The
+> plan's `privacy.spec.ts` basename collides with the planned
+> `tests/e2e/privacy.spec.ts` and would make `check-paths` read two documents as
+> stale; the ID and its assertions are unchanged.
 
 ## 1. Byte budgets
 
