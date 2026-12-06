@@ -719,6 +719,7 @@ dialog, with `manifest.max-strings.json` loaded (longest permitted strings).
 | E-OVF-10 | Screenshot at 390 and 1280 for each surface | Visual evidence in `qa-shots/overflow/` |
 | E-OVF-11 | Focus ring on the rightmost tile at 320 | Ring is not clipped by `overflow: hidden` |
 | E-OVF-12 | No layout shift: `PerformanceObserver('layout-shift')` cumulative score = 0 on load | CLS 0 budget |
+| E-OVF-20 | B7 meta surfaces: 320, 390, 768, 1280; DE and EN | Exhibition tray + picker, shared exhibition view, card-back picker and print controls: `document.scrollingElement.scrollWidth <= innerWidth`; the 177-character reset body wraps inside the reset dialog without horizontal scroll |
 
 ### 6.8 Browse inputs: swipe + chevrons — `tests/e2e/browse.spec.ts`
 
@@ -774,6 +775,10 @@ UX spec; the architecture text is the stale document.
 | E-AXE-08 | Focus not obscured (2.4.11) and focus appearance (2.4.13) on the densest viewport | Manual assertion |
 | E-AXE-09 | No duplicate landmark/heading-order violations introduced by dialogs | Same |
 | E-AXE-10 | Manual: text over photos is checked by pixel sampling, not axe | axe cannot judge images |
+| E-AXE-20 | Exhibition tray + open picker | Zero `critical`/`serious`; picker is a native dialog with a labelled fieldset |
+| E-AXE-21 | Shared exhibition view (`#exhibition-view`) | Zero `critical`/`serious`; read-only section announced once |
+| E-AXE-22 | Card-back picker | Zero `critical`/`serious`; unlocked-only radios and a text name per preview |
+| E-AXE-23 | Print controls at screen media | Zero `critical`/`serious`; the hidden sheet is outside the accessibility tree |
 
 ### 6.11 Privacy and request audit — `tests/e2e/privacy.spec.ts`
 
@@ -786,6 +791,7 @@ UX spec; the architecture text is the stale document.
 | E-PRV-05 | `heic2any` chunk is requested only when a HEIC photo is opened |
 | E-PRV-06 | No requests to `photos/captions.json` from the client |
 | E-PRV-07 | `robots`/`noindex` meta present; no network request depends on it (regression guard) |
+| E-PRV-20 | Exhibition ids travel only in the fragment; no request carries them; the print and exhibition routes never request a bare `/photos/<original>` |
 
 ### 6.12 PWA suite — `tests/e2e/pwa/*.spec.ts`
 
@@ -1262,8 +1268,8 @@ Run in full before a release candidate; the starred items are the 10-minute smok
 | F13 progress display | U-PST-18 | E-JRN-01/09/10 |
 | F14 source resolution | P-NORM-* | E-ERR-01..06 |
 | F15 empty state, right language | U-I18N-08 | E-ERR-07/08/11 |
-| F16 privacy defaults | — | E-PRV-01..07 |
-| F17 no horizontal overflow | U-CV-01..03 | E-OVF-01..12 |
+| F16 privacy defaults | — | E-PRV-01..07, E-PRV-20 |
+| F17 no horizontal overflow | U-CV-01..03 | E-OVF-01..12, E-OVF-20 |
 | F18 detail with save/share/another pack | — | E-JRN-06..09, E-FOC-09 |
 | F19 audio + toggle | — | E-RM-10, manual |
 | F20 keyboard + focus return | — | E-KBD-01..10, E-FOC-01..15 |
@@ -1277,6 +1283,7 @@ Run in full before a release candidate; the starred items are the 10-minute smok
 | **ADR-0009 §4/§9 — bounded, weighted cache; originals inadmissible** | U-PWA-03..07 | E-PWA-05, E-PWA-06, U-PWA-07 parity |
 | **ADR-0009 §6 — prompt update, no automatic reload** | U-PWA-08/09 | E-PWA-04 |
 | **ADR-0009 §8/§9 — one quiet install offer, cache privacy** | U-PWA-10 | E-PWA-07, E-PWA-08, E-PWA-09, E-PWA-10, E-PWA-11 |
+| **B7 meta surfaces (#18)** — Der Aushang, Sonderausstellung, Sammelbogen, Kartenrücken, capstones | B7 plan units (bulletin, exhibition, print-sheet, card-backs, capstone) | E-AXE-20..23, E-OVF-20, E-PRV-20 |
 | AGENTS water canon | U-I18N-15 | manual content audit |
 
 ---

@@ -260,9 +260,7 @@ manifest makes it vacuously complete (then it grants nothing and blocks nothing 
   at completion time.
 - **Diploma condition (Ehrenmensch):** `complete_all = ∀ wing w ∈ manifest: p_w = 1` where wings with
   `total_in_wing = 0` are excluded from the quantifier (E4).
-- **"Das Gesamtverzeichnis" values:** for each trait key present in `photoTraits` across the
-  roster, `value = round(Σ per-photo values / count)`, displayed as `{key} {value}/10`,
-  capped to the 0–10 input range; traits are editorial jokes and remain labelled imaginary.
+- **"Das Gesamtverzeichnis" values:** the manifest has **no `photoTraits` field** (ADR-0004 §2), so the plaque reports the three archive traits from `karte-des-tages.md` §2 Formula 2: `sofa` (nap-wing ∪ portrait-room), `vigilance` (guard-room) and `travel` (departure-hall ∪ garden-annex), each `value = round(10 × collectedInUnion / totalInUnion)` and displayed as `{key} {value}/10`. A union with zero members is omitted. A per-card trait field is an additive manifest change and is **not** part of #18; until it exists, no average over per-card traits is claimed. Traits are editorial jokes and remain labelled imaginary.
 - **Example:** 64 cards, 8 in `nap-wing`, 6 seen there → `p_wing = 6/8 = 0.75`; overall
   30/64 = 0.47 → milestone "25" fired, "50" pending; Ehrenmensch not issuable.
 

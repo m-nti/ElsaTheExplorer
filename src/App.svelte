@@ -33,7 +33,7 @@
       keyword: "Blickkontakt",
       story:
         "Sie sieht dich an, bis du dich einverstanden erklärst. Das Archiv nennt das Verfahren „Einverständnis durch Aufmerksamkeit“.",
-      printLine: "Fantasiewerte · nur zum Spaß",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
       stats: [
         { label: "Blick", value: "98" },
         { label: "Schlaf", value: "12 h" },
@@ -61,7 +61,7 @@
       keyword: "Deckenhöhle",
       story:
         "Von innen ist die Decke ein Zelt. Von außen ist sie eine Decke. Sie hat für beides Verständnis.",
-      printLine: "Fantasiewerte · nur zum Spaß",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
       stats: [
         { label: "Tiefe", value: "3" },
         { label: "Schlaf", value: "14 h" },
@@ -89,7 +89,7 @@
       keyword: "Ausblick",
       story:
         "Sie prüft die Straße auf Vorgänge, die ihrer Aufsicht bedürfen. Es sind viele.",
-      printLine: "Fantasiewerte · nur zum Spaß",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
       stats: [
         { label: "Blick", value: "87" },
         { label: "Geduld", value: "11" },
@@ -117,7 +117,7 @@
       keyword: "Abfahrt",
       story:
         "Sie erkennt ein Ziel am Geräusch des Motors. Der Abfahrtsaal ist ihr liebster Raum.",
-      printLine: "Fantasiewerte · nur zum Spaß",
+      printLine: "Fantasiewerte · mit voller Überzeugung",
       stats: [
         { label: "Fahrt", value: "42" },
         { label: "Nase", value: "10" },
