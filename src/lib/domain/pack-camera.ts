@@ -38,8 +38,17 @@ export interface CameraFrame {
   readonly scale: number;
 }
 
-/** The photo band as a fraction of the plate's inner height (`CARD_ZONES`). */
-const PHOTO_BAND = (CARD_ZONES.plate + CARD_ZONES.photo / 2) / 100;
+/**
+ * The photo band as a fraction of the plate's inner height (`CARD_ZONES`).
+ *
+ * The plate's six bands do not stack directly: `CardFace` distributes the
+ * 4.5 % gutters bay as the five 0.9 % row gaps, so the photo band starts one
+ * gap below the header. The camera target is the band's centre, therefore
+ * `plate + one gap + photo / 2` — not `plate + photo / 2`, which lands 0.9 %
+ * of the inner height high and shows up as a rendered offset.
+ */
+const PLATE_GAP = CARD_ZONES.gutters / 5;
+const PHOTO_BAND = (CARD_ZONES.plate + PLATE_GAP + CARD_ZONES.photo / 2) / 100;
 
 /** The face padding in px, derived from the card's width — never a literal. */
 function facePadding(cardWidth: number): number {
