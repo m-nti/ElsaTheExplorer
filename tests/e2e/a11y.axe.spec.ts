@@ -30,6 +30,7 @@ import {
   resetTrigger,
   settleFiniteAnimations,
 } from "./support/app";
+import { mockCatalogue } from "./support/manifest";
 
 async function expectFocusInsideViewport(page: Page): Promise<void> {
   const geometry = await page.evaluate(() => {
@@ -54,6 +55,9 @@ async function expectFocusInsideViewport(page: Page): Promise<void> {
   expect(geometry.bottom, `${geometry.label}: bottom`).toBeLessThanOrEqual(geometry.height + 1);
 }
 
+test.beforeEach(async ({ page }) => {
+  await mockCatalogue(page);
+});
 test.describe("axe", () => {
   test.use({ reducedMotion: "reduce" });
   test.skip(({ browserName }) => !isChromium(browserName), SKIP_NON_CHROMIUM_AXE);
@@ -100,7 +104,7 @@ test.describe("axe", () => {
       expect(target.height, `${target.label}: height`).toBeGreaterThanOrEqual(44);
     }
 
-    for (let stop = 0; stop < 6; stop += 1) {
+    for (let stop = 0; stop < 10; stop += 1) {
       await page.keyboard.press("Tab");
       expect(await focusAppearance(page), `stop ${String(stop)} must paint a ring`).not.toBeNull();
       await expectFocusInsideViewport(page);

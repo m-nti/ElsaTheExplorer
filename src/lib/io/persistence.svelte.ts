@@ -31,6 +31,8 @@ export const LEGACY_STORAGE_KEYS = {
 
 const ENVELOPE_VERSION = 2;
 const STATE_KEYS = ["lang", "sound", "seen"] as const;
+/** Registered by ADR-0003 but not written until B5; B3 reads it for Zuwachs. */
+const FLAGS_KEY = "lucky-elsa.flags.v1";
 
 function parseSeenData(raw: unknown): readonly string[] | null {
   if (!Array.isArray(raw)) return null;
@@ -94,6 +96,40 @@ export class PersistenceStore {
     const parsed = this.#parseEnvelope(raw);
     if (parsed === null || parsed.v !== ENVELOPE_VERSION) return null;
     return parse(parsed.data);
+  }
+
+  /**
+   * Read the registered `flags.v1` payload. It is a self-describing `.v1` key
+   * and may be stored bare or wrapped; B3 reads `lastManifestStamp` only.
+   */
+  readFlags<T>(parse: (raw: unknown) => T | null): T | null {
+    const backend = this.#storage();
+    if (backend === null) return null;
+
+    let raw: string | null;
+    try {
+      raw = backend.getItem(FLAGS_KEY);
+    } catch {
+      return null;
+    }
+    if (raw === null) return null;
+
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+
+    try {
+      const payload =
+        typeof decoded === "object" && decoded !== null && !Array.isArray(decoded) && "data" in decoded
+          ? (decoded as { readonly data: unknown }).data
+          : decoded;
+      return parse(payload);
+    } catch {
+      return null;
+    }
   }
 
   /**

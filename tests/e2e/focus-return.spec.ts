@@ -1,8 +1,13 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { mockCatalogue } from "./support/manifest";
 
 const activeFocusId = (page: Page) =>
   page.evaluate(() => document.activeElement?.getAttribute("data-focus-id"));
+
+test.beforeEach(async ({ page }) => {
+  await mockCatalogue(page);
+});
 
 test("close button returns focus to the invoking tile", async ({ page }) => {
   await page.goto("/");
@@ -23,11 +28,15 @@ test("Escape returns focus to the invoking tile", async ({ page }) => {
   await expect.poll(() => activeFocusId(page)).toBe("elsa-03");
 });
 
-test("deep-link close falls back to the CTA, never body", async ({ page }) => {
+test("deep-link close falls back through the ladder, never body", async ({ page }) => {
   await page.goto("/?photo=elsa-02");
   await expect(page.locator("dialog[open]")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("open-pack");
+  // No invoker existed. ADR-0010 §3 (rung 3) returns focus to the CTA when it
+  // can take focus and to `#stage` while the catalogue is loading/empty/error.
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.id))
+    .toMatch(/^(open-pack|stage)$/);
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
