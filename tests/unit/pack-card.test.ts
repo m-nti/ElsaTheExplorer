@@ -10,7 +10,7 @@ it("gives CardFace an element choice and PackCard a real button", () => {
   expect(card).toContain("<button");
   expect(card).toContain('type="button"');
   expect(card).toContain("aria-label={packCardLabel(");
-  expect(card).toContain('<CardFace model nameAs="span" />');
+  expect(card).toContain('<CardFace {model} nameAs="span" />');
 });
 
 it("does not let the button box add width around the face", () => {

@@ -29,7 +29,7 @@
   aria-label={packCardLabel(index, count, model, i18n.locale)}
   onclick={(event) => onactivate(model, event.currentTarget)}
 >
-  <CardFace model nameAs="span" />
+  <CardFace {model} nameAs="span" />
 </button>
 
 <style>
