@@ -22,6 +22,9 @@ function recordingPorts(clearedKeys = 3) {
     resetCollection: () => {
       calls.push("resetCollection");
     },
+    resetProgress: () => {
+      calls.push("resetProgress");
+    },
     resetPreferences: () => {
       calls.push("resetPreferences");
     },
@@ -46,6 +49,7 @@ describe("performReset", () => {
     expect(calls).toEqual([
       "wipe",
       "resetCollection",
+      "resetProgress",
       "resetPreferences",
       "translate:live.reset.done",
       "announce",

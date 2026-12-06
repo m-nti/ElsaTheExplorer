@@ -22,6 +22,10 @@ export interface CataloguePhoto {
   readonly focus: { readonly x: number; readonly y: number } | null;
   readonly renderable: boolean;
   readonly demo: boolean;
+  /** Editorial room slug (ADR-0004); unknown slugs fall back in `roomOf`. */
+  readonly set?: string | null;
+  /** The one chase card marker (ADR-0004); content only. */
+  readonly chase?: boolean;
 }
 
 export interface Catalogue {
@@ -190,6 +194,8 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
     if (!imagesSafe) dropped += 1;
     const name = asLocalized(entry.name) ?? id;
     const alt = asLocalized(entry.alt) ?? name;
+    const set = typeof entry.set === "string" && entry.set.trim() !== "" ? entry.set : null;
+    const chase = entry.chase === true;
     photos.push(
       Object.freeze({
         id,
@@ -201,6 +207,8 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
         focus,
         renderable,
         demo,
+        set,
+        chase,
       }),
     );
   }

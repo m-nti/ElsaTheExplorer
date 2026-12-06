@@ -19,8 +19,6 @@
  */
 import { expect, test } from "@playwright/test";
 import {
-  CARD_ONE,
-  CARDS,
   CARD_TILES,
   CTA_ID,
   activeTag,
@@ -33,7 +31,7 @@ import {
   tile,
   tilesReadInDomOrder,
 } from "./support/app";
-import { mockCatalogue } from "./support/manifest";
+import { mockCatalogue, READY_MANIFEST } from "./support/manifest";
 import { focusAppearance, type FocusAppearance } from "./support/a11y";
 
 test.beforeEach(async ({ page }) => {
@@ -46,16 +44,16 @@ test.describe("keyboard-only", () => {
   // axe Tab walk is Chromium-only. The ring/dialog cases still run everywhere.
   const safariTabOrder = "WebKit omits links from the Tab order by default";
 
-  test("E-KBD-05: the skip link is first, then the masthead, CTA, hall link, seal and reset", async ({
+  test("E-KBD-05: the skip link is first, then the masthead, CTA, hall link, seal, view toggle, grid and reset", async ({
     page,
     browserName,
   }) => {
     test.skip(browserName === "webkit", safariTabOrder);
     await page.goto("/");
 
-    // B3 tab order (stage-landing §12): skip link → wordmark → nav → DE → EN →
-    // sound → CTA → catalogue link → seal → reset → tiles.
-    const stops = await tabStops(page, 10);
+    // B5 tab order (binder §12): skip link → wordmark → nav → DE → EN → sound →
+    // CTA → catalogue link → seal → view toggle → the grid (one stop) → reset.
+    const stops = await tabStops(page, 13);
     expect(stops.map((stop) => stop.label)).toEqual([
       "Direkt zum Pack",
       "Elsa the Explorer — zum Eingang",
@@ -66,21 +64,31 @@ test.describe("keyboard-only", () => {
       "Pack öffnen",
       "Zur Sammlung",
       "Ein Pack Elsa-Karten öffnen — Elsa the Explorer, 1. Auflage",
+      "Alle Karten",
+      "Nach Räumen",
+      "Karte 01 öffnen: Karte 1, aus: Porträtsaal, noch nicht gesammelt",
       "Von vorn",
     ]);
     expect(stops[6]?.id).toBe(CTA_ID);
-    expect(stops[9]?.label).toBe("Von vorn");
+    expect(stops[9]?.label).toBe("Alle Karten");
+    expect(stops[12]?.label).toBe("Von vorn");
     expect(stops.every((stop) => stop.tag !== "BODY")).toBe(true);
     expect(await tilesReadInDomOrder(page)).toBe(true);
   });
 
   test("E-KBD-04/E-KBD-05: every control paints a 2 px ring at 3:1 and focus never rests on body", async ({
     page,
+    browserName,
   }) => {
     await page.goto("/");
+    // The real catalogue paints asynchronously; tabbing before it settles can
+    // focus a tile that the catalogue render then replaces.
+    await expect(page.locator("#katalog .tile")).toHaveCount(8);
 
+    // WebKit omits links from the tab order; it has nine app stops, Chromium ten.
+    const stopCount = browserName === "webkit" ? 9 : 10;
     const appearances: FocusAppearance[] = [];
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < stopCount; index += 1) {
       await page.keyboard.press("Tab");
       const appearance = await focusAppearance(page);
       expect(appearance, "a Tab stop must have a rendered box").not.toBeNull();
@@ -90,7 +98,7 @@ test.describe("keyboard-only", () => {
 
     // The tenth stop is the reset trigger; open the first tile directly so the
     // dialog's close control is the next stop this pass must also style.
-    await tile(page, CARD_ONE.id).focus();
+    await tile(page, "fx-01").focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
     await page.keyboard.press("Tab");
@@ -108,7 +116,7 @@ test.describe("keyboard-only", () => {
     expect(await activeTag(page)).not.toBe("BODY");
     await page.keyboard.press("Escape");
     await expect(cardDialog(page)).toHaveCount(0);
-    expect(await focusId(page)).toBe(CARD_ONE.id);
+    expect(await focusId(page)).toBe("fx-01");
   });
 
   test("E-KBD-07: each dialog keeps every stop inside the dialog or the document", async ({
@@ -116,7 +124,7 @@ test.describe("keyboard-only", () => {
   }) => {
     await page.goto("/");
 
-    await tile(page, "elsa-02").focus();
+    await tile(page, "fx-02").focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
 
@@ -170,13 +178,13 @@ test.describe("keyboard-only", () => {
     // CTA → hall "Zur Sammlung" link; Enter focuses the first tile.
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
+    await expect.poll(() => focusId(page)).toBe("fx-01");
 
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(cardDialog(page)).toHaveCount(0);
-    await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
+    await expect.poll(() => focusId(page)).toBe("fx-01");
 
     // Walk the tab cycle to the reset control with a bounded condition, not a
     // fixed number of presses: engine tab cycles differ around the document.
@@ -193,6 +201,6 @@ test.describe("keyboard-only", () => {
     await expect(resetDialog(page)).toBeHidden();
     await expect(resetTrigger(page)).toBeFocused();
 
-    expect(await page.locator(CARD_TILES).count()).toBe(CARDS.length);
+    expect(await page.locator(CARD_TILES).count()).toBe(READY_MANIFEST.photos.length);
   });
 });

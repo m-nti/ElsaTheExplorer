@@ -12,6 +12,7 @@ export interface FixturePhoto {
   readonly width: number;
   readonly height: number;
   readonly images: { readonly tile: { readonly webp: string } };
+  readonly set?: string;
 }
 
 export const READY_MANIFEST = {
@@ -26,11 +27,24 @@ export const READY_MANIFEST = {
       width: 540,
       height: 720,
       images: { tile: { webp: `/img/photo-unavailable.webp?v=${id}` } },
+      ...(index === 0 ? { set: "portrait-room" } : {}),
     };
   }),
 } as const;
 
 export const EMPTY_MANIFEST = { ...READY_MANIFEST, photos: [] } as const;
+
+/**
+ * Eight catalogue cards with Elsa ids, so a test can seed a real seen id and
+ * prove the hall and Die Sammlung read the same catalogue.
+ */
+export const EIGHT_CARD_MANIFEST = {
+  ...READY_MANIFEST,
+  photos: READY_MANIFEST.photos.map((photo, index) => ({
+    ...photo,
+    id: `cat-0${index + 1}`,
+  })),
+} as const;
 
 export async function mockCatalogue(page: Page, body: unknown = READY_MANIFEST): Promise<void> {
   await page.route("**/photos.php**", (route) => route.fulfill({ json: body }));

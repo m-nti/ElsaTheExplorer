@@ -9,13 +9,12 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
-  CARDS,
   CARD_DIALOG,
   cardDialog,
   resetDialog,
   resetTrigger,
 } from "./support/app";
-import { mockCatalogue } from "./support/manifest";
+import { mockCatalogue, READY_MANIFEST } from "./support/manifest";
 
 const runningAnimations = (page: Page) =>
   page.evaluate(() =>
@@ -37,7 +36,7 @@ test.describe("reduced motion", () => {
     await page.goto("/");
     expect(await runningAnimations(page)).toBe(0);
 
-    await page.locator(`[data-focus-id="elsa-01"]`).focus();
+    await page.locator(`[data-focus-id="fx-01"]`).focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
 
@@ -74,7 +73,7 @@ test.describe("reduced motion", () => {
 
   test("E-RM-09: a runtime preference change is picked up live", async ({ page }) => {
     await page.goto("/");
-    await page.locator(`[data-focus-id="elsa-01"]`).focus();
+    await page.locator(`[data-focus-id="fx-01"]`).focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
     await expect.poll(() => glintAnimationName(page)).toBe("none");
@@ -107,7 +106,7 @@ test.describe("reduced-motion content parity", () => {
       const ids = await page.locator("#katalog .tile").evaluateAll((tiles) =>
         tiles.map((tile) => tile.getAttribute("data-focus-id")),
       );
-      await page.locator('[data-focus-id="elsa-01"]').click();
+      await page.locator('[data-focus-id="fx-01"]').click();
       await expect(page.locator(CARD_DIALOG)).toBeVisible();
       const dialogName = await page
         .locator(CARD_DIALOG)
@@ -121,6 +120,6 @@ test.describe("reduced-motion content parity", () => {
     };
 
     expect(await read("reduce")).toEqual(await read("no-preference"));
-    expect((await read("reduce")).ids).toEqual(CARDS.map((card) => card.id));
+    expect((await read("reduce")).ids).toEqual(READY_MANIFEST.photos.map((photo) => photo.id));
   });
 });
