@@ -14,10 +14,8 @@
     readDeepLinkLocale,
     readPhotoParam,
     resolveDeepLink,
-    withPhotoParam,
   } from "$lib/a11y/deep-link";
   import { announcer } from "$lib/a11y/announcer.svelte";
-  import { focusReturn } from "$lib/a11y/focus.svelte";
   import { resolveShortcut, type Scope } from "$lib/a11y/keys";
   import { motion } from "$lib/a11y/motion.svelte";
   import { activeGrid } from "$lib/a11y/roving-grid";
@@ -27,6 +25,7 @@
   import { binder } from "$lib/stores/binder.svelte";
   import { catalogue } from "$lib/stores/catalogue.svelte";
   import { collection } from "$lib/stores/collection.svelte";
+  import { detail } from "$lib/stores/detail.svelte";
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
 
@@ -211,8 +210,6 @@
   const previouslySeen = storedSeen();
   const lastManifestStamp = storedManifestStamp();
 
-  let selectedId = $state<string | null>(null);
-
   /** Count only ids the current catalogue knows; stale storage is not progress. */
   const seenInCatalogue = $derived(
     catalogue.photos.filter((photo) => collection.has(photo.id)).length,
@@ -232,6 +229,12 @@
    */
   const slice = new URLSearchParams(window.location.search).get("slice") === "1";
   const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture";
+  /**
+   * B6 QA route: narrow the shipped list to one card so E-BRW-02's hidden-chevron
+   * branch is provable. This is not a product surface — #16 removes it when the
+   * collection surface lands. It narrows the data; it does not swap the tree.
+   */
+  const solo = new URLSearchParams(window.location.search).get("solo") === "1";
   /** The fixture stand-in for #14's arrival set (`?new=elsa-04`, comma-separated). */
   const newIds: ReadonlySet<string> = new Set(
     (new URLSearchParams(window.location.search).get("new") ?? "").split(",").filter(Boolean),
@@ -244,8 +247,14 @@
     );
   }
   const catalogueCards = $derived(mapCatalogueCards());
-  const activeCards = $derived(binderOnly ? fixtures : catalogueCards);
-  const selected = $derived(activeCards.find((model) => model.id === selectedId) ?? null);
+  /** The whole shipped list, optionally narrowed by the `?solo=1` QA route. */
+  const activeCards = $derived(
+    solo
+      ? (binderOnly ? fixtures : catalogueCards).slice(0, 1)
+      : binderOnly
+        ? fixtures
+        : catalogueCards,
+  );
 
   function storedProgress() {
     return {
@@ -262,9 +271,9 @@
     // catalogue (B3 seam): `startCatalogue` hydrates the same binder from the
     // resolved cards, so the hall and Die Sammlung never disagree.
     if (binderOnly) {
-      collection.hydrate(previouslySeen, fixtures.length);
-      binder.hydrate(fixtures, collection.seen, storedProgress());
-      openDeepLink(fixtures);
+      collection.hydrate(previouslySeen, activeCards.length);
+      binder.hydrate(activeCards, collection.seen, storedProgress());
+      openDeepLink(activeCards);
       return;
     }
 
@@ -277,8 +286,8 @@
     if (catalogue.phase === "ready") {
       const ids = new Set(catalogue.photos.map((photo) => photo.id));
       const seen = new Set([...previouslySeen, ...collection.seen].filter((id) => ids.has(id)));
-      const cards = mapCatalogueCards();
-      collection.hydrate(seen, catalogue.total);
+      const cards = activeCards;
+      collection.hydrate(seen, cards.length);
       // The plan's B3 seam: hydrate after the catalogue resolves, then settle
       // once against the same cards the shelf renders.
       binder.hydrate(cards, collection.seen, storedProgress());
@@ -300,11 +309,11 @@
   function openDeepLink(cards: readonly BinderCard[]): void {
     const linked = resolveDeepLink(readPhotoParam(window.location.search), cards);
     if (!linked) return;
-    // A deep link has no invoker: the ladder falls back to the CTA on close.
-    focusReturn.capture("card", null);
     collection.markSeen(linked.id);
     binder.settle(cards, collection.seen);
-    selectedId = linked.id;
+    // A deep link has no invoker: the ladder falls back to the CTA on close,
+    // and the URL already carries `?photo=`, so no second push.
+    detail.open(cards, linked.id, null, { url: "none" });
   }
 
   /** One write, at most two sentences: count, then the arrivals line. */
@@ -382,33 +391,18 @@
     document.getElementById("stage")?.focus();
   }
 
-  function activateCard(id: string, origin: HTMLElement): void {
-    focusReturn.capture("card", origin);
+  function openCard(id: string, origin: HTMLElement): void {
     const isNew = collection.markSeen(id);
     if (isNew) catalogue.clearZuwachs();
     // One settle per collection transaction, right after the single seen write.
     binder.settle(activeCards, collection.seen);
-    selectedId = id;
-    history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
-  }
-
-  function handleClosed(): void {
-    selectedId = null;
-    // An empty string does not clear the query: `replaceState` resolves "" to
-    // the current URL, `?photo=` included. Fall back to the pathname.
-    history.replaceState(
-      {},
-      "",
-      withPhotoParam(window.location.search, null) || window.location.pathname,
-    );
-    // After the native close reset (ADR-0010 §3, E-FOC-15).
-    queueMicrotask(() => focusReturn.restore("card"));
+    detail.open(activeCards, id, origin);
   }
 
   /** Back while a card is open is a route change: close and restore. */
   function handlePopState(): void {
-    if (selectedId && readPhotoParam(window.location.search) === null) {
-      selectedId = null;
+    if (detail.isOpen && readPhotoParam(window.location.search) === null) {
+      detail.closed();
     }
   }
 
@@ -464,10 +458,10 @@
         {newIds}
         loading={!binderOnly && catalogue.phase === "loading"}
         empty={catalogue.phase === "empty"}
-        onopen={activateCard}
+        onopen={openCard}
       />
 
-      <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
+      <CardDialog />
     </main>
   </div>
 {/if}

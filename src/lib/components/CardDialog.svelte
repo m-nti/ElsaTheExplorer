@@ -1,19 +1,12 @@
 <script lang="ts">
   import CardFace from "$lib/components/CardFace.svelte";
-  import type { CardFaceModel } from "$lib/domain/card";
   import { announcer } from "$lib/a11y/announcer.svelte";
+  import { detail } from "$lib/stores/detail.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
-  interface Props {
-    model: CardFaceModel | null;
-    open: boolean;
-    /** Fired after the platform's `close` event; the caller restores focus. */
-    onclosed: () => void;
-  }
-
-  let { model, open, onclosed }: Props = $props();
-
   let dialog = $state<HTMLDialogElement | null>(null);
+  const model = $derived(detail.view);
+  const open = $derived(detail.isOpen);
   const titleId = $derived(model ? `card-title-${model.id}` : undefined);
 
   /** ADR-0010 §3: the dialog itself takes focus, so its name is read first. */
@@ -38,7 +31,7 @@
       // Return the regions before the store restores focus; the close event is
       // the last moment the dialog is still the layer that owns them.
       announcer.release(node);
-      onclosed();
+      detail.closed();
     };
     node.addEventListener("close", handleClose);
     return () => node.removeEventListener("close", handleClose);
@@ -49,6 +42,7 @@
   class="card-dialog"
   bind:this={dialog}
   aria-labelledby={titleId}
+  data-card-id={detail.model?.id}
   tabindex="-1"
   onclick={(event) => {
     // Backdrop dismissal (interaction-patterns "Card lightbox — dismiss"):
