@@ -20,7 +20,9 @@ tests/
 | --- | --- |
 | `npm run test:unit` | Vitest `unit` project (`tests/unit/*.test.ts`) |
 | `npm run test` | Alias for the full Vitest run (same project until integration lands) |
-| `npm run test:e2e` | Playwright against `vite preview` on `127.0.0.1:4173` |
+| `npm run test:e2e` | Playwright against `vite preview` on `127.0.0.1:4173` (or `ELSA_E2E_PORT`) |
+| `npm run e2e` | Build, then the same suite; the enforced gate |
+| `npm run axe` | Build, then the Chromium accessibility audit; the enforced gate |
 | `npm run check` | `svelte-check --tsgo` (compiler API via `@typescript/native` 7) |
 | `npm run check:ts` | `node ./node_modules/@typescript/native/bin/tsc --noEmit` — the 7.0.2 compiler by path, not `.bin/tsc` (install order) |
 | `npm run gate:contrast` | The token contrast gate alone |
@@ -40,7 +42,8 @@ tests/
 9. jscpd (duplicate code)
 10. Vitest, including the contrast gate (`npm run test:unit`); coverage attaches when the domain/store suites land
 11. Build (`npm run build`)
-12. Playwright (skipped by CI until the first spec exists)
+12. Playwright, four projects (`npm run e2e`, gate 7)
+13. Accessibility audit, Chromium (`npm run axe`, gate 8)
 
 Document gates run before the compilers: `canon` + its self-tests, `gate:tables`,
 `check:paths`, `gate:plan-status`.

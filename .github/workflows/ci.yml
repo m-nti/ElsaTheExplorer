@@ -121,3 +121,50 @@ jobs:
       # breach was red but unnamed; now it is its own step and its own gate.
       - name: Font byte budget
         run: npm run gate:fonts
+
+  # Gates 7 and 8 (docs/test-plan.md §8.1) need a built app and a browser, so
+  # they get their own job instead of stretching `verify`. `pree2e` builds; the
+  # config starts `vite preview` on 4173 with server reuse off, which is what
+  # makes a green run evidence of this checkout's dist (issue #24 comment).
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # Two engines cover four projects: desktop WebKit and iPhone emulation
+      # share WebKit; desktop and Pixel emulation share Chromium.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Playwright journeys (chromium, webkit, mobile-chrome, mobile-safari)
+        run: npm run e2e
+
+      # Separate from gate 7 so an a11y regression is attributable without
+      # reading traces (test-plan §8.1 note).
+      - name: Accessibility audit (axe, Chromium)
+        run: npm run axe
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report
+          path: |
+            reports/playwright-html
+            reports/playwright.xml
+          if-no-files-found: warn
+          retention-days: 14

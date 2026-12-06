@@ -17,11 +17,11 @@
     { "id": "jscpd", "script": "jscpd" },
     { "id": "unit", "script": "test:unit" },
     { "id": "build", "script": "build" },
-    { "id": "font-budget", "script": "gate:fonts" }
+    { "id": "font-budget", "script": "gate:fonts" },
+    { "id": "e2e", "script": "e2e" },
+    { "id": "axe", "script": "axe" }
   ],
   "pending": [
-    { "id": "e2e", "issue": 24 },
-    { "id": "axe", "issue": 24 },
     { "id": "budget", "issue": 25 },
     { "id": "pwa", "issue": 19 }
   ]
