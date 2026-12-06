@@ -11,6 +11,7 @@ import {
   isDerivativeUrl,
   normalizeCatalogueKey,
   pickStrategy,
+  planEvictions,
   shouldCache,
   type RequestMeta,
   type ResponseMeta,
@@ -246,5 +247,76 @@ describe("resource routing and the cache key", () => {
   it("keeps everything but the catalogue URL unchanged as a cache key", () => {
     expect(cacheKey("/photos/thumbs/a.jpg")).toBe("/photos/thumbs/a.jpg");
     expect(cacheKey("/photos.php?list=1&ts=2")).toBe("/photos.php?list=1");
+  });
+});
+
+describe("LRU eviction planner", () => {
+  const at = (url: string, lastAccess: number, bytes = 1_000, indexed = true) => ({
+    url,
+    pool: "tile" as const,
+    bytes,
+    lastAccess,
+    indexed,
+  });
+
+  it("evicts strictly ascending lastAccess until both bounds hold", () => {
+    const entries = [at("/a", 3), at("/b", 1), at("/c", 2), at("/new", 4)];
+    expect(planEvictions(entries, { pool: "tile", entries: 3, bytes: 1e9 })).toEqual({
+      evict: ["/b"],
+      admit: true,
+    });
+  });
+
+  it("admits an exact fit without eviction", () => {
+    expect(planEvictions([at("/a", 1, 500)], { pool: "tile", entries: 1, bytes: 500 })).toEqual({
+      evict: [],
+      admit: true,
+    });
+  });
+
+  it("evicts an entry the index does not know first", () => {
+    const entries = [at("/indexed", 1), at("/ghost", 9, 1_000, false), at("/new", 10)];
+    expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 }).evict).toEqual([
+      "/ghost",
+    ]);
+  });
+
+  it("never plans an eviction in the other pool, even when that entry is the oldest", () => {
+    const entries = [
+      { ...at("/large", 1), pool: "large" as const },
+      at("/tile-a", 2),
+      at("/tile-b", 3),
+      at("/tile-new", 4),
+    ];
+    expect(planEvictions(entries, { pool: "tile", entries: 2, bytes: 1e9 })).toEqual({
+      evict: ["/tile-a"],
+      admit: true,
+    });
+  });
+
+  it("holds the byte bound per pool too", () => {
+    const entries = [
+      { ...at("/large", 1, 900), pool: "large" as const },
+      at("/tile-a", 2, 600),
+      at("/tile-new", 3, 600),
+    ];
+    expect(planEvictions(entries, { pool: "tile", entries: 10, bytes: 1_000 }).evict).toEqual([
+      "/tile-a",
+    ]);
+  });
+
+  it("refuses to admit when the incoming entry alone exceeds the budget", () => {
+    expect(planEvictions([at("/a", 1, 2_000)], { pool: "tile", entries: 0, bytes: 1_000 })).toEqual({
+      evict: [],
+      admit: false,
+    });
+  });
+
+  it("evicts by bytes before count when both are over", () => {
+    const entries = [at("/a", 1, 600), at("/b", 2, 600), at("/c", 3, 600), at("/d", 4, 600)];
+    expect(planEvictions(entries, { pool: "tile", entries: 3, bytes: 1_700 })).toEqual({
+      evict: ["/a", "/b"],
+      admit: true,
+    });
   });
 });

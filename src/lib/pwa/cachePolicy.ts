@@ -7,6 +7,7 @@ import {
   ceilingFor,
   poolFor,
   type ImageFormat,
+  type PoolBudget,
   type PoolName,
   type Rendition,
 } from "./limits";
@@ -243,4 +244,64 @@ export function pickStrategy(
   if (parsed.pathname === "/photos.json") return { kind: "stale-while-revalidate" };
 
   return { kind: "pass-through", reason: "unlisted" };
+}
+
+// ---------------------------------------------------------------------------
+// Task 6 — LRU eviction planner.
+// ---------------------------------------------------------------------------
+
+export interface IndexEntry {
+  readonly url: string;
+  readonly pool: PoolName;
+  readonly bytes: number;
+  readonly lastAccess: number;
+  readonly indexed: boolean;
+}
+
+export interface EvictionPlan {
+  readonly evict: readonly string[];
+  readonly admit: boolean;
+}
+
+/**
+ * Plan an insert against one pool's budget. Only entries in the same pool are
+ * counted or evicted: a detail habit must never starve the binder's tiles.
+ * An unindexed entry is evictable first (self-healing), then ascending
+ * `lastAccess`. `entries` and `bytes` describe the state *after* the insert.
+ */
+export function planEvictions(
+  entries: readonly IndexEntry[],
+  budget: PoolBudget & { readonly pool: PoolName },
+): EvictionPlan {
+  const samePool = entries.filter((entry) => entry.pool === budget.pool);
+  let count = samePool.length;
+  let bytes = samePool.reduce((sum, entry) => sum + entry.bytes, 0);
+
+  if (count <= budget.entries && bytes <= budget.bytes) return { evict: [], admit: true };
+  if (samePool.length === 0) return { evict: [], admit: true };
+
+  // The newest entry is the one being inserted: it is never a candidate. If the
+  // budget cannot hold it even with every other entry gone, the worker serves
+  // without storing.
+  const newest = samePool.reduce((best, entry) =>
+    entry.lastAccess > best.lastAccess ? entry : best,
+  );
+
+  const candidates = samePool
+    .filter((entry) => entry !== newest)
+    .sort((a, b) => {
+      if (a.indexed !== b.indexed) return a.indexed ? 1 : -1;
+      return a.lastAccess - b.lastAccess;
+    });
+
+  const evict: string[] = [];
+  for (const candidate of candidates) {
+    if (count <= budget.entries && bytes <= budget.bytes) break;
+    evict.push(candidate.url);
+    count -= 1;
+    bytes -= candidate.bytes;
+  }
+
+  if (count > budget.entries || bytes > budget.bytes) return { evict: [], admit: false };
+  return { evict, admit: true };
 }
