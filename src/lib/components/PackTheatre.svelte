@@ -27,8 +27,7 @@
     readonly cards: readonly CardFaceModel[];
     readonly open: boolean;
     readonly run: number;
-    readonly oncomplete?: () => void;
-    readonly onclose: (result: PackSkipResult) => void;
+    readonly onclose: (result: PackSkipResult, reopening: boolean) => void;
     readonly onanother: () => void;
     readonly oncollection: () => void;
   }
@@ -37,7 +36,6 @@
     cards,
     open,
     run,
-    oncomplete = () => undefined,
     onclose,
     onanother,
     oncollection,
@@ -63,6 +61,10 @@
   let startLag = 0;
   /** The one close result shared by the reducer, `onclose` and `pack:closed`. */
   let lastResult: PackSkipResult = { ids: [], count: 0, skippedMidReveal: false };
+  /** Set by the footer; the reopen waits for the native close to finish. */
+  let pendingReopen = false;
+  /** The run whose close was requested; a close for any other run is stale. */
+  let closingRun = -1;
 
   const clock = $derived(revealClock(cards.length));
   const settled = $derived(reveal.phase === "settled");
@@ -117,6 +119,24 @@
     return "hidden";
   }
 
+  /**
+   * WebKit can drop the `animationend` for a cell moving under the camera.
+   * The composed clock is the authority for the beat: a timer at each §10.1
+   * settle catches up any card whose event was lost, in reveal order, and the
+   * animation end only accelerates it.
+   */
+  const SETTLE_GRACE_MS = 0;
+
+  function settleDue(): void {
+    if (reveal.phase !== "revealing") return;
+    const elapsed = performance.now() - revealStart;
+    while (reveal.phase === "revealing" && reveal.revealed < cards.length) {
+      const index = reveal.revealed;
+      if (elapsed < clock.settle[index]! + SETTLE_GRACE_MS) return;
+      settle(index);
+    }
+  }
+
   function cardTabindex(index: number): 0 | -1 {
     return settled && index === roving ? 0 : -1;
   }
@@ -138,6 +158,7 @@
       announcer.follow(node);
       // Read `run` so a restart resets the shell.
       node.dataset.run = String(run);
+      closingRun = -1;
 
       clearTimers();
       entering = -1;
@@ -167,7 +188,6 @@
         // frame, and §12 gives reduced motion only the haul sentence.
         announcer.say(summaryAnnouncement(cards.map((card) => card.name), i18n.locale));
         stageEl?.querySelector<HTMLElement>(".pack-card")?.focus();
-        oncomplete();
         return;
       }
 
@@ -176,23 +196,43 @@
       requestAnimationFrame(() => {
         if (!node.open) return;
         measure();
-        cameraMode = "initial";
-        frame = focusFrames[0] ?? OVERVIEW;
+        flushSync(() => {
+          cameraMode = "initial";
+          frame = focusFrames[0] ?? OVERVIEW;
+        });
         revealStart = performance.now();
+        arriveCamera(0);
         entering = 0;
+        for (const at of clock.settle) {
+          setTimer(settleDue, at + SETTLE_GRACE_MS);
+        }
       });
     } else if (!open && node.open) {
+      closingRun = run;
       node.close();
     }
   });
 
   $effect(() => {
     const node = dialog;
+    const activeRun = run;
     if (!node) return;
     const handleClose = (): void => {
+      // A close event from run N can land after run N+1 has already called
+      // `showModal()` (the native close is a queued task). Only the run whose
+      // close was requested may end; any other event is stale. WebKit reports
+      // `dialog.open` differently at event time, so the run id is the guard.
+      if (closingRun !== activeRun) return;
+      closingRun = -1;
       clearTimers();
       announcer.release();
-      onclose(lastResult);
+      const reopening = pendingReopen;
+      pendingReopen = false;
+      onclose(lastResult, reopening);
+      if (reopening) {
+        // The close is complete; only now may the next run open.
+        queueMicrotask(() => onanother());
+      }
     };
     node.addEventListener("close", handleClose);
     const handleCancel = (event: Event): void => {
@@ -211,8 +251,23 @@
   function settle(index: number): void {
     const card = cards[index];
     if (!card) return;
+    if (index === 0) ensureRevealStart();
     const next = cardSettled(reveal, cards.length);
     reveal = next;
+    // A slow engine can reach the clock's settle while the entrance is still
+    // running. The beat is over: finish the entrance so the card's final rect
+    // is the one the camera solved against.
+    const cell = worldEl?.querySelector<HTMLElement>(
+      `.pack-stage__cell[data-index="${index}"]`,
+    );
+    for (const animation of cell?.getAnimations() ?? []) {
+      if (animation.playState !== "running") continue;
+      try {
+        animation.finish();
+      } catch {
+        // A cancelled animation needs no finish; the state still settles.
+      }
+    }
 
     document.dispatchEvent(
       new CustomEvent("pack:card-landed", {
@@ -230,7 +285,6 @@
           detail: { ids, revealed: cards.length },
         }),
       );
-      oncomplete();
       startPullback();
       return;
     }
@@ -262,6 +316,14 @@
       cameraMode = "focus";
       frame = focusFrames[advanced.focus] ?? OVERVIEW;
     });
+    // The camera gets its token duration even if the renderer started late; at
+    // the clock's arrival time the world is finished to the solved frame, so the
+    // arrival contract does not depend on a transition event WebKit may drop.
+    const arrivalWait = Math.max(
+      0,
+      clock.cameraArrival[advanced.focus]! - (performance.now() - revealStart),
+    );
+    setTimer(() => arriveCamera(advanced.focus), arrivalWait);
     const handOff = Math.max(
       0,
       clock.enter[advanced.focus]! - clock.dolly[advanced.focus - 1]! - startLag,
@@ -292,9 +354,11 @@
     clearTimers();
     cameraMode = "pullback";
     frame = OVERVIEW;
-    // The camera is the clock's, not the renderer's; the transitionend is a
-    // second trigger, and `finish` runs once.
-    setTimer(finish, clock.pullbackEnd - clock.pullbackStart);
+    // Anchor the completion to the composed clock, not to when the (possibly
+    // late) fourth settle timer actually fired: the 3.2 s gate is absolute.
+    // `transitionend` is the second trigger, and `finish` runs once.
+    const delay = Math.max(0, clock.pullbackEnd - (performance.now() - revealStart));
+    setTimer(finish, delay);
   }
 
   function finish(): void {
@@ -340,9 +404,50 @@
     settle(index);
   }
 
+  /** t = 0 for the measured budget is the first card's actual entrance. */
+  function handleAnimationStart(event: AnimationEvent): void {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const cell = target.closest<HTMLElement>(".pack-stage__cell");
+    if (cell?.dataset.index !== "0") return;
+    if (stageEl === null || stageEl.hasAttribute("data-reveal-start")) return;
+    stageEl.setAttribute("data-reveal-start", String(performance.now()));
+  }
+
+  // If an engine drops the start event too, the first settle still anchors the
+  // measurement at the token's start (settle - cardin).
+  function ensureRevealStart(): void {
+    if (stageEl && !stageEl.hasAttribute("data-reveal-start")) {
+      stageEl.setAttribute("data-reveal-start", String(performance.now() - clock.settle[0]!));
+    }
+  }
+
   function handleTransitionEnd(event: TransitionEvent): void {
     if (event.target !== worldEl || event.propertyName !== "transform") return;
+    if (cameraMode === "focus") {
+      arriveCamera(reveal.focus);
+      return;
+    }
     if (cameraMode === "pullback") finish();
+  }
+
+  /** Finish the camera's token if the renderer lagged, then publish arrival. */
+  function arriveCamera(focus: number): void {
+    if (reveal.focus !== focus) return;
+    for (const animation of worldEl?.getAnimations() ?? []) {
+      if (animation.playState !== "running") continue;
+      try {
+        animation.finish();
+      } catch {
+        // A cancelled transition needs no finish; the frame is still the target.
+      }
+    }
+    // The clock says the camera has arrived; if the renderer's transition
+    // started late, snap to the solved frame instead of publishing an
+    // intermediate transform as the arrival.
+    flushSync(() => {
+      cameraMode = "settled";
+    });
   }
 
   function closeWithResult(): void {
@@ -365,6 +470,7 @@
         },
       }),
     );
+    closingRun = run;
     dialog.close();
   }
 
@@ -411,6 +517,7 @@
     data-revealed={reveal.revealed}
     data-camera={cameraMode}
     inert={!settled}
+    onanimationstart={handleAnimationStart}
     onanimationend={handleAnimationEnd}
     ontransitionend={handleTransitionEnd}
   >
@@ -452,8 +559,8 @@
       class="pack-dialog__action pack-dialog__action--primary"
       disabled={!settled}
       onclick={() => {
+        pendingReopen = true;
         closeWithResult();
-        onanother();
       }}
     >
       {i18n.t("pack.btn.another")}

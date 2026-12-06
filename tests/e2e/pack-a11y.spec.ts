@@ -79,6 +79,81 @@ test("a skip during the pull-back collects all four", async ({ page }) => {
   expect(closed).toEqual({ revealed: 4, skippedMidReveal: false });
 });
 
+test("two consecutive packs announce inside the modal and return focus to the trigger", async ({
+  page,
+}) => {
+  await mockCatalogue(page);
+  await page.addInitScript(() => {
+    const live: { text: string; inDialog: boolean }[] = [];
+    (window as unknown as { __live: typeof live }).__live = live;
+    const attach = (): void => {
+      const region = document.getElementById("live-status");
+      if (region === null) {
+        requestAnimationFrame(attach);
+        return;
+      }
+      new MutationObserver(() => {
+        const text = region.textContent?.trim() ?? "";
+        if (text === "") return;
+        live.push({ text, inDialog: region.closest("dialog[open]") !== null });
+      }).observe(region, { childList: true, characterData: true, subtree: true });
+    };
+    attach();
+  });
+
+  await page.goto("/");
+  await page.locator("#open-pack").click();
+  await expect(page.locator("dialog[data-run='1']")).toBeVisible();
+  await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+    timeout: 8_000,
+  });
+
+  // The same-task close + reopen: the footer closes run 1 and requests run 2
+  // before the queued native close event has fired.
+  await page.getByRole("button", { name: "Noch ein Pack" }).click();
+  await expect(page.locator("dialog[data-run='2']")).toBeVisible();
+  await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+    timeout: 8_000,
+  });
+  // E-FOC-09: the chain lands inside the reopened pack, never on the page.
+  await expect(page.locator("dialog[data-run='2'] .pack-card").first()).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator("#open-pack")).toBeFocused();
+
+  const live = await page.evaluate(
+    () => (window as unknown as { __live: { text: string; inDialog: boolean }[] }).__live,
+  );
+  const packLines = live.filter(
+    (entry) => entry.text.startsWith("Karte") || entry.text.includes("Karten:"),
+  );
+  // Four per-card lines plus the summary per run.
+  expect(packLines.length).toBeGreaterThanOrEqual(10);
+  expect(packLines.every((entry) => entry.inDialog), JSON.stringify(packLines)).toBe(true);
+  expect(packLines.filter((entry) => entry.text.includes("Karten:")).length).toBeGreaterThanOrEqual(
+    2,
+  );
+});
+
+test("E-KBD-02: P with a modifier does not request a pack", async ({ page }) => {
+  await mockCatalogue(page);
+  await page.addInitScript(() => {
+    (window as unknown as { __pack: string[] }).__pack = [];
+    window.addEventListener("pack:open-request", (event) => {
+      (window as unknown as { __pack: string[] }).__pack.push(
+        (event as CustomEvent<{ source: string }>).detail.source,
+      );
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator("#open-pack")).toBeEnabled();
+  await page.locator("#open-pack").focus();
+  await page.keyboard.press("Alt+p");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __pack: string[] }).__pack)).toEqual([]);
+});
+
 test("reduced motion is the composed final frame, not a stripped leftover", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?pack=1");
@@ -88,6 +163,8 @@ test("reduced motion is the composed final frame, not a stripped leftover", asyn
   await expect(page.locator(".pack-stage__count")).toHaveText("4 von 4");
   await expect(page.locator(".pack-card").first()).toBeFocused();
   await expect(page.locator("#live-status")).toContainText("4 Karten:");
+  // E-RM-05: the summary is the one announcement; no opening line replaces it.
+  await expect(page.locator("#live-status")).not.toContainText("Das Pack geht auf");
 
   const moving = await page.evaluate(() =>
     [...document.querySelectorAll(".pack-card, .pack-stage__world")]

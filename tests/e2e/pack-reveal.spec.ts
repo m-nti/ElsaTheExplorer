@@ -67,6 +67,17 @@ test("opens the pack shell with four cards and an inert stage", async ({ page })
   await expect(page.locator(".pack-stage")).toHaveAttribute("inert", "");
   await expect(page.locator(".pack-stage__count")).toHaveText("1 von 4");
   await expect(page.getByRole("button", { name: "Pack schließen" })).toBeVisible();
+
+  // Behaviour, not a source grep: a real button with an accessible name that
+  // carries both the action and the visible plate.
+  const first = page.locator(".pack-card").first();
+  expect(await first.evaluate((element) => element.tagName)).toBe("BUTTON");
+  await expect(first).toHaveAccessibleName(/Karte 1 öffnen/);
+  await expect(first).toHaveAccessibleName(/Deckenhöhlen-Späherin/);
+
+  // The fixture deep link does not claim a catalogue: it stays in loading, not
+  // a fake "0 von 4".
+  await expect(page.locator("#catalogue-label")).toHaveText("Karten werden gesucht");
 });
 
 test("keeps exactly one card's centre inside the stage at every settle", async ({ page }) => {
@@ -93,9 +104,10 @@ test("puts the photo-window centre on the stage anchor at every settle", async (
 
   const measured = await expectFourBeats(page);
   for (const beat of measured) {
-    // Rendered geometry at the card's own settle frame: the photo band is the
-    // camera target, so its centre sits on 50 % / 42 %. A hand-tuned tx/ty
-    // measured 4.5 px here; the solved camera lands within a pixel.
+    // Rendered geometry at the card's own settle frame: the camera arrival has
+    // snapped the world to the solved frame and the card's entrance is finished,
+    // so the photo band's centre sits on 50 % / 42 %. A hand-tuned tx/ty
+    // measured 4.5 px here; the solved camera is exact.
     expect(Math.abs(beat.dx), `card ${beat.index} dx`).toBeLessThanOrEqual(1);
     expect(Math.abs(beat.dy), `card ${beat.index} dy`).toBeLessThanOrEqual(1);
   }
@@ -129,8 +141,9 @@ test("pulls back inside the budget and lands focus on card 1", async ({ page }) 
     timeout: 8_000,
   });
 
-  // The gate is 3,200 ms from the reveal start; card 1 settles at t = 300
-  // (pack-opening.md §10.1), so the measured window from that settle is 2,900 ms.
+  // The gate is 3,200 ms from the frame the first card becomes visible. The
+  // composed clock leaves 53 ms of headroom (3,200 - 3,147); the measured
+  // window is asserted, never the budget itself.
   const clock = await page.evaluate(
     () =>
       (
@@ -139,7 +152,11 @@ test("pulls back inside the budget and lands focus on card 1", async ({ page }) 
         }
       ).__clock,
   );
-  expect(clock.completeAt - clock.landedAt).toBeLessThanOrEqual(2_900);
+  const revealStart = Number(
+    await page.locator(".pack-stage").getAttribute("data-reveal-start"),
+  );
+  expect(revealStart).toBeGreaterThan(0);
+  expect(clock.completeAt - revealStart).toBeLessThanOrEqual(3_200);
   expect(clock.complete).toEqual({ focus: null });
 
   await expect(page.locator(".pack-stage")).not.toHaveAttribute("inert", "");

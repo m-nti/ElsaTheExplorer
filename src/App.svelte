@@ -77,6 +77,8 @@
 
   let selectedId = $state<string | null>(null);
   const selected = $derived(fixtures.find((model) => model.id === selectedId) ?? null);
+  /** The element that asked for the pack, captured at intent (ADR-0010 §3). */
+  let pendingPackOpener: HTMLElement | null = null;
 
   /** Count only ids the current catalogue knows; stale storage is not progress. */
   const seenInCatalogue = $derived(
@@ -127,7 +129,13 @@
 
   /** The opener is the control that asked, so close returns the visitor there. */
   function requestPack(): void {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    const opener =
+      pendingPackOpener ??
+      (active instanceof HTMLElement && active !== document.body && active !== document.documentElement
+        ? active
+        : document.getElementById("open-pack"));
+    pendingPackOpener = null;
     pack.request(PACK_FIXTURE, opener);
   }
 
@@ -166,8 +174,9 @@
 
   type OpenSource = "seal" | "button" | "keyboard";
 
-  function openPack(source: OpenSource): void {
+  function openPack(source: OpenSource, opener?: HTMLElement): void {
     if (catalogue.ctaDisabled) return;
+    pendingPackOpener = opener ?? null;
     // The opening line is written by PackTheatre before `showModal()`
     // (ADR-0010 §1); this trigger only states the intent.
     window.dispatchEvent(new CustomEvent("pack:open-request", { detail: { source } }));
@@ -222,12 +231,15 @@
   }
 
   /** The pack's close result is already in the collection; restore the opener. */
-  function handlePackClosed(_result: PackSkipResult): void {
-    queueMicrotask(() => focusReturn.restore("pack"));
+  function handlePackClosed(_result: PackSkipResult, reopening = false): void {
+    pack.finish();
+    // A footer "Noch ein Pack" reopens immediately; the reopened dialog owns
+    // focus, so the old opener must not steal it.
+    if (!reopening) queueMicrotask(() => focusReturn.restore("pack"));
   }
 
   function anotherPack(): void {
-    pack.restart();
+    pack.reopen();
   }
 
   function packToCollection(): void {
@@ -278,8 +290,8 @@
         total={stageTotal}
         newCount={catalogue.newCount}
         cover={catalogue.cover}
-        onopen={() => openPack("button")}
-        onseal={() => openPack("seal")}
+        onopen={(opener) => openPack("button", opener)}
+        onseal={(opener) => openPack("seal", opener)}
         onbrowse={enterCollection}
       />
 

@@ -8,7 +8,7 @@
     readonly phase: CataloguePhase;
     readonly cover: CataloguePhoto | null;
     readonly disabled: boolean;
-    readonly onopen: () => void;
+    readonly onopen: (opener: HTMLElement) => void;
   }
 
   let { phase, cover, disabled, onopen }: Props = $props();
@@ -45,7 +45,7 @@
   type="button"
   aria-label={label}
   {disabled}
-  onclick={onopen}
+  onclick={(event) => onopen(event.currentTarget)}
 >
   <span class="seal__art" aria-hidden="true">
     <span class="seal__window">

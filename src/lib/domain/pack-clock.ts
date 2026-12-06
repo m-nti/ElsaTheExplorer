@@ -20,6 +20,8 @@ export interface RevealClock {
   readonly settle: readonly number[];
   /** Each camera dolly start, between cards. */
   readonly dolly: readonly number[];
+  /** When the camera reaches each focus frame (0 for the cut frame). */
+  readonly cameraArrival: readonly number[];
   readonly pullbackStart: number;
   readonly pullbackEnd: number;
   readonly tileStart: number;
@@ -67,11 +69,16 @@ export function revealClock(count = 4): RevealClock {
   const tileStart = pullbackStart + TILE_OFFSET * pullback;
   const lastTileSettle = tileStart + (total - 1) * stagger + tile;
   const fullySettled = pullbackEnd + fade;
+  const cameraArrival = [
+    0,
+    ...dolly.map((start) => start + focus),
+  ].slice(0, total);
 
   return {
     enter: enter.map(Math.round),
     settle: settle.map(Math.round),
     dolly: dolly.map(Math.round),
+    cameraArrival: cameraArrival.map(Math.round),
     pullbackStart: Math.round(pullbackStart),
     pullbackEnd: Math.round(pullbackEnd),
     tileStart: Math.round(tileStart),

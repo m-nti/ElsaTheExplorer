@@ -592,6 +592,8 @@ export const contrastPairs: readonly ContrastPair[] = [
   // Focus ring must remain a 3:1 non-text indicator on the room and raised glass.
   { id: "focus-ring-on-bg", fg: palette.accentBright, bg: palette.bg, minimum: 3, role: "border" },
   { id: "focus-ring-on-surface-light", fg: palette.accentBright, bg: palette.surfaceLight, minimum: 3, role: "border" },
+  // The pack card's ring sits on the dialog's raised glass (PackCard.svelte).
+  { id: "pack-focus-ring-on-bg-raised", fg: palette.accent, bg: palette.bgRaised, minimum: 3, role: "border" },
 ] satisfies ContrastPair[];
 
 /**

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  packCardAction,
   packCardLabel,
   revealAnnouncement,
   skipAnnouncement,
@@ -37,6 +38,7 @@ const PACK_KEYS: readonly MessageKey[] = [
   "pack.btn.another",
   "pack.list.aria",
   "pack.card.aria",
+  "pack.card.action",
   "pack.count",
   "pack.card.revealed",
   "pack.skipped",
@@ -46,6 +48,7 @@ const PACK_KEYS: readonly MessageKey[] = [
 ];
 
 it("formats the card label, reveal line, skip line and summary", () => {
+  expect(packCardAction(0, 4, "de")).toBe("Karte 1 öffnen");
   expect(packCardLabel(0, 4, model, "de")).toBe(
     "Karte 1 öffnen: Blickkontakt-Expertin, Holo-Pracht",
   );

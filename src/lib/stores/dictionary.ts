@@ -73,6 +73,7 @@ export type MessageKey =
   | "pack.btn.another"
   | "pack.list.aria"
   | "pack.card.aria"
+  | "pack.card.action"
   | "pack.count"
   | "pack.card.revealed"
   | "pack.skipped"
@@ -143,6 +144,7 @@ const DE: Dictionary = {
   "pack.btn.another": "Noch ein Pack",
   "pack.list.aria": "Die Karten aus diesem Pack",
   "pack.card.aria": "Karte {n} öffnen: {name}, {rarity}",
+  "pack.card.action": "Karte {n} öffnen",
   "pack.count": "{i} von {n}",
   "pack.card.revealed": "Karte {i} von {n}: {name}. {rarity}.",
   "pack.skipped": "{k} von {n} Karten gesammelt.",
@@ -212,6 +214,7 @@ const EN: Dictionary = {
   "pack.btn.another": "Another pack",
   "pack.list.aria": "The cards in this pack",
   "pack.card.aria": "Open card {n}: {name}, {rarity}",
+  "pack.card.action": "Open card {n}",
   "pack.count": "{i} of {n}",
   "pack.card.revealed": "Card {i} of {n}: {name}. {rarity}.",
   "pack.skipped": "{k} of {n} cards collected.",

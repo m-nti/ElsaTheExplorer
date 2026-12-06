@@ -97,6 +97,25 @@ test.describe("axe", () => {
     expect(describeViolations(blockingViolations(report.violations))).toEqual([]);
   });
 
+  test("E-AXE-02: the pack surface has no blocking violation mid-reveal and settled", async ({
+    page,
+  }) => {
+    // This describe runs the suite in reduced motion; the pack's mid-reveal
+    // state only exists at no-preference, so opt this page out before loading.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/?pack=1");
+    await expect(page.locator("dialog[open]")).toBeVisible();
+
+    const midReveal = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(midReveal.violations))).toEqual([]);
+
+    await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+      timeout: 8_000,
+    });
+    const settled = await analyzeA11y(page);
+    expect(describeViolations(blockingViolations(settled.violations))).toEqual([]);
+  });
+
   test("E-AXE-07/08: targets meet 44 px and focus is never obscured", async ({ page }) => {
     await mockCatalogue(page);
     await page.goto("/");

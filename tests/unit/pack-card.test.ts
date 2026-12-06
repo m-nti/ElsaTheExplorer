@@ -9,8 +9,10 @@ it("gives CardFace an element choice and PackCard a real button", () => {
   expect(face).toContain("<svelte:element this={nameAs}");
   expect(card).toContain("<button");
   expect(card).toContain('type="button"');
-  expect(card).toContain("aria-label={packCardLabel(");
-  expect(card).toContain('<CardFace {model} nameAs="span" />');
+  expect(card).toContain("aria-labelledby=");
+  expect(card).toContain("packCardAction(");
+  expect(card).toContain("id={actionId}");
+  expect(card).toContain('<CardFace {model} nameAs="span" compact />');
 });
 
 it("does not let the button box add width around the face", () => {

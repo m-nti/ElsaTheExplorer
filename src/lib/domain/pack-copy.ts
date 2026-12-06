@@ -16,6 +16,13 @@ function position(index: number, count: number): number {
   return Math.min(Math.max(Math.trunc(index) + 1, 1), total);
 }
 
+/** `pack.card.action` — the action half of the pack card's accessible name. */
+export function packCardAction(index: number, count: number, locale: Locale): string {
+  return formatMessage(DICTIONARIES[locale]["pack.card.action"], {
+    n: String(position(index, count)),
+  });
+}
+
 /** `pack.card.aria` — the card button's accessible name. */
 export function packCardLabel(
   index: number,
