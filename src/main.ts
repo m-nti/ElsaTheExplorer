@@ -4,6 +4,7 @@
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
+import { bootPwa } from "$lib/pwa/boot";
 
 const target = document.getElementById("app");
 
@@ -12,5 +13,9 @@ if (!target) {
 }
 
 const app = mount(App, { target });
+
+// After paint: the install listeners attach at boot, the worker registers on
+// idle, and the shell's LCP window carries no service-worker request.
+bootPwa();
 
 export default app;
