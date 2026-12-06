@@ -28,7 +28,10 @@ export interface Catalogue {
   readonly generated: string;
   readonly source: string;
   readonly photos: readonly CataloguePhoto[];
-  /** Entries rejected by the guards below, never half-kept. */
+  /**
+   * Entries rejected by the guards below, plus entries kept on their aliases
+   * after an unsafe `images` block was dropped (ADR-0004 §3.3).
+   */
   readonly dropped: number;
 }
 
@@ -67,8 +70,9 @@ function isSafeTileUrl(value: unknown): value is string {
   if (resolved.origin !== "https://archive.invalid") return false;
 
   // The resolved pathname canonicalizes `..`; the original file is metadata,
-  // never a URL (ADR-0004 §3.2/§3.3).
-  const path = resolved.pathname;
+  // never a URL (ADR-0004 §3.2/§3.3). APC/FTP hosts are case-insensitive, so the
+  // guard matches the path case-insensitively too.
+  const path = resolved.pathname.toLowerCase();
   if (path.startsWith("/photos/") && !path.startsWith("/photos/thumbs/")) return false;
   return true;
 }

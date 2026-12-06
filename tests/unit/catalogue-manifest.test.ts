@@ -88,6 +88,7 @@ describe("normalizeCatalogue", () => {
         photo({ id: "scheme-relative", images: { tile: { webp: "//cdn.example/x.webp" } } }),
         photo({ id: "backslash", images: { tile: { webp: "\\\\cdn.example/x.webp" } } }),
         photo({ id: "leading-space", images: { tile: { webp: " //cdn.example/x.webp" } } }),
+        photo({ id: "upper-original", images: { tile: { webp: "PHOTOS/elsa-original.jpeg" } } }),
         photo({
           id: "bad-webp-good-jpeg",
           images: { tile: { webp: "https://cdn.example/x.webp", jpeg: "photos/thumbs/fx-01.jpg" } },
@@ -112,12 +113,13 @@ describe("normalizeCatalogue", () => {
     expect(catalogue.photos.find((entry) => entry.id === "scheme-relative")?.tile).toBeNull();
     expect(catalogue.photos.find((entry) => entry.id === "backslash")?.tile).toBeNull();
     expect(catalogue.photos.find((entry) => entry.id === "leading-space")?.tile).toBeNull();
+    expect(catalogue.photos.find((entry) => entry.id === "upper-original")?.tile).toBeNull();
     expect(catalogue.photos.find((entry) => entry.id === "bad-webp-good-jpeg")?.tile).toBeNull();
     expect(catalogue.photos.find((entry) => entry.id === "traversal")?.tile).toBeNull();
     expect(catalogue.photos.find((entry) => entry.id === "nested-traversal")?.tile).toBeNull();
     // The whole block is dropped and counted once per entry, even when the entry
     // survives on aliases (ADR-0004 §3.3).
-    expect(catalogue.dropped).toBe(8);
+    expect(catalogue.dropped).toBe(9);
   });
 
   it("defaults name/alt to the id and clamps a focus pair", () => {
