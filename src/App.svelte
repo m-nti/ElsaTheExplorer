@@ -35,18 +35,18 @@
    * pattern; no loader awaits before the shell renders.
    */
   function storedLocale(): Locale | null {
-    return persistence.read("lucky-elsa.lang.v2", (value) => (isLocale(value) ? value : null));
+    return persistence.read("lang", (value) => (isLocale(value) ? value : null));
   }
 
   function storedSound(): boolean | null {
-    return persistence.read("lucky-elsa.sound.v2", (value) =>
+    return persistence.read("sound", (value) =>
       typeof value === "boolean" ? value : null,
     );
   }
 
   function storedSeen(): readonly string[] {
     return (
-      persistence.read("lucky-elsa.seen.v2", (value) =>
+      persistence.read("seen", (value) =>
         Array.isArray(value) && value.every((entry) => typeof entry === "string")
           ? (value as string[])
           : null,
@@ -56,10 +56,10 @@
 
   function storedManifestStamp(): string | null {
     return (
-      persistence.read("lucky-elsa.flags.v1", (value) => {
+      persistence.readFlags((value) => {
         if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
         const stamp = (value as { lastManifestStamp?: unknown }).lastManifestStamp;
-        return typeof stamp === "string" ? { lastManifestStamp: stamp } : {};
+        return typeof stamp === "string" ? { lastManifestStamp: stamp } : null;
       })?.lastManifestStamp ?? null
     );
   }

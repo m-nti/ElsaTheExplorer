@@ -167,7 +167,14 @@ test("P is a no-op while the catalogue is empty", async ({ page }) => {
   });
 
   await page.keyboard.press("p");
-  await page.waitForTimeout(100);
+  // The dispatch is synchronous on keydown; two frames is the condition that
+  // any handler would have run, without a fixed sleep (test-plan §2.2).
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
   await expect.poll(() => page.evaluate(() => window.__pack)).toEqual([]);
 });
 

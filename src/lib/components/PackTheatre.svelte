@@ -51,7 +51,7 @@
   let dialog = $state<HTMLDialogElement | null>(null);
   let stageEl = $state<HTMLElement | null>(null);
   let worldEl = $state<HTMLElement | null>(null);
-  let state = $state<PackState>({ phase: "revealing", focus: 0, revealed: 0 });
+  let reveal = $state<PackState>({ phase: "revealing", focus: 0, revealed: 0 });
   let entering = $state(-1);
   let roving = $state(0);
   let frame = $state<CameraFrame>(OVERVIEW);
@@ -65,10 +65,10 @@
   let lastResult: PackSkipResult = { ids: [], count: 0, skippedMidReveal: false };
 
   const clock = $derived(revealClock(cards.length));
-  const settled = $derived(state.phase === "settled");
+  const settled = $derived(reveal.phase === "settled");
   const counter = $derived(
     i18n.format("pack.count", {
-      i: String(settled ? cards.length : state.focus + 1),
+      i: String(settled ? cards.length : reveal.focus + 1),
       n: String(cards.length),
     }),
   );
@@ -112,8 +112,8 @@
   }
 
   function cellState(index: number): CellState {
-    if (index < state.revealed) return "shown";
-    if (state.phase === "revealing" && index === entering) return "entering";
+    if (index < reveal.revealed) return "shown";
+    if (reveal.phase === "revealing" && index === entering) return "entering";
     return "hidden";
   }
 
@@ -144,13 +144,13 @@
       startLag = 0;
       frame = OVERVIEW;
       cameraMode = "initial";
-      state = initialPackState(cards.length, motion.reduce);
+      reveal = initialPackState(cards.length, motion.reduce);
 
       if (motion.reduce) {
         // The reduced-motion frame is the pull-back's final frame at first
         // paint, not a stripped theatre (ADR-0010 §4, motion-sheet §5).
         flushSync(() => {
-          state = initialPackState(cards.length, true);
+          reveal = initialPackState(cards.length, true);
           roving = 0;
         });
         const ids = cards.map((card) => card.id);
@@ -211,8 +211,8 @@
   function settle(index: number): void {
     const card = cards[index];
     if (!card) return;
-    const next = cardSettled(state, cards.length);
-    state = next;
+    const next = cardSettled(reveal, cards.length);
+    reveal = next;
 
     document.dispatchEvent(
       new CustomEvent("pack:card-landed", {
@@ -249,16 +249,16 @@
 
   function scheduleDolly(): void {
     setTimer(() => {
-      if (state.phase !== "revealing") return;
+      if (reveal.phase !== "revealing") return;
       dolly();
     }, Math.max(0, clock.dolly[0]! - clock.settle[0]! - startLag));
   }
 
   function dolly(): void {
-    const advanced = dollyStarted(state, cards.length);
-    if (advanced.focus === state.focus) return;
+    const advanced = dollyStarted(reveal, cards.length);
+    if (advanced.focus === reveal.focus) return;
     flushSync(() => {
-      state = advanced;
+      reveal = advanced;
       cameraMode = "focus";
       frame = focusFrames[advanced.focus] ?? OVERVIEW;
     });
@@ -267,7 +267,7 @@
       clock.enter[advanced.focus]! - clock.dolly[advanced.focus - 1]! - startLag,
     );
     setTimer(() => {
-      if (state.phase !== "revealing") return;
+      if (reveal.phase !== "revealing") return;
       flushSync(() => {
         entering = advanced.focus;
       });
@@ -277,8 +277,8 @@
       // interval so a slow frame cannot stretch the 3.2 s gate.
       const interval = clock.dolly[advanced.focus]! - clock.dolly[advanced.focus - 1]!;
       setTimer(() => {
-        if (state.phase !== "revealing") return;
-        if (state.revealed <= state.focus) {
+        if (reveal.phase !== "revealing") return;
+        if (reveal.revealed <= reveal.focus) {
           // The current plate has not landed yet; wait, do not jump it.
           setTimer(() => dolly(), 40);
           return;
@@ -298,9 +298,9 @@
   }
 
   function finish(): void {
-    if (state.phase !== "pulling-back") return;
+    if (reveal.phase !== "pulling-back") return;
     flushSync(() => {
-      state = pullbackEnded(state);
+      reveal = pullbackEnded(reveal);
       cameraMode = "settled";
       roving = 0;
     });
@@ -335,8 +335,8 @@
     const cell = target.closest<HTMLElement>(".pack-stage__cell");
     if (!cell || !worldEl?.contains(cell)) return;
     const index = Number(cell.dataset.index);
-    if (!Number.isInteger(index) || index !== state.revealed) return;
-    if (state.phase !== "revealing") return;
+    if (!Number.isInteger(index) || index !== reveal.revealed) return;
+    if (reveal.phase !== "revealing") return;
     settle(index);
   }
 
@@ -347,9 +347,9 @@
 
   function closeWithResult(): void {
     if (!dialog?.open) return;
-    lastResult = skipPack(state, cards.map((card) => card.id));
+    lastResult = skipPack(reveal, cards.map((card) => card.id));
 
-    if (state.phase === "revealing") {
+    if (reveal.phase === "revealing") {
       // Before the close starts: a 160 ms close cannot outrun a polite write.
       announcer.say(skipAnnouncement(lastResult.count, cards.length, i18n.locale));
       // Ruling 1b: the landed prefix is collected in one batch; the remainder
@@ -386,6 +386,7 @@
   aria-labelledby="pack-title"
   tabindex="-1"
   onclick={handleBackdrop}
+  onkeydown={handleStageKeydown}
 >
   <header class="pack-dialog__head">
     <div class="pack-dialog__heading">
@@ -405,14 +406,13 @@
   <div
     class="pack-stage"
     bind:this={stageEl}
-    data-phase={state.phase}
-    data-focus={state.focus}
-    data-revealed={state.revealed}
+    data-phase={reveal.phase}
+    data-focus={reveal.focus}
+    data-revealed={reveal.revealed}
     data-camera={cameraMode}
     inert={!settled}
     onanimationend={handleAnimationEnd}
     ontransitionend={handleTransitionEnd}
-    onkeydown={handleStageKeydown}
   >
     <span class="pack-stage__pool" aria-hidden="true"></span>
     <p class="pack-stage__count" aria-hidden="true">{counter}</p>
@@ -486,6 +486,11 @@
     color: var(--elsa-colors-ink);
   }
 
+  /* `display: flex` above would otherwise keep the closed dialog in flow. */
+  .pack-dialog:not([open]) {
+    display: none;
+  }
+
   .pack-dialog::backdrop {
     background: var(--elsa-colors-bg);
   }
@@ -539,9 +544,9 @@
 
   .pack-stage {
     position: relative;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     overflow: hidden;
-    height: auto;
+    height: clamp(300px, 56svh, 460px);
     min-height: 0;
     max-height: clamp(300px, 56svh, 460px);
     margin-block: var(--elsa-spacing-3);
@@ -653,6 +658,7 @@
 
   @media (min-width: 761px) {
     .pack-stage {
+      height: clamp(280px, 46svh, 420px);
       max-height: clamp(280px, 46svh, 420px);
     }
 

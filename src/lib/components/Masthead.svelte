@@ -22,7 +22,7 @@
 
   function toggleSound(): void {
     const muted = audio.toggle();
-    persistence.write("lucky-elsa.sound.v2", !muted);
+    persistence.write("sound", !muted);
   }
 </script>
 
