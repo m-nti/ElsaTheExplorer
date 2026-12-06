@@ -219,6 +219,10 @@
    */
   const slice = new URLSearchParams(window.location.search).get("slice") === "1";
   const binderOnly = new URLSearchParams(window.location.search).get("binder") === "fixture";
+  /** The fixture stand-in for #14's arrival set (`?new=elsa-04`, comma-separated). */
+  const newIds: ReadonlySet<string> = new Set(
+    (new URLSearchParams(window.location.search).get("new") ?? "").split(",").filter(Boolean),
+  );
 
   onMount(() => {
     // The QA matrix is not a collection: no total, no deep link, no dialog.
@@ -386,7 +390,7 @@
         />
       {/if}
 
-      <BinderShelf cards={fixtures} seen={collection.seen} onopen={activateCard} />
+      <BinderShelf cards={fixtures} seen={collection.seen} {newIds} onopen={activateCard} />
 
       <CardDialog model={selected} open={selectedId !== null} onclosed={handleClosed} />
     </main>

@@ -9,9 +9,19 @@
     collected: boolean;
     /** Called with the tile's own element so the opener can be restored on close. */
     onactivate: (id: string, origin: HTMLElement) => void;
+    isNew?: boolean;
+    chip?: string | null;
+    frame?: "none" | "gilt" | "chase";
   }
 
-  let { model, collected, onactivate }: Props = $props();
+  let {
+    model,
+    collected,
+    onactivate,
+    isNew = false,
+    chip = null,
+    frame = "none",
+  }: Props = $props();
 
   /** Copy-deck `tile.aria.open*`: the name and the state are both spoken. */
   const label = $derived(
@@ -32,6 +42,10 @@
 <button
   type="button"
   class="tile"
+  class:tile--unseen={!collected}
+  class:tile--gilt={frame === "gilt"}
+  class:tile--chase={frame === "chase"}
+  data-tile
   data-focus-id={model.id}
   aria-label={label}
   onclick={(event) => onactivate(model.id, event.currentTarget)}
@@ -49,7 +63,18 @@
     />
   </span>
   <span class="tile__name">{model.name}</span>
-  <span class="tile__state">{state}</span>
+  <span class="tile__meta">
+    <span class="tile__state">{state}</span>
+    {#if collected}
+      <span class="tile__badge">{i18n.t("tile.badge.location")}</span>
+    {/if}
+    {#if isNew}
+      <span class="tile__new">{i18n.t("tile.badge.new")}</span>
+    {/if}
+  </span>
+  {#if chip !== null}
+    <span class="tile__chip" title={chip}>{chip}</span>
+  {/if}
 </button>
 
 <style>
@@ -69,6 +94,24 @@
   .tile:hover {
     background: var(--elsa-colors-surface-light);
     border-color: var(--elsa-colors-line-strong);
+  }
+
+  .tile--unseen {
+    border-style: dashed;
+  }
+
+  .tile--unseen .tile__photo {
+    filter: grayscale(1);
+  }
+
+  .tile--gilt {
+    border-color: var(--elsa-colors-metal);
+    box-shadow: 0 0 0 var(--elsa-border-widths-hairline) var(--elsa-colors-metal);
+  }
+
+  .tile--chase {
+    border-color: var(--elsa-colors-accent);
+    background: var(--elsa-colors-surface-light);
   }
 
   .tile__window {
@@ -99,5 +142,37 @@
   .tile__state {
     color: var(--elsa-colors-muted);
     font-size: var(--elsa-font-sizes-sm);
+  }
+
+  .tile__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--elsa-spacing-1);
+  }
+
+  .tile__badge,
+  .tile__new {
+    padding: 0 var(--elsa-spacing-1);
+    border: var(--elsa-border-widths-hairline) solid var(--elsa-colors-metal-dark);
+    border-radius: var(--elsa-radii-pill);
+    font-size: var(--elsa-font-sizes-sm);
+  }
+
+  .tile__badge {
+    color: var(--elsa-colors-metal);
+  }
+
+  .tile__new {
+    border-color: var(--elsa-colors-accent);
+    color: var(--elsa-colors-accent);
+  }
+
+  .tile__chip {
+    overflow: hidden;
+    color: var(--elsa-colors-muted);
+    font-size: var(--elsa-font-sizes-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

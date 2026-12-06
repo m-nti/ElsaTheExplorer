@@ -1,22 +1,29 @@
 <script lang="ts">
   import CardTile from "$lib/components/CardTile.svelte";
   import {
+    roomChip,
     roomName,
     roomRowLabel,
+    setChip,
     setProgressLine,
   } from "$lib/domain/collection-copy";
-  import type { BinderCard, RoomProgress } from "$lib/domain/collection-progress";
+  import {
+    roomOf,
+    type BinderCard,
+    type RoomProgress,
+  } from "$lib/domain/collection-progress";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   interface Props {
     readonly room: RoomProgress;
     readonly cards: readonly BinderCard[];
     readonly seen: ReadonlySet<string>;
+    readonly newIds: ReadonlySet<string>;
     readonly framed: boolean;
     readonly onopen: (id: string, origin: HTMLElement) => void;
   }
 
-  let { room, cards, seen, framed, onopen }: Props = $props();
+  let { room, cards, seen, newIds, framed, onopen }: Props = $props();
 
   const titleId = $derived(`shelf-${room.id}`);
   const name = $derived(roomName(room.id, i18n.locale));
@@ -26,6 +33,12 @@
     const ids = new Set(room.members);
     return cards.filter((card) => ids.has(card.id));
   });
+
+  function chipFor(value: string | null | undefined): string | null {
+    const roomId = roomOf(value);
+    if (roomId === "new-acquisitions") return null;
+    return setChip(roomChip(roomId, i18n.locale), i18n.locale);
+  }
 </script>
 
 <section class="shelf" aria-labelledby={titleId}>
@@ -44,7 +57,14 @@
   <ul class="shelf__tiles" aria-label={rowLabel}>
     {#each members as card (card.id)}
       <li class="shelf__item">
-        <CardTile model={card} collected={seen.has(card.id)} onactivate={onopen} />
+        <CardTile
+          model={card}
+          collected={seen.has(card.id)}
+          isNew={newIds.has(card.id)}
+          chip={chipFor(card.set)}
+          frame={framed ? "gilt" : card.chase ? "chase" : "none"}
+          onactivate={onopen}
+        />
       </li>
     {/each}
   </ul>

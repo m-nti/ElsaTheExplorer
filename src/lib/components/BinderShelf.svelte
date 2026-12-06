@@ -5,9 +5,12 @@
   import {
     milestoneLabel,
     overallLine,
+    roomChip,
+    setChip,
   } from "$lib/domain/collection-copy";
   import {
     overallProgress,
+    roomOf,
     roomProgress,
     type BinderCard,
   } from "$lib/domain/collection-progress";
@@ -18,10 +21,11 @@
   interface Props {
     readonly cards: readonly BinderCard[];
     readonly seen: ReadonlySet<string>;
+    readonly newIds: ReadonlySet<string>;
     readonly onopen: (id: string, origin: HTMLElement) => void;
   }
 
-  let { cards, seen, onopen }: Props = $props();
+  let { cards, seen, newIds, onopen }: Props = $props();
 
   /** Flat is the default view (binder §5.1/§6); the choice is session-only. */
   let view = $state<"flat" | "rooms">("flat");
@@ -39,6 +43,12 @@
 
   function setView(next: "flat" | "rooms"): void {
     view = next;
+  }
+
+  function chipFor(value: string | null | undefined): string | null {
+    const roomId = roomOf(value);
+    if (roomId === "new-acquisitions") return null;
+    return setChip(roomChip(roomId, i18n.locale), i18n.locale);
   }
 </script>
 
@@ -80,7 +90,18 @@
     <ul class="collection__grid" aria-label={i18n.t("grid.aria")}>
       {#each cards as card (card.id)}
         <li class="collection__item">
-          <CardTile model={card} collected={seen.has(card.id)} onactivate={onopen} />
+          <CardTile
+            model={card}
+            collected={seen.has(card.id)}
+            isNew={newIds.has(card.id)}
+            chip={chipFor(card.set)}
+            frame={binder.frameUnlocked(roomOf(card.set))
+              ? "gilt"
+              : card.chase
+                ? "chase"
+                : "none"}
+            onactivate={onopen}
+          />
         </li>
       {/each}
     </ul>
@@ -91,6 +112,7 @@
           {room}
           {cards}
           {seen}
+          {newIds}
           framed={binder.frameUnlocked(room.id)}
           {onopen}
         />

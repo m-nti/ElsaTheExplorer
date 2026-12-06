@@ -136,8 +136,7 @@ export function watchImageResponses(page: Page): ImageResponseLog {
   return log;
 }
 
-/** Every rendered picture decoded, then every recorded response inside its rung. */
-export async function expectImagesWithinTileBudget(
+/** Every rendered picture decoded, then every recorded response inside its rung. */export async function expectImagesWithinTileBudget(
   page: Page,
   log: ImageResponseLog,
 ): Promise<void> {
@@ -253,3 +252,20 @@ export async function settleFiniteAnimations(page: Page): Promise<void> {
     )
     .toBe(0);
 }
+
+/**
+ * Seed collection keys, then reload so boot hydration reads them. The default
+ * URL is the binder fixture; the axe scan passes its own `?new=` variant.
+ */
+export async function seedCollection(
+  page: Page,
+  entries: Readonly<Record<string, string>>,
+  url = "/?binder=fixture",
+): Promise<void> {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.evaluate((values) => {
+    for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
+  }, entries);
+  await page.reload({ waitUntil: "domcontentloaded" });
+}
+

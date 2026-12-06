@@ -3,6 +3,7 @@
  * hydration against the four in-repo fixtures.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { seedCollection } from "./support/app";
 
 /** The section opens flat (binder §5.1/§6); room rows are one toggle away. */
 async function showRooms(page: Page): Promise<void> {
@@ -61,4 +62,43 @@ test("the reset control follows the grid in the document (binder §12)", async (
     );
   });
   expect(resetFollowsGrid).toBe(true);
+});
+
+test("an uncollected tile is marked in text and in shape", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  const tile = page.locator('[data-focus-id="elsa-02"]');
+  await expect(tile).toHaveClass(/tile--unseen/);
+  await expect(tile.locator(".tile__state")).toHaveText("noch nicht gesammelt");
+  await expect(tile.locator(".tile__badge")).toHaveCount(0);
+});
+
+test("a collected tile carries the location badge and the state word", async ({ page }) => {
+  await seedCollection(page, { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-02"]}' });
+  const tile = page.locator('[data-focus-id="elsa-02"]');
+  await expect(tile).not.toHaveClass(/tile--unseen/);
+  await expect(tile.locator(".tile__badge")).toHaveText("In der Sammlung");
+  await expect(tile.locator(".tile__state")).toHaveText("gesammelt");
+});
+
+test("a completed room's tiles wear the gilt frame and the note", async ({ page }) => {
+  await seedCollection(page, { "lucky-elsa.seen.v2": '{"v":2,"data":["elsa-02"]}' });
+  await showRooms(page);
+  const row = page.locator("section.shelf", { hasText: "Der Ruhesaal" });
+  await expect(row.locator(".tile--gilt")).toHaveCount(1);
+  await expect(row).toContainText("Der Rahmen leuchtet, als hätte er gewartet!");
+});
+
+test("the chase card wears the glint frame and room cards carry a chip", async ({ page }) => {
+  await page.goto("/?binder=fixture");
+  await expect(page.locator('[data-focus-id="elsa-01"]')).toHaveClass(/tile--chase/);
+  await expect(page.locator('[data-focus-id="elsa-01"] .tile__chip')).toHaveText(
+    "aus: Porträtsaal",
+  );
+  await expect(page.locator('[data-focus-id="elsa-03"] .tile__chip')).toHaveCount(0);
+});
+
+test("a new arrival carries the NEU marker", async ({ page }) => {
+  await page.goto("/?binder=fixture&new=elsa-04");
+  await expect(page.locator('[data-focus-id="elsa-04"] .tile__new')).toHaveText("NEU");
+  await expect(page.locator('[data-focus-id="elsa-03"] .tile__new')).toHaveCount(0);
 });
