@@ -76,7 +76,7 @@ async function expectInsideViewport(page: Page, selector: string): Promise<void>
 test.describe("overflow matrix", () => {
   for (const viewport of VIEWPORTS) {
     test.describe(viewport.row, () => {
-      test.use({ viewport: { width: viewport.width, height: viewport.height } });
+      test.use({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
 
       test("E-OVF-01/02/03/04/07/08: no horizontal overflow, card dialog inside, zones clipped", async ({
         page,

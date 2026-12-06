@@ -17,7 +17,12 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 4 : "100%",
+  // Four workers is the CI shape and the local shape. "100%" spawned a page per
+  // core; the iPhone/WebKit projects then shared a CPU budget that made a 30 s
+  // test timeout a load signal rather than a defect signal (observed on #24's
+  // pre-push run). Determinism over peak parallelism.
+  workers: 4,
+  timeout: 60_000,
   reporter: [
     ["list"],
     ["html", { open: "never", outputFolder: "reports/playwright-html" }],
@@ -34,7 +39,7 @@ export default defineConfig({
     serviceWorkers: "block",
   },
   expect: {
-    timeout: 5_000,
+    timeout: 10_000,
     toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
   },
   webServer: {

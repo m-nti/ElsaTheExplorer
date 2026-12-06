@@ -169,7 +169,7 @@ export async function expectImagesWithinTileBudget(
   await expect
     .poll(() => new Set(log.facts.map((fact) => fact.url)).size, {
       message: "every rendered image URL must have a recorded response",
-      timeout: 5_000,
+      timeout: 10_000,
     })
     .toBeGreaterThanOrEqual(renderedUrls.length);
 
@@ -249,7 +249,7 @@ export async function settleFiniteAnimations(page: Page): Promise<void> {
               );
             }).length,
         ),
-      { message: "finite animations must settle", timeout: 5_000 },
+      { message: "finite animations must settle", timeout: 10_000 },
     )
     .toBe(0);
 }
