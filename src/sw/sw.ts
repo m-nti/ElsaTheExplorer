@@ -15,7 +15,9 @@ import { setCacheNameDetails } from "workbox-core";
 import { precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
 import { pickStrategy } from "$lib/pwa/cachePolicy";
 import { CACHE_PREFIX, COLLECTION_CACHE, PRECACHE_PREFIX, dataCacheNames } from "$lib/pwa/schema";
+import { createCacheIndex } from "./cacheIndex";
 import { handleCatalogue, handleStaticManifest, type WorkerFetchEvent } from "./catalogue";
+import { handleDerivative } from "./derivatives";
 
 interface LifecycleEvent extends Event {
   waitUntil(promise: Promise<unknown>): void;
@@ -84,6 +86,12 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
 
   const strategy = pickStrategy(event.request.url, event.request.mode, true, url.origin);
+  if (strategy.kind === "derivative") {
+    event.respondWith(
+      handleDerivative(event, { caches, index: createCacheIndex() }),
+    );
+    return;
+  }
   if (strategy.kind === "network-first") {
     event.respondWith(handleCatalogue(event, { cacheName: COLLECTION_CACHE }));
     return;

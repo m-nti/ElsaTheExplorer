@@ -99,6 +99,14 @@ export function isDerivativeUrl(url: string, origin?: string): boolean {
   return renditionOf(parsed) !== null;
 }
 
+/** The pool a derivative URL belongs to, or `null` for anything else. */
+export function poolForUrl(url: string): PoolName | null {
+  const parsed = parseUrl(url);
+  if (parsed === null || hasNeverCachedQuery(parsed)) return null;
+  const rendition = renditionOf(parsed);
+  return rendition === null ? null : poolFor(rendition);
+}
+
 function headerValue(headers: Readonly<Record<string, string>> | undefined, name: string): string | undefined {
   if (headers === undefined) return undefined;
   const wanted = name.toLowerCase();

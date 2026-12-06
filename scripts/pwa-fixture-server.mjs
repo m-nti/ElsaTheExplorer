@@ -6,13 +6,14 @@
  * It serves a real built app, not a mock: build A and build B are produced by
  * the same `vite build` with different `ELSA_BUILD_HASH` values, so an update
  * is a real service-worker update on the same origin and scope. Builds are
- * git-ignored output, produced lazily; `--refresh` rebuilds them.
+ * git-ignored output, rebuilt on every server start so a stale worker can never
+ * answer a green suite.
  *
- * Usage: node scripts/pwa-fixture-server.mjs [--port 4180] [--builds <dir>] [--refresh]
+ * Usage: node scripts/pwa-fixture-server.mjs [--port 4180] [--builds <dir>]
  */
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,7 +32,6 @@ if (!Number.isInteger(port) || port < 0 || port > 65_535) {
   process.exit(1);
 }
 const buildsDir = resolve(flag("--builds") ?? join(ROOT, "tests/fixtures/builds"));
-const refresh = args.includes("--refresh");
 
 const BUILDS = { a: "fixture-a", b: "fixture-b", c: "fixture-c" };
 const state = {
@@ -67,11 +67,10 @@ function buildDir(name) {
 
 function ensureBuild(name) {
   const dir = buildDir(name);
-  const marker = join(dir, ".build-hash");
-  if (!refresh && existsSync(join(dir, "index.html")) && existsSync(join(dir, "sw.js"))) {
-    return dir;
-  }
 
+  // Always rebuild: a stale fixture build would serve yesterday's worker and
+  // make a green suite meaningless. A build is ~2 s and the directory is cached
+  // by the filesystem for a re-read of the same source.
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   console.log(`pwa-fixture: building ${name} (${BUILDS[name]}) …`);
@@ -88,8 +87,6 @@ function ensureBuild(name) {
     console.error(`pwa-fixture: build ${name} failed`);
     process.exit(1);
   }
-  // A marker keeps the cache self-describing across a hash change.
-  writeFileSync(marker, BUILDS[name]);
   return dir;
 }
 
@@ -214,6 +211,14 @@ function route(request, response, url, dir) {
       const inner = new URL(target, "http://fixture.local");
       route(request, response, inner, dir);
     }, ms);
+    return;
+  }
+  if (pathname === "/photos.json") {
+    const body = manifestBody();
+    response.statusCode = 200;
+    response.setHeader("Content-Type", "application/json");
+    response.setHeader("Cache-Control", "no-cache");
+    response.end(body);
     return;
   }
   if (pathname === "/photos.php") {
