@@ -6,7 +6,7 @@
  * Every draw is seeded, so a failure prints a replayable seed.
  */
 import { describe, expect, it } from "vitest";
-import { drawPack } from "$lib/domain/pack";
+import { drawPack, PACK_SIZE } from "$lib/domain/pack";
 import { mulberry32, photoFixture, seenFirst } from "./support/rng";
 
 const EIGHT = photoFixture(8);
@@ -161,12 +161,73 @@ describe("drawPack laps and determinism", () => {
     expect(orders.size).toBeGreaterThan(1);
   });
 
-  it("stays linear-ish: 500 photos × 200 draws under 250 ms (U-PACK-14)", () => {
-    const photos = photoFixture(500);
-    const started = performance.now();
-    for (let seed = 0; seed < 200; seed += 1) {
-      drawPack(photos, new Set(), { rng: mulberry32(seed) });
+  it("keeps the rng call count bounded per draw, independent of catalogue size (U-PACK-14)", () => {
+    // Wall-clock is host-dependent and made this case flaky; the property that
+    // matters is structural: drawing four cards from four must take the same
+    // bounded number of rng calls as drawing four from 500 — no scan-and-draw
+    // loop that grows with the catalogue.
+    function callsFor(count: number): number {
+      const photos = photoFixture(count, () => "common");
+      let calls = 0;
+      const rng = mulberry32(7);
+      drawPack(photos, new Set(), {
+        rng: () => {
+          calls += 1;
+          return rng();
+        },
+      });
+      return calls;
     }
-    expect(performance.now() - started).toBeLessThan(250);
+
+    const small = callsFor(8);
+    const large = callsFor(500);
+    expect(small).toBeLessThanOrEqual(2 * PACK_SIZE + 1);
+    expect(large).toBe(small);
+  });
+});
+
+describe("drawPack hostile inputs", () => {
+  it("treats a non-finite rng value as 0 instead of producing an out-of-range slot", () => {
+    const nonFinite = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (const value of nonFinite) {
+      const result = drawPack(EIGHT, new Set(), { rng: () => value });
+      const drawn = ids(result.slots);
+      expect(drawn, String(value)).toHaveLength(PACK_SIZE);
+      expect(new Set(drawn).size, String(value)).toBe(drawn.length);
+    }
+  });
+
+  it("dedupes a manifest that repeats an id, keeping the first record", () => {
+    const repeated = [
+      { id: "elsa-01", rarityOverride: "common" as const },
+      { id: "elsa-01", rarityOverride: "holo" as const },
+      ...photoFixture(4).map((photo) => ({ ...photo })),
+    ];
+
+    const result = drawPack(repeated, new Set(), { rng: mulberry32(3) });
+    const drawn = ids(result.slots);
+    expect(drawn).toHaveLength(PACK_SIZE);
+    expect(new Set(drawn).size).toBe(PACK_SIZE);
+  });
+
+  it("ignores seen ids that are no longer in the manifest (a pruned photo)", () => {
+    const photos = photoFixture(8);
+    const seen = new Set([...seenFirst(photos, 3), "elsa-99", "elsa-98"]);
+
+    const result = drawPack(photos, seen, { rng: mulberry32(4) });
+    expect(result.slots, "stray ids must not shrink the pack").toHaveLength(PACK_SIZE);
+    expect(result.lapComplete, "five unseen photos is not the boundary").toBe(false);
+    for (const id of ids(result.slots)) {
+      expect(seenFirst(photos, 3).has(id), `${id} is a real seen id`).toBe(false);
+    }
+  });
+
+  it("draws a valid pack when the caller injects no rng (production default)", () => {
+    const drawn = ids(drawPack(EIGHT, new Set()).slots);
+    expect(drawn).toHaveLength(PACK_SIZE);
+    expect(new Set(drawn).size).toBe(PACK_SIZE);
+    for (const id of drawn) {
+      expect(EIGHT.some((photo) => photo.id === id), `${id} is in the manifest`).toBe(true);
+    }
   });
 });

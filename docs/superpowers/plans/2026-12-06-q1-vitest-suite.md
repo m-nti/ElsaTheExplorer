@@ -14,7 +14,7 @@
 
 - Pack size is exactly **4** (or every photo when the catalogue is smaller) — `design/ux/pack-opening.md`, copy deck §0.3.
 - No duplicate photo inside one pack; unseen-first; every photo once per lap; lap flag edge-triggered.
-- Rarity is derived from the photo id (`fnv1a(id#rarity) % 100`; rare ≥ 64, holo ≥ 88) or a valid `rarityOverride`; it is never copied into a pack slot.
+- Rarity is derived from the photo id (`fnv1a(id#rarity) % 100`; rare ≥ 64, holo ≥ 88) or a valid `rarityOverride`; it is never copied into a pack slot. FNV-1a replaces v1's djb2 and therefore changes some tiers — recorded in ADR-0004 A-2.
 - Promotion is a pack-scoped `promoted: true` boolean; at most one per pack; only when every drawn card is intrinsically common; presentation rarity is holo.
 - Reveal order is ascending presented rarity with the holo/rare climax in slot 3 or 4, never slot 1; ties resolve by the injected rng.
 - Every random draw takes an injected `rng` — no unseeded randomness, no wall clock.
@@ -50,7 +50,7 @@
     readonly slots: readonly PackSlot[];
     readonly lap: number;
     readonly lapComplete: boolean;
-    /** Pre-order slot index that was promoted, or null. Exposed for U-PROMO-06. */
+    /** Index into `slots` of the promoted card, or null. */
     readonly promotionSlot: number | null;
   }
   export function drawPack(
@@ -91,7 +91,7 @@
 - Consumes: `PackSlot` from `$lib/domain/pack`.
 
 - [ ] **Step 1: Write the failing rarity tests** covering U-RAR-01…17's named cases: pure id+override; 10,000 calls and a module reload agree; roll 63/64/87/88/99; overrides for all three tiers; invalid/empty/null override falls back; presented cases; defensive rare promotion; the binder invariant over every pack draw; no promotion survives `packs.clear()` (binder view ignores slots); frozen record; unchanged photo snapshot after 1,000 draws; slot keys exactly `photoId`/`promoted`; `packCardView` resolves by id; every tier reachable.
-- [ ] **Step 2: Write the failing promotion/reveal tests** covering U-PROMO-01…10: exactly one promotion when all common; none when a rare/holo is present; never >1; intrinsic unchanged; one-card common promotes; 10,000-draw uniform slot distribution; ascending presented-rarity order with the climax in slot 3/4 and never slot 1; two non-commons with the higher last; deterministic tie; permutation preserved.
+- [ ] **Step 2: Write the failing promotion/reveal tests** covering U-PROMO-01…10: exactly one promotion when all common; none when a rare/holo is present; never >1; intrinsic unchanged; one-card common promotes; 10,000-draw uniform promotion across the drawn cards; `promotionSlot` indexes the settled pack; ascending presented-rarity order with the climax in slot 3/4 and never slot 1; two non-commons with the higher last; deterministic tie; permutation preserved.
 - [ ] **Step 3: Run both files** — expected FAIL: `intrinsicRarity` is not exported.
 - [ ] **Step 4: Implement rarity and card views.**
 - [ ] **Step 5: Run the two files plus `pack.draw.test.ts`** — expect PASS.

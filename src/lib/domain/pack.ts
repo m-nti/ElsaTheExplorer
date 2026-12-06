@@ -26,7 +26,7 @@ export interface DrawResult {
   readonly lap: number;
   /** True only on the draw that consumes the last unseen photo. */
   readonly lapComplete: boolean;
-  /** Pre-order slot index that was promoted, or null. */
+  /** Index into `slots` of the promoted card, or null. */
   readonly promotionSlot: number | null;
 }
 
@@ -56,6 +56,10 @@ function sample<T>(pool: readonly T[], count: number, rng: () => number): T[] {
     const swap = index + offset;
     const current = copy[index];
     const other = copy[swap];
+    // `unit` is clamped below 1, so `offset <= copy.length - index - 1` and both
+    // indices are in range. The guard exists only because
+    // `noUncheckedIndexedAccess` types every read as possibly missing.
+    /* v8 ignore next -- unreachable: unit() < 1 and index < take <= copy.length */
     if (current === undefined || other === undefined) continue;
     copy[index] = other;
     copy[swap] = current;
@@ -83,6 +87,9 @@ export function drawPack(
     options.lap !== undefined && Number.isInteger(options.lap) && options.lap >= 1
       ? options.lap
       : 1;
+  // Resolve the default once: the production caller injects nothing, tests
+  // always inject. One fallback branch, exercised by the public default.
+  const rng = options.rng ?? Math.random;
   const catalogue = uniquePhotos(photos);
   if (catalogue.length === 0) {
     return { slots: [], lap, lapComplete: false, promotionSlot: null };
@@ -94,36 +101,40 @@ export function drawPack(
 
   const size = Math.min(PACK_SIZE, catalogue.length);
   const unseen = catalogue.filter((photo) => !seen.has(photo.id));
-  const chosen = sample(unseen, Math.min(unseen.length, size), options.rng ?? Math.random);
+  const chosen = sample(unseen, Math.min(unseen.length, size), rng);
 
   if (chosen.length < size) {
     const chosenIds = new Set(chosen.map((photo) => photo.id));
     const fillers = catalogue.filter((photo) => seen.has(photo.id) && !chosenIds.has(photo.id));
-    chosen.push(...sample(fillers, size - chosen.length, options.rng ?? Math.random));
+    chosen.push(...sample(fillers, size - chosen.length, rng));
   }
 
   const allCommon = chosen.every((photo) => intrinsicRarity(photo) === "common");
   const promoteIndex = allCommon && chosen.length > 0
-    ? Math.floor(unit(options.rng ?? Math.random) * chosen.length)
+    ? Math.floor(unit(rng) * chosen.length)
     : null;
 
-  const byId = new Map(catalogue.map((photo) => [photo.id, photo] as const));
   const decorated = chosen.map((photo, index) => {
     const slot: PackSlot = { photoId: photo.id, promoted: index === promoteIndex };
-    const resolved = byId.get(photo.id) ?? photo;
     return {
       slot,
-      rank: RARITY_RANK[presentedRarity(resolved, slot)],
-      tie: unit(options.rng ?? Math.random),
+      rank: RARITY_RANK[presentedRarity(photo, slot)],
+      tie: unit(rng),
     };
   });
 
   decorated.sort((left, right) => left.rank - right.rank || left.tie - right.tie);
 
+  const slots = decorated.map((entry) => entry.slot);
+  // The field is an index into `slots`, so it is resolved after the sort: the
+  // promoted card always sorts last when it is the only holo.
+  const promotionSlot =
+    promoteIndex === null ? null : slots.findIndex((slot) => slot.promoted);
+
   return {
-    slots: decorated.map((entry) => entry.slot),
+    slots,
     lap,
     lapComplete: unseen.length > 0 && unseen.length <= size,
-    promotionSlot: promoteIndex,
+    promotionSlot,
   };
 }

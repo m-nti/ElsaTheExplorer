@@ -97,19 +97,35 @@ describe("presentedRarity is pack-scoped (U-RAR-06…09)", () => {
 });
 
 describe("the binder never sees a pack promotion (U-RAR-10…15)", () => {
-  it("keeps binderCardView(photo).rarity === intrinsicRarity(photo) for every drawn photo (U-RAR-10)", () => {
+  it("keeps a promoted common card common in the binder while the pack shows holo (U-RAR-10)", () => {
     const photos = photoFixture(12);
+    let sawPromotion = false;
+
     for (let seed = 0; seed < 200; seed += 1) {
       const result = drawPack(photos, seenFirst(photos, 4), { rng: mulberry32(seed) });
-      for (const slot of result.slots) {
+      for (const [index, slot] of result.slots.entries()) {
         const photo = photos.find((candidate) => candidate.id === slot.photoId);
         expect(photo, `seed ${seed}: ${slot.photoId}`).toBeDefined();
         if (photo === undefined) continue;
-        expect(binderCardView(photo).rarity, `seed ${seed}: ${slot.photoId}`).toBe(
-          intrinsicRarity(photo),
-        );
+
+        const binder = binderCardView(photo);
+        expect(binder.photoId, `seed ${seed}`).toBe(slot.photoId);
+        expect(Object.keys(binder).sort(), `seed ${seed}`).toEqual(["photoId", "rarity"]);
+
+        if (slot.promoted) {
+          sawPromotion = true;
+          // The promotion exists only on the slot: the binder still reports the
+          // photo's intrinsic tier, the pack view reports holo.
+          expect(binder.rarity, `seed ${seed}: promotion leaked into the binder`).not.toBe("holo");
+          expect(binder.rarity).toBe(intrinsicRarity(photo));
+          expect(packCardView(slot, index, photos)?.rarity).toBe("holo");
+        } else {
+          expect(binder.rarity, `seed ${seed}`).toBe(packCardView(slot, index, photos)?.rarity);
+        }
       }
     }
+
+    expect(sawPromotion, "the sample must include a promoted pack").toBe(true);
   });
 
   it("does not let promotion survive packs.clear(): the binder ignores every slot (U-RAR-11)", () => {
@@ -154,6 +170,12 @@ describe("the binder never sees a pack promotion (U-RAR-10…15)", () => {
       expect(view?.rarity).toBe(photo ? presentedRarity(photo, slot) : undefined);
       expect(view && Object.keys(view).sort()).toEqual(["index", "photoId", "rarity"]);
     }
+  });
+
+  it("returns null for a slot whose photo is no longer in the collection (U-RAR-15)", () => {
+    const photos = photoFixture(4);
+    const view = packCardView({ photoId: "elsa-99", promoted: false }, 0, photos);
+    expect(view).toBeNull();
   });
 });
 

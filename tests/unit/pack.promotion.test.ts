@@ -65,25 +65,52 @@ describe("promotion rule (U-PROMO-01…05)", () => {
   });
 });
 
-describe("promotion choice and reveal order (U-PROMO-06…10)", () => {
-  it("chooses the promoted draw slot uniformly across 10,000 seeded draws (U-PROMO-06)", () => {
-    const counts = [0, 0, 0, 0];
+describe("promotion choice and reveal order (U-PROMO-06…11)", () => {
+  it("chooses the promoted card uniformly across 10,000 seeded draws (U-PROMO-06)", () => {
+    // The settled pack always puts the promotion last, so positional uniformity
+    // is unobservable; which *card* gets the foil is the uniform choice.
+    const photos = photoFixture(8, () => "common");
+    const counts = new Map<string, number>(photos.map((photo) => [photo.id, 0]));
+
     for (let seed = 0; seed < 10_000; seed += 1) {
-      const slot = drawPack(photoFixture(8, () => "common"), new Set(), {
-        rng: mulberry32(seed),
-      }).promotionSlot;
-      if (slot === null) throw new Error(`seed ${seed}: no promotion`);
-      counts[slot] = (counts[slot] ?? 0) + 1;
+      const result = drawPack(photos, new Set(), { rng: mulberry32(seed) });
+      const promoted = result.slots.filter((slot) => slot.promoted);
+      expect(promoted, `seed ${seed}`).toHaveLength(1);
+      const id = promoted[0]?.photoId;
+      if (id === undefined) throw new Error(`seed ${seed}: promoted slot has no id`);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
 
-    for (const count of counts) expect(count).toBeGreaterThan(2_300);
-    for (const count of counts) expect(count).toBeLessThan(2_700);
+    // 4 of 8 cards are drawn, then 1 of those 4 is promoted: each photo's
+    // expected count is 10,000 × 1/8 = 1,250.
+    for (const [id, count] of counts) {
+      expect(count, id).toBeGreaterThan(1_050);
+      expect(count, id).toBeLessThan(1_450);
+    }
+  });
+
+  it("reports promotionSlot as an index into the settled slots (U-PROMO-11)", () => {
+    for (let seed = 0; seed < 500; seed += 1) {
+      const result = drawPack(ALL_COMMON, new Set(), { rng: mulberry32(seed) });
+      const { promotionSlot } = result;
+      expect(promotionSlot, `seed ${seed}`).not.toBeNull();
+      if (promotionSlot === null) continue;
+      expect(result.slots[promotionSlot]?.promoted, `seed ${seed}: slot ${promotionSlot}`).toBe(
+        true,
+      );
+    }
+
+    const seeded = drawPack(ALL_COMMON, new Set(), { rng: mulberry32(5) });
+    expect(seeded.slots[3]?.promoted).toBe(true);
+    expect(seeded.promotionSlot).toBe(3);
   });
 
   it("sorts ascending by presented rarity, so the shine is last and slot 1 is never it (U-PROMO-07)", () => {
     const promoted = drawPack(ALL_COMMON, new Set(), { rng: mulberry32(5) });
     expect(promoted.slots[3]?.promoted).toBe(true);
     expect(promoted.slots[0]?.promoted).toBe(false);
+    expect(promoted.promotionSlot).toBe(3);
+    expect(promoted.slots[promoted.promotionSlot ?? -1]?.promoted).toBe(true);
 
     const oneRare = photoFixture(4, (index) => (index === 3 ? "rare" : "common"));
     const rareDraw = drawPack(oneRare, new Set(), { rng: mulberry32(5) });
