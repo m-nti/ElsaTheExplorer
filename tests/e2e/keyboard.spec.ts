@@ -40,9 +40,17 @@ test.beforeEach(async ({ page }) => {
   await mockCatalogue(page);
 });
 test.describe("keyboard-only", () => {
+  // Safari (desktop and iOS) omits links from the Tab order unless the user turns
+  // on "Keyboard navigation"; Chromium tabs every focusable element. The two
+  // document-order cases below assert Chromium's contract — the same reason the
+  // axe Tab walk is Chromium-only. The ring/dialog cases still run everywhere.
+  const safariTabOrder = "WebKit omits links from the Tab order by default";
+
   test("E-KBD-05: the skip link is first, then the masthead, CTA, hall link, seal and reset", async ({
     page,
+    browserName,
   }) => {
+    test.skip(browserName === "webkit", safariTabOrder);
     await page.goto("/");
 
     // B3 tab order (stage-landing §12): skip link → wordmark → nav → DE → EN →
@@ -147,7 +155,8 @@ test.describe("keyboard-only", () => {
     expect(await page.evaluate(() => localStorage.getItem("lucky-elsa.seen.v2"))).toBe("seeded");
   });
 
-  test("E-KBD-10: the shipped journey completes without a pointer", async ({ page }) => {
+  test("E-KBD-10: the shipped journey completes without a pointer", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", safariTabOrder);
     await page.goto("/");
 
     // Wait for the shell to commit before the first Tab: a key pressed against

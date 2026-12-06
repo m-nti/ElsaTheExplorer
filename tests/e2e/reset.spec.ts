@@ -149,6 +149,10 @@ test("E-KBD-07: the cycle stays inside the dialog and no page control is reachab
 test("E-RST-05/E-RST-06/E-FOC-11: confirm clears every lucky key, keeps strangers, announces once", async ({
   page,
 }) => {
+  // Let B3's boot announcement land before we count reset writes.
+  await expect(page.locator("#catalogue-label")).toHaveText(
+    /gesammelt\.|Leer, aber bereit|Die Sammlung kommt gleich wieder\./,
+  );
   await page.evaluate(() => {
     const region = document.getElementById("live-status");
     if (region === null) throw new Error("#live-status is missing");

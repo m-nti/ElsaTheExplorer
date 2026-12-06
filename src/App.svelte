@@ -299,7 +299,7 @@
   function activateCard(id: string, origin: HTMLElement): void {
     focusReturn.capture("card", origin);
     const isNew = collection.markSeen(id);
-    if (isNew && catalogue.newCount > 0) catalogue.clearZuwachs();
+    if (isNew) catalogue.clearZuwachs();
     selectedId = id;
     history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
   }
