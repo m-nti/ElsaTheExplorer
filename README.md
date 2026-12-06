@@ -10,7 +10,7 @@ German first; English one tap away. No accounts, no analytics, no third-party re
 
 - Four cards to a pack. None repeats inside it, and at least one shines.
 - German speaks to the visitor as *du*. English keeps the same warmth and wink.
-- **No water.** Elsa hates it: no wet-dog, rain, mud or bathing content, and no water jokes. The sixth room is **Der Abfahrtsaal / The Departure Hall**.
+- **No water.** Elsa hates it: no water-themed cards, copy or jokes. The sixth room is **Der Abfahrtsaal / The Departure Hall**.
 - We take the plaques, editions and rooms entirely seriously. Elsa does not, but she allows it.
 - No marketing voice, no gift framing, no invented measurements, no gambling.
 
