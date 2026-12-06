@@ -188,3 +188,15 @@ export const DICTIONARIES: Readonly<Record<Locale, Dictionary>> = { de: DE, en: 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
+
+/**
+ * Placeholder substitution for a single string. Named placeholders only; an
+ * unknown placeholder is left raw rather than replaced with "undefined", so a
+ * missing variable is visible in development and harmless in production.
+ */
+export function formatMessage(
+  template: string,
+  values: Readonly<Record<string, string>>,
+): string {
+  return template.replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
+}

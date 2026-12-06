@@ -64,3 +64,33 @@ test("an unknown deep link opens no dialog and leaves the URL alone", async ({ p
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get("photo")).toBe("missing");
 });
+
+test("E-FOC-15: the dialog takes focus itself, and restore beats the next painted frame", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator('[data-focus-id="elsa-02"]').click();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+
+  // Shipped invariant: opening focus lands on the dialog element, never chasing
+  // its content. E-FOC-14's own criterion (step to the next card, then assert the
+  // dialog still holds focus) needs the detail stepper, which does not ship (#17),
+  // so that row is reported blocked rather than claimed from this assertion.
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("DIALOG");
+
+  await page.getByRole("button", { name: "Diese Karte schließen" }).click();
+
+  // E-FOC-15: the restore runs in a microtask after the native close reset, so
+  // the first painted frame already shows the opener. `<body>` here would be the
+  // one-frame flash ADR-0010 §3 exists to prevent.
+  const atNextFrame = await page.evaluate(
+    () =>
+      new Promise<string | null>((resolve) => {
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) resolve("body");
+          else resolve(document.activeElement?.getAttribute("data-focus-id") ?? "other");
+        });
+      }),
+  );
+  expect(atNextFrame).toBe("elsa-02");
+});

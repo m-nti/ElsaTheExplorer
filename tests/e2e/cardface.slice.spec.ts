@@ -465,7 +465,20 @@ test.describe("reduced motion (E-RM-03, E-RM-08)", () => {
       });
 
     const first = await sample();
-    await page.waitForTimeout(500);
+    // 30 frames is the deterministic form of the old 500 ms sample: no wall
+    // clock, and it still spans the period a tilt transition would run in.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          let frames = 0;
+          const tick = (): void => {
+            frames += 1;
+            if (frames >= 30) resolve();
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
     const second = await sample();
 
     expect(first.transform).toBe("none");

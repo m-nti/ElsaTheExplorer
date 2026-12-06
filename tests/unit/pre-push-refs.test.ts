@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { findPosixShell, gitEnv, makeRepo, samePath } from "./support/git-fixture";
+import { HOOK_TEST_TIMEOUT_MS, findPosixShell, gitEnv, makeRepo, samePath } from "./support/git-fixture";
 
 /** MSYS `sh` takes a forward-slash path; a POSIX host sees no change. */
 const script = fileURLToPath(new URL("../../scripts/pre-push-refs.sh", import.meta.url)).replaceAll("\\", "/");
@@ -14,10 +14,13 @@ const shell = findPosixShell();
 const shellReason = shell === null ? "no POSIX shell (sh or bash) on this host" : null;
 if (shellReason !== null) console.warn(`[pre-push-refs] five hook tests skipped — ${shellReason}`);
 /** Skip with a named reason instead of spawning a command that cannot exist here. */
-const hookIt: typeof it =
-  shell === null
-    ? ((title: string, _fn: () => void) => it.skip(`${title} — skipped: ${shellReason}`, () => {})) as typeof it
-    : it;
+const hookIt = (title: string, fn: () => void, timeout = HOOK_TEST_TIMEOUT_MS): void => {
+  if (shell === null) {
+    it.skip(`${title} — skipped: ${shellReason}`, () => {});
+    return;
+  }
+  it(title, fn, timeout);
+};
 
 function repo() {
   const { dir, git } = makeRepo("prepush-");

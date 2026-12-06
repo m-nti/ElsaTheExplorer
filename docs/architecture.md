@@ -20,7 +20,7 @@
 | Svelte 5 runes in `.svelte.ts` modules | MEDIUM | Established, documented pattern (`$state`, `$derived`, `$effect` in class-based shared stores). All pinned versions verified compatible together on 2026-11-22. No SvelteKit: runes work in plain Vite without kit-specific setup. |
 | Vite 8 (new major) + vite-plugin-svelte 7 | LOW | Both verified by npm resolution on 2026-11-22. Plain-Vite app (no SSR, no kit) avoids the known SvelteKit↔TS7 peer-range issue (`sveltejs/kit#17537`), which does not apply here. |
 | IONOS shared hosting + PHP | LOW→MEDIUM | PHP 8.6 proven for the manifest; it now also renders fixed renditions, so encoder availability becomes load-bearing. |
-| IONOS GD / WebP / AVIF + PHP memory limit | **HOST-VERIFIED-PENDING** | Webspace limits are not knowable from the repo: which GD builds exist (`imagewebp`, `imageavif`), `memory_limit`, max execution time, whether a directory above the webroot is writable for the derivative cache, and whether `.htaccess` can deny `/photos/<file>`. Verified on deploy (PRD R9); every capability has a documented fallback — no WebP/AVIF → JPEG only, no writable outer dir → `photos/.cache/` + deny, low memory → lower pixel ceiling (`413` above it). |
+| IONOS GD / WebP / AVIF + PHP memory limit | **VERIFIED 2026-12-06** | Webspace limits are not knowable from the repo: which GD builds exist (`imagewebp`, `imageavif`), `memory_limit`, max execution time, whether a directory above the webroot is writable for the derivative cache, and whether `.htaccess` can deny `/photos/<file>`. Verified 2026-12-06 (`docs/audits/ionos-host-verification.md`); every capability has a documented fallback — no WebP/AVIF → JPEG only, no writable outer dir → `photos/.cache/` + deny, low memory → lower pixel ceiling (`413` above it). |
 | Panda CSS 2.0 × Vite 8 / TS 7 (styling engine) | MEDIUM | Panel-verified 2026-11-22: Panda 2.0 (released 2026-09-29) runs a Rust engine (NAPI `@pandacss/compiler`), reads `.svelte` files natively, is ESM-only; TS 7.1 beta restored the compiler API with Svelte/Vue content mappers, so `svelte-check --tsgo` has a supported forward path. Accepted with the spike ladder in ADR-0002; fallback = dependency-free typed-token codegen via a mechanical transform of Panda's already-plain CSS custom properties output. |
 | WebAudio, HEIC-in-browser | LOW | Carried over from v1 patterns; heic2any stays self-hosted and lazily loaded (PRD F22b, R7). |
 | Service-worker lifecycle | **HIGH → mitigated** | Install/activate/waiting semantics are specified in ADR-0009 §6, not left to the default plugin behaviour: no `skipWaiting` on install, no auto-reload, prompt-gated update, `clients.claim()` at activation only. `vite-plugin-pwa` is used for precache and manifest emission only. Every rule has a Playwright test against a two-build swap server. |
@@ -444,7 +444,7 @@ thumbnails … dev/QA only" line still needs its one-line sync (Open Questions, 
    itself `302`s to `?download=`) — never a file.
 4. Residual exposure: direct static URLs (`/photos/<file>`) bypass PHP entirely. Deny them
    via `.htaccess` `<FilesMatch>` and/or keep the photo store above the webroot where the
-   host allows — **HOST-VERIFIED-PENDING**.
+   host allows - verified 2026-12-06 (`docs/audits/ionos-host-verification.md`); the `.htaccess` deny is not live (#129).
 
 #### Error taxonomy (image endpoints)
 
@@ -469,7 +469,8 @@ rejected without ever becoming a 240 MB GD bitmap:
 - compressed file ≤ **20 MiB** (configured constant) → else `413`
 - **≤ 32 MP acceptance** and either edge ≤ **8000 px** → else `413`
 - decode-memory guard: need ≈ `w × h × 4 × (3.2 oriented | 2.2 unrotated)`; if that exceeds
-  **70 % of a 512 MiB `memory_limit`** → `413` (or Imagick when the source is between the
+  **70 % of a fixed 512 MiB working budget** — not a fraction of `memory_limit`, which is
+  `-1` on IONOS — → `413` (or Imagick when the source is between the
   **28.5 MP GD rendering ceiling** and the 32 MP acceptance cap) instead of a fatal error
   mid-response; the computed `gd_max_pixels` is published by `?capabilities=1`
 - `GET`/`HEAD` only; `HEAD` returns the same headers with a zero-length body
@@ -947,13 +948,14 @@ no kit needed).
 **Vitest 5 — domain layer (pure, fast, no DOM).** The pack rules live in `pack.ts`
 / `rarity.ts` precisely so this suite never touches a browser:
 
-- `drawPack`: always 5 (or all photos if fewer, F1); no repeat within a pack (F5);
+- `drawPack`: always four (or all photos if fewer, F1); no repeat within a pack (F5);
   unseen-first, whole-cycle fairness incl. restart announcement flag (F6);
   ≥ 1 rare-or-holo per pack — via intrinsic rarity or exactly one promotion (F4).
 - `intrinsicRarity`: deterministic per id across reloads/other packs (F3, M3) —
   same id ⇒ same rarity, 10 000 draws, zero divergence; override from manifest wins.
-- **Rarity single-source invariant**: given any draw, `binderCardView(photo).rarity ===
-  intrinsicRarity(photo)` for every photo — the regression test for the v1 copy bug.
+- **Rarity single-source invariant**: given any draw, a promoted slot shows `holo` in
+  `packCardView` while `binderCardView(photo).rarity` still reports the intrinsic tier —
+  the regression test for the v1 copy bug.
 - `normalize`: every manifest shape (php, static, v2 extras present/absent,
   malformed entries dropped + counted, string vs Localized fields).
 - `persistence.migrate`: v1 → v2 mapping, no data loss, forward-version safety,
@@ -1145,7 +1147,7 @@ during the first build phase (ADR-0001 Consequences; ADR-0002 Spike Items):
    JPEG/WebP magic number and keeps its declared `Content-Length`.
 6. **Derivative cache placement + host capability probe**: probe writability above the
    webroot, GD `imagewebp`/`imageavif`, `memory_limit`, and `.htaccess` deny support on
-   IONOS; record results in the ADR-0008 Consequences (HOST-VERIFIED-PENDING).
+   IONOS; results are recorded in ADR-0008 (verified 2026-12-06).
 7. **PWA host + deploy probe (ADR-0009)**: confirm IONOS serves `application/manifest+json`
    for `.webmanifest`, that `sw.js` arrives with `Cache-Control: no-cache` despite the global
    `application/javascript` expiry, that HTTPS is on (SW requires it, `localhost` excepted), and

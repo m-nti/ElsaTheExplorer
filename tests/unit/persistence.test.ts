@@ -11,7 +11,7 @@
  * and the real backend's only contract is the four methods below.
  */
 import { describe, expect, it } from "vitest";
-import { PersistenceStore, STORAGE_PREFIX, type StorageLike } from "$lib/io/persistence.svelte";
+import { PersistenceStore, LEGACY_STORAGE_KEYS, STORAGE_KEYS, STORAGE_PREFIX, type StorageLike } from "$lib/io/persistence.svelte";
 
 class FakeStorage implements StorageLike {
   readonly #items = new Map<string, string>();
@@ -139,86 +139,260 @@ describe("PersistenceStore.available", () => {
   });
 });
 
-describe("PersistenceStore.read", () => {
-  const isStringArray = (value: unknown): string[] | null =>
-    Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : null;
+/** The value parsers the production boot uses; kept local so the test asserts on raw data. */
+const asText = (raw: unknown): string | null => (typeof raw === "string" ? raw : null);
+const asFlag = (raw: unknown): boolean | null => (typeof raw === "boolean" ? raw : null);
+const asSeen = (raw: unknown): readonly string[] | null =>
+  Array.isArray(raw) && raw.every((entry) => typeof entry === "string") ? raw : null;
 
-  const isFlags = (value: unknown): { lastManifestStamp?: string } | null =>
-    typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as { lastManifestStamp?: string })
-      : null;
+function envelope(data: unknown): string {
+  return JSON.stringify({ v: 2, data });
+}
 
-  it("reads a versioned envelope when the suffix matches", () => {
-    const backend = new FakeStorage();
-    backend.seed({ "lucky-elsa.seen.v2": JSON.stringify({ v: 2, data: ["elsa-01"] }) });
-    const store = new PersistenceStore(backend);
+function snapshot(backend: FakeStorage): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    backend.keys().map((key) => [key, backend.getItem(key) ?? ""] as const),
+  );
+}
 
-    expect(store.read("lucky-elsa.seen.v2", isStringArray)).toEqual(["elsa-01"]);
-  });
-
-  it("accepts a bare self-describing .v1 payload", () => {
-    const backend = new FakeStorage();
-    backend.seed({
-      "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "2026-11-01T00:00:00.000Z" }),
-    });
-    const store = new PersistenceStore(backend);
-
-    expect(store.read("lucky-elsa.flags.v1", isFlags)?.lastManifestStamp).toBe(
-      "2026-11-01T00:00:00.000Z",
-    );
-  });
-
-  it("rejects an envelope whose version does not match the key suffix", () => {
-    const backend = new FakeStorage();
-    backend.seed({ "lucky-elsa.seen.v2": JSON.stringify({ v: 1, data: ["elsa-01"] }) });
-    const store = new PersistenceStore(backend);
-
-    expect(store.read("lucky-elsa.seen.v2", isStringArray)).toBeNull();
-  });
-
-  it("returns null for malformed JSON, a throwing parser and a throwing backend", () => {
-    const backend = new FakeStorage();
-    backend.seed({
-      "lucky-elsa.seen.v2": "not json",
-      "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "x" }),
-    });
-    const store = new PersistenceStore(backend);
-
-    expect(store.read("lucky-elsa.seen.v2", isStringArray)).toBeNull();
-    expect(
-      store.read("lucky-elsa.flags.v1", () => {
-        throw new Error("parser");
-      }),
-    ).toBeNull();
-
-    backend.getItem = () => {
-      throw new Error("denied");
-    };
-    expect(store.read("lucky-elsa.flags.v1", isFlags)).toBeNull();
-    expect(new PersistenceStore(null).read("lucky-elsa.flags.v1", isFlags)).toBeNull();
-  });
-});
-
-describe("PersistenceStore.write", () => {
-  it("writes an envelope with the key's version and reports success", () => {
+describe("PersistenceStore read/write contract (U-PST-01…05)", () => {
+  it("writes the v2 envelope for lang, sound and seen (U-PST-01)", () => {
     const backend = new FakeStorage();
     const store = new PersistenceStore(backend);
 
-    expect(store.write("lucky-elsa.lang.v2", "en")).toBe(true);
-    expect(JSON.parse(backend.getItem("lucky-elsa.lang.v2") ?? "{}")).toEqual({
+    store.write("lang", "en");
+    store.write("sound", false);
+    store.write("seen", ["elsa-01", "elsa-02"]);
+
+    expect(JSON.parse(backend.getItem(STORAGE_KEYS.lang) ?? "null")).toEqual({ v: 2, data: "en" });
+    expect(JSON.parse(backend.getItem(STORAGE_KEYS.sound) ?? "null")).toEqual({ v: 2, data: false });
+    expect(JSON.parse(backend.getItem(STORAGE_KEYS.seen) ?? "null")).toEqual({
       v: 2,
-      data: "en",
+      data: ["elsa-01", "elsa-02"],
     });
   });
 
-  it("never throws and reports false without storage", () => {
+  it("reads v1 bare values leniently and maps them into v2 (U-PST-02, U-PST-06)", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      [LEGACY_STORAGE_KEYS.lang]: JSON.stringify("en"),
+      [LEGACY_STORAGE_KEYS.sound]: JSON.stringify(true),
+      [LEGACY_STORAGE_KEYS.seen]: JSON.stringify(["elsa-01", 7, null, "elsa-01", "", "elsa-02"]),
+    });
+    const store = new PersistenceStore(backend);
+
+    store.migrate();
+
+    expect(JSON.parse(backend.getItem(STORAGE_KEYS.lang) ?? "null")).toEqual({ v: 2, data: "en" });
+    expect(JSON.parse(backend.getItem(STORAGE_KEYS.sound) ?? "null")).toEqual({ v: 2, data: true });
+    expect(JSON.parse(backend.getItem(STORAGE_KEYS.seen) ?? "null")).toEqual({
+      v: 2,
+      data: ["elsa-01", "elsa-02"],
+    });
+    for (const key of Object.values(LEGACY_STORAGE_KEYS)) expect(backend.getItem(key)).toBeNull();
+  });
+
+  it("writes v2 before deleting v1, and leaves v1 intact when the v2 write throws (U-PST-03)", () => {
+    const backend = new FakeStorage();
+    backend.seed({ [LEGACY_STORAGE_KEYS.seen]: JSON.stringify(["elsa-01"]) });
+    backend.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    const store = new PersistenceStore(backend);
+
+    expect(() => store.migrate()).not.toThrow();
+    expect(backend.getItem(LEGACY_STORAGE_KEYS.seen)).toBe(JSON.stringify(["elsa-01"]));
+    expect(backend.getItem(STORAGE_KEYS.seen)).toBeNull();
+  });
+
+  it("is idempotent: a second migration produces byte-identical storage (U-PST-04)", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      [LEGACY_STORAGE_KEYS.lang]: JSON.stringify("de"),
+      [LEGACY_STORAGE_KEYS.sound]: JSON.stringify(false),
+      [LEGACY_STORAGE_KEYS.seen]: JSON.stringify(["elsa-03"]),
+    });
+    const store = new PersistenceStore(backend);
+
+    store.migrate();
+    const first = snapshot(backend);
+    store.migrate();
+    expect(snapshot(backend)).toEqual(first);
+  });
+
+  it("returns defaults without throwing on corrupt JSON, wrong types and null (U-PST-05)", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      [STORAGE_KEYS.lang]: "not-json",
+      [STORAGE_KEYS.sound]: JSON.stringify({ v: 2, data: "yes" }),
+      [STORAGE_KEYS.seen]: JSON.stringify({ v: 2, data: "elsa-01" }),
+    });
+    const store = new PersistenceStore(backend);
+
+    expect(store.read("lang", asText)).toBeNull();
+    expect(store.read("sound", asFlag)).toBeNull();
+    expect(store.read("seen", asSeen)).toBeNull();
+    expect(() => store.migrate()).not.toThrow();
+  });
+
+  it("reads back a 500-id seen array as a set (U-PST-19)", () => {
+    const backend = new FakeStorage();
+    const store = new PersistenceStore(backend);
+    const ids = Array.from({ length: 500 }, (_, index) => `elsa-${index + 1}`);
+
+    store.write("seen", ids);
+    const stored = store.read("seen", asSeen);
+
+    expect(stored).not.toBeNull();
+    expect(new Set(stored ?? []).size).toBe(500);
+  });
+
+  it("degrades to unavailable on a quota failure without throwing (U-PST-16)", () => {
     const backend = new FakeStorage();
     backend.setItem = () => {
       throw new Error("QuotaExceededError");
     };
     const store = new PersistenceStore(backend);
 
-    expect(store.write("lucky-elsa.lang.v2", "en")).toBe(false);
-    expect(new PersistenceStore(null).write("lucky-elsa.lang.v2", "en")).toBe(false);
+    expect(() => store.write("seen", ["elsa-01"])).not.toThrow();
+    expect(store.available).toBe(false);
+  });
+
+  it("pins the ratified key register (U-PST-20)", () => {
+    expect(STORAGE_KEYS).toEqual({
+      lang: "lucky-elsa.lang.v2",
+      sound: "lucky-elsa.sound.v2",
+      seen: "lucky-elsa.seen.v2",
+    });
+    expect(LEGACY_STORAGE_KEYS).toEqual({
+      lang: "lucky-elsa.lang.v1",
+      sound: "lucky-elsa.sound.v1",
+      seen: "lucky-elsa.seen.v1",
+    });
+  });
+});
+
+describe("PersistenceStore forward safety and pruning (U-PST-07…12)", () => {
+  it("never overwrites a higher envelope version, and reads it as defaults (U-PST-07)", () => {
+    const backend = new FakeStorage();
+    const future = JSON.stringify({ v: 3, data: "en" });
+    backend.seed({
+      [STORAGE_KEYS.lang]: future,
+      [LEGACY_STORAGE_KEYS.lang]: JSON.stringify("de"),
+    });
+    const store = new PersistenceStore(backend);
+
+    expect(store.read("lang", asText)).toBeNull();
+    store.migrate();
+    store.write("lang", "de");
+    expect(backend.getItem(STORAGE_KEYS.lang)).toBe(future);
+    expect(backend.getItem(LEGACY_STORAGE_KEYS.lang)).toBe(JSON.stringify("de"));
+  });
+
+  it("keeps unknown lucky-elsa.* and foreign keys out of migration (U-PST-08/09)", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      "lucky-elsa.unknown.v9": "future",
+      "another.tool.key": "keep",
+      [LEGACY_STORAGE_KEYS.sound]: JSON.stringify(true),
+    });
+    const store = new PersistenceStore(backend);
+
+    store.migrate();
+
+    expect(backend.getItem("lucky-elsa.unknown.v9")).toBe("future");
+    expect(backend.getItem("another.tool.key")).toBe("keep");
+    expect(backend.getItem(LEGACY_STORAGE_KEYS.sound)).toBeNull();
+  });
+
+  it("prunes ids absent from the manifest, keeps present ids and is order-insensitive (U-PST-10)", () => {
+    const backend = new FakeStorage();
+    const store = new PersistenceStore(backend);
+    store.write("seen", ["elsa-03", "gone", "elsa-01", "also-gone"]);
+
+    expect(store.pruneSeen(["elsa-01", "elsa-02", "elsa-03"])).toBe(2);
+    expect(store.read("seen", asSeen)).toEqual(["elsa-03", "elsa-01"]);
+  });
+
+  it("clears seen when the manifest is empty (U-PST-11)", () => {
+    const backend = new FakeStorage();
+    const store = new PersistenceStore(backend);
+    store.write("seen", ["elsa-01", "elsa-02"]);
+
+    expect(store.pruneSeen([])).toBe(2);
+    expect(store.read("seen", asSeen)).toEqual([]);
+  });
+
+  it("does not resurrect pruned ids on the next boot (U-PST-12)", () => {
+    const backend = new FakeStorage();
+    const first = new PersistenceStore(backend);
+    first.write("seen", ["elsa-01", "removed"]);
+    first.pruneSeen(["elsa-01"]);
+
+    const second = new PersistenceStore(backend);
+    second.migrate();
+    second.pruneSeen(["elsa-01"]);
+    expect(second.read("seen", asSeen)).toEqual(["elsa-01"]);
+  });
+
+  it("does nothing without a backend and never throws (U-PST-15)", () => {
+    const store = new PersistenceStore(null);
+    expect(store.read("seen", asSeen)).toBeNull();
+    expect(() => store.write("seen", ["elsa-01"])).not.toThrow();
+    expect(() => store.migrate()).not.toThrow();
+    expect(store.pruneSeen(["elsa-01"])).toBe(0);
+  });
+
+  it("exposes the v2 key register and a clean reset target", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      [STORAGE_KEYS.seen]: envelope(["elsa-01"]),
+      "lucky-elsa.unknown.v1": "stale",
+      "another.tool.key": "keep",
+    });
+    const store = new PersistenceStore(backend);
+
+    expect(store.wipe()).toBe(2);
+    expect(store.read("seen", asSeen)).toBeNull();
+    expect(backend.getItem("another.tool.key")).toBe("keep");
+  });
+});
+
+describe("PersistenceStore.readFlags (B3 Zuwachs)", () => {
+  const asFlags = (raw: unknown): { lastManifestStamp?: string } | null =>
+    typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? (raw as { lastManifestStamp?: string })
+      : null;
+
+  it("reads the bare .v1 flags payload and a wrapped one", () => {
+    const backend = new FakeStorage();
+    backend.seed({
+      "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "2026-11-01T00:00:00.000Z" }),
+    });
+    const store = new PersistenceStore(backend);
+    expect(store.readFlags(asFlags)?.lastManifestStamp).toBe("2026-11-01T00:00:00.000Z");
+
+    backend.seed({
+      "lucky-elsa.flags.v1": JSON.stringify({
+        v: 1,
+        data: { lastManifestStamp: "2026-10-01T00:00:00.000Z" },
+      }),
+    });
+    expect(store.readFlags(asFlags)?.lastManifestStamp).toBe("2026-10-01T00:00:00.000Z");
+  });
+
+  it("returns null for malformed JSON, a throwing parser or no storage", () => {
+    const backend = new FakeStorage();
+    backend.seed({ "lucky-elsa.flags.v1": "not-json" });
+    const store = new PersistenceStore(backend);
+
+    expect(store.readFlags(asFlags)).toBeNull();
+    backend.seed({ "lucky-elsa.flags.v1": JSON.stringify({ lastManifestStamp: "x" }) });
+    expect(
+      store.readFlags(() => {
+        throw new Error("parser");
+      }),
+    ).toBeNull();
+    expect(new PersistenceStore(null).readFlags(asFlags)).toBeNull();
   });
 });

@@ -18,7 +18,8 @@
     "tests/canon/fixtures/**"
   ],
   "ignoreBinaries": [
-    "php"
+    "php",
+    "icacls"
   ],
   "ignoreDependencies": [
     "heic2any"
