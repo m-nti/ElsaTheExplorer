@@ -775,10 +775,13 @@ UX spec; the architecture text is the stale document.
 | E-AXE-08 | Focus not obscured (2.4.11) and focus appearance (2.4.13) on the densest viewport | Manual assertion |
 | E-AXE-09 | No duplicate landmark/heading-order violations introduced by dialogs | Same |
 | E-AXE-10 | Manual: text over photos is checked by pixel sampling, not axe | axe cannot judge images |
+| E-AXE-14 | Collection (binder), **DE only** like E-AXE-01: the default flat grid seeded with one collected card and one new arrival (location badge, `NEU` chip, seen/unseen tiles), then the rooms view with a completed room's gilt frame and note | Zero `critical`/`serious`; `color-contrast` must have run in both scans; the seeded states must be asserted present before each scan, so an empty surface cannot pass |
 | E-AXE-20 | Exhibition tray + open picker | Zero `critical`/`serious`; picker is a native dialog with a labelled fieldset |
 | E-AXE-21 | Shared exhibition view (`#exhibition-view`) | Zero `critical`/`serious`; read-only section announced once |
 | E-AXE-22 | Card-back picker | Zero `critical`/`serious`; unlocked-only radios and a text name per preview |
 | E-AXE-23 | Print controls at screen media | Zero `critical`/`serious`; the hidden sheet is outside the accessibility tree |
+
+> **Id spacing.** E-AXE-11…13 are reserved by the unmerged PWA plan (#134), not free ids; E-AXE-14 is the B5 collection row, and E-AXE-20…23 are the B7 meta rows. Add new rows above the highest id any open plan claims, and say in the row which surfaces are out of reach and why (here: EN, because the language switch does not ship).
 
 ### 6.11 Privacy and request audit — `tests/e2e/privacy.spec.ts`
 

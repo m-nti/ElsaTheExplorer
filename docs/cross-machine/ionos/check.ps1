@@ -10,7 +10,28 @@ if (-not (Test-Path -LiteralPath $netrc)) {
   exit 1
 }
 
-$acl = Get-Acl -LiteralPath $netrc
+# Windows PowerShell 5.1 loads Microsoft.PowerShell.Security lazily for Get-Acl.
+# A parent PowerShell 7 (CI's default Windows runner shell, and any pwsh session)
+# exports a PSModulePath that lists PowerShell/7/Modules first; 5.1 then resolves
+# the Core build of the module, cannot load it, and Get-Acl dies with
+# CouldNotAutoloadMatchingModule - the job in PR #110 run 47639248825. Pin this
+# engine's own module root first, import explicitly so a module problem fails at
+# this line, and fall back to the .NET ACL API, which needs no module at all.
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+  $ownModules = Join-Path $PSHOME 'Modules'
+  $inherited = @($env:PSModulePath -split ';' | Where-Object { $_ -and $_ -ne $ownModules })
+  $env:PSModulePath = (@($ownModules) + $inherited) -join ';'
+}
+
+try {
+  Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+  $acl = Get-Acl -LiteralPath $netrc
+}
+catch {
+  # Desktop only: the .NET Framework API returns the same FileSecurity object.
+  if ($PSVersionTable.PSEdition -ne 'Desktop') { throw }
+  $acl = (New-Object System.IO.FileInfo -ArgumentList $netrc).GetAccessControl()
+}
 $currentSid = ([Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
 $allowed = @($currentSid, 'S-1-5-18', 'S-1-5-32-544')  # me, SYSTEM, Administrators
 
