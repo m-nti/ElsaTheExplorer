@@ -28,7 +28,6 @@
   import { i18n, isLocale, type Locale } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
 
-
   /**
    * Boot preferences are synchronous reads (localStorage is sync). URL `?lang=`
    * beats the stored choice and is then persisted, per the Language Toggle
@@ -65,6 +64,7 @@
   }
 
   const bootSearch = typeof window === "undefined" ? "" : window.location.search;
+  persistence.migrate();
   const urlLocale = readDeepLinkLocale(bootSearch);
   const bootLocale = urlLocale ?? storedLocale() ?? "de";
   applyLocale(bootLocale, { persist: urlLocale !== null, updateUrl: false });
@@ -203,7 +203,7 @@
   function activateCard(id: string, origin: HTMLElement): void {
     focusReturn.capture("card", origin);
     const isNew = collection.markSeen(id);
-    if (isNew && catalogue.newCount > 0) catalogue.clearZuwachs();
+    if (isNew) catalogue.clearZuwachs();
     selectedId = id;
     history.pushState({ photo: id }, "", withPhotoParam(window.location.search, id));
   }
@@ -243,9 +243,15 @@
     }
   }
 
-  function enterCollection(): void {
+  function enterCollection(event?: MouseEvent): void {
+    // The hall link's anchor would move focus to the section; the reader path
+    // puts it on the first card instead, and focus scrolls it into view. Before
+    // the catalogue is ready there is no tile: fall back to the section itself,
+    // which is focusable for exactly that case.
+    event?.preventDefault();
     const firstTile = document.querySelector<HTMLElement>("#katalog [data-focus-id]");
-    firstTile?.focus();
+    const target = firstTile ?? document.getElementById("katalog");
+    target?.focus();
   }
 </script>
 
@@ -277,7 +283,7 @@
         onbrowse={enterCollection}
       />
 
-      <section class="collection" id="katalog" aria-labelledby="collection-title">
+      <section class="collection" id="katalog" tabindex="-1" aria-labelledby="collection-title">
         <div class="collection__head">
           <h2 class="collection__title" id="collection-title">{i18n.t("catalogue.title")}</h2>
           <p class="collection__lede">{i18n.t("catalogue.lede")}</p>

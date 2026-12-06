@@ -12,10 +12,10 @@ import {
   CARDS,
   CARD_DIALOG,
   cardDialog,
-  CTA_ID,
   resetDialog,
   resetTrigger,
 } from "./support/app";
+import { mockCatalogue } from "./support/manifest";
 
 const runningAnimations = (page: Page) =>
   page.evaluate(() =>
@@ -25,6 +25,9 @@ const runningAnimations = (page: Page) =>
 const glintAnimationName = (page: Page) =>
   page.locator(".glint").first().evaluate((element) => getComputedStyle(element).animationName);
 
+test.beforeEach(async ({ page }) => {
+  await mockCatalogue(page);
+});
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
@@ -34,7 +37,7 @@ test.describe("reduced motion", () => {
     await page.goto("/");
     expect(await runningAnimations(page)).toBe(0);
 
-    await page.locator(`#${CTA_ID}`).click();
+    await page.locator(`[data-focus-id="elsa-01"]`).focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
 
@@ -71,7 +74,7 @@ test.describe("reduced motion", () => {
 
   test("E-RM-09: a runtime preference change is picked up live", async ({ page }) => {
     await page.goto("/");
-    await page.locator(`#${CTA_ID}`).click();
+    await page.locator(`[data-focus-id="elsa-01"]`).focus();
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
     await expect.poll(() => glintAnimationName(page)).toBe("none");
@@ -98,6 +101,7 @@ test.describe("reduced-motion content parity", () => {
         colorScheme: "dark",
       });
       const page = await context.newPage();
+      await mockCatalogue(page);
       await page.goto("/");
       const names = await page.locator(".tile__name").allInnerTexts();
       const ids = await page.locator("#katalog .tile").evaluateAll((tiles) =>

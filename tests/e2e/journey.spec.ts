@@ -33,7 +33,11 @@ import {
   watchImageResponses,
   watchPageErrors,
 } from "./support/app";
+import { mockCatalogue } from "./support/manifest";
 
+test.beforeEach(async ({ page }) => {
+  await mockCatalogue(page);
+});
 test.describe("golden journey", () => {
   test("E-JRN-01/06/08/10/13/14: entrance → card → close → deep link, no console errors", async ({
     page,
@@ -46,7 +50,9 @@ test.describe("golden journey", () => {
     // E-JRN-01 — cold load.
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
     await expect(page).toHaveTitle(/Elsa the Explorer/);
-    await expect(page.getByRole("heading", { level: 1, name: "Elsa the Explorer" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Was steckt in der Sammlung?" }),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Die Sammlung" })).toBeVisible();
     await expect(page.locator(CARD_TILES)).toHaveCount(CARDS.length);
     await expect(page.locator(`#${CTA_ID}`)).toBeEnabled();
@@ -64,9 +70,9 @@ test.describe("golden journey", () => {
     // E-DLV-02 — every cold-load picture inside the tile rung.
     await expectImagesWithinTileBudget(page, images);
 
-    // Shipped entrance (E-JRN-02's pack surface does not exist, #15/#16): the CTA
-    // hands focus to the first tile rather than opening a pack.
-    await page.locator(`#${CTA_ID}`).click();
+    // B3: the CTA is the pack trigger; the reader path to the collection is the
+    // hall's "Zur Sammlung" link, which focuses the first tile.
+    await page.locator("#stage").getByRole("link", { name: "Zur Sammlung" }).click();
     await expect.poll(() => focusId(page)).toBe(CARD_ONE.id);
 
     // E-JRN-06 — open from the focused tile with the keyboard.

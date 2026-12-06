@@ -123,7 +123,9 @@
 
   .masthead__count {
     overflow: hidden;
-    max-width: var(--elsa-sizes-card-max);
+    flex: 0 1 var(--elsa-sizes-card-max);
+    min-width: 0;
+    max-width: 100%;
     color: var(--elsa-colors-muted);
     font-family: var(--elsa-fonts-body);
     font-size: var(--elsa-font-sizes-md);

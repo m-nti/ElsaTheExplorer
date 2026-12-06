@@ -36,7 +36,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { findPosixShell, gitEnv, runGit, samePath } from "./support/git-fixture";
+import {
+  FIXTURE_STEP_TIMEOUT_MS,
+  FIXTURE_TEST_BUDGET_MS,
+  findPosixShell,
+  gitEnv,
+  runGit,
+  samePath,
+} from "./support/git-fixture";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const DEPLOY = join(REPO, "scripts/deploy-ionos.sh");
@@ -308,20 +315,34 @@ interface RunResult {
  * Git Bash cannot shadow npm with a `.cmd` when a real extensionless `npm` is
  * later on PATH, so those directories are removed for this child only.
  *
+ * Name patterns are not enough on a hosted runner: it installs Node under
+ * `…\hostedtoolcache\windows\node\<version>\x64`, which matches none of them,
+ * so the real npm stayed reachable and every case failed with
+ * `npm error Missing script: "build"` (PR #110 run 47640692761). The contract is
+ * "no real npm", so test that directly whenever the entries are native paths.
+ *
  * The separator is whatever the parent inherited. Under PowerShell it is `;`
  * and entries are native paths; under Git Bash (which is how the pre-push hook
  * runs) it is `:` and entries are MSYS paths, where `C:\...` must become
- * `/c/...` or the drive colon would split the list.
+ * `/c/...` or the drive colon would split the list. Only native entries can be
+ * probed with `existsSync`, so MSYS runs keep the name patterns.
  */
 function fixturePath(bin: string): string {
   const raw = process.env.PATH ?? "";
   const separator = raw.includes(";") ? ";" : ":";
+  const native = separator === ";";
   const entries = raw
     .split(separator)
-    .filter((entry) => entry !== "" && !/nodejs|node26|Roaming[\\/]npm/i.test(entry));
+    .filter((entry) => entry !== "" && !/nodejs|node26|Roaming[\\/]npm/i.test(entry))
+    .filter((entry) => !(native && shipsNpm(entry)));
   return [process.platform === "win32" && separator === ":" ? msysPath(bin) : bin, ...entries].join(
     separator,
   );
+}
+
+/** A directory that would resolve a real `npm` if it stayed on PATH. */
+function shipsNpm(dir: string): boolean {
+  return ["npm", "npm.cmd", "npm.ps1"].some((name) => existsSync(join(dir, name)));
 }
 
 function msysPath(path: string): string {
@@ -347,7 +368,7 @@ function run(fx: Fixture, args: readonly string[], options: RunOptions = {}): Ru
     env,
     input: options.input ?? "",
     encoding: "utf8",
-    timeout: 120_000,
+    timeout: FIXTURE_STEP_TIMEOUT_MS,
   });
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
@@ -385,6 +406,12 @@ function planLcd(plan: string): string {
   return (line ?? "").slice(4).replace(/^"|"$/g, "");
 }
 
+/**
+ * The deploy suite is spawn-bound like the git fixture (#111): one case builds a repo,
+ * runs `ssh-keygen`/`icacls`, then drives the real deploy script — sometimes twice. 120 s
+ * was below its 8-way full-suite cost, so it uses the fixture's measured budgets: the step
+ * deadline for each script run, and the test budget above it.
+ */
 describe("deploy-ionos guards (#62)", () => {
   guardIt(
     "dry run stages the artefact, prints the exact list and performs no network I/O",
@@ -424,7 +451,7 @@ describe("deploy-ionos guards (#62)", () => {
       // The one build the script is allowed to run was `npm run build`.
       expect(readFileSync(fx.npmLog, "utf8"), "the build command changed").toBe("run build\n");
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   guardIt(
@@ -438,7 +465,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(second.status).toBe(0);
       expect(printedPaths(second.stdout)).toEqual(printedPaths(first.stdout));
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   guardIt(
@@ -451,7 +478,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("photos/");
       expect(existsSync(join(fx.dir, "release")), "a stage was created anyway").toBe(false);
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   uploadIt(
@@ -467,7 +494,7 @@ describe("deploy-ionos guards (#62)", () => {
 
       expect(existsSync(fx.log), "lftp ran before the confirmation matched").toBe(false);
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   uploadIt(
@@ -518,7 +545,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(plan).not.toContain("src/");
       expect(plan).not.toContain("node_modules");
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   uploadIt(
@@ -531,7 +558,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("known_hosts");
       expect(existsSync(fx.log), "lftp ran without a verified host key").toBe(false);
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   uploadIt(
@@ -544,7 +571,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("not in");
       expect(existsSync(fx.log), "lftp ran without a verified host key").toBe(false);
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   uploadIt(
@@ -557,7 +584,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain(".netrc");
       expect(existsSync(fx.log), "lftp ran without a credential file").toBe(false);
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   posixIt(
@@ -570,7 +597,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("unsafe mode");
       expect(existsSync(fx.log), "lftp ran with a world-readable credential").toBe(false);
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   windowsIt(
@@ -589,7 +616,7 @@ describe("deploy-ionos guards (#62)", () => {
       expect(result.stderr).toContain("unsafe ACL");
       expect(existsSync(fx.log), "lftp ran with a permissive credential ACL").toBe(false);
     },
-    120_000,
+    FIXTURE_TEST_BUDGET_MS,
   );
 
   guardIt("the script's executable lines never generate a delete or auto-confirm path", () => {

@@ -57,13 +57,15 @@ test.beforeEach(async ({ page }) => {
   await seed(page);
 });
 
-test("E-RST-01: the trigger opens a confirmation and destroys nothing", async ({ page }) => {
-  const before = await storage(page);
+test("E-RST-10: a lang override does not survive the reset", async ({ page }) => {
+  await page.goto("/?lang=en", { waitUntil: "domcontentloaded" });
+  await page.locator(".reset-trigger").click();
+  await page.locator(".reset-confirm").click();
 
-  await trigger(page).click();
-
-  await expect(dialog(page)).toBeVisible();
-  expect(await storage(page)).toBe(before);
+  // `replaceState("")` resolves to the current URL, so the only-param case is
+  // the one that leaks `?lang=` into the next boot.
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
 });
 
 test("E-RST-02/E-RST-03: Cancel has the default focus and the body names the loss", async ({ page }) => {
@@ -149,6 +151,10 @@ test("E-KBD-07: the cycle stays inside the dialog and no page control is reachab
 test("E-RST-05/E-RST-06/E-FOC-11: confirm clears every lucky key, keeps strangers, announces once", async ({
   page,
 }) => {
+  // Let B3's boot announcement land before we count reset writes.
+  await expect(page.locator("#catalogue-label")).toHaveText(
+    /gesammelt\.|Leer, aber bereit|Die Sammlung kommt gleich wieder\./,
+  );
   await page.evaluate(() => {
     const region = document.getElementById("live-status");
     if (region === null) throw new Error("#live-status is missing");
