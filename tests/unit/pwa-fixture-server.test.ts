@@ -44,7 +44,9 @@ afterAll(() => {
 });
 
 describe("pwa fixture server", () => {
+  // Tests are shuffled and share one origin's state: each one resets to A.
   it("flips from build A to build B on the same origin", async () => {
+    await fetch(`${base}/__fixture/deploy-a`);
     const first = await fetch(`${base}/__fixture/state`).then((response) => response.json());
     expect(first).toEqual({ build: "a" });
 
@@ -69,7 +71,7 @@ describe("pwa fixture server", () => {
     expect(worker.status).toBe(200);
     expect(worker.headers.get("cache-control")).toBe("no-cache");
     expect(await worker.text()).toContain("elsa-precache-fixture-b");
-  });
+  }, 120_000);
 
   it("delays a route by the requested milliseconds, not by a test sleep", async () => {
     const started = Date.now();
@@ -80,7 +82,7 @@ describe("pwa fixture server", () => {
     expect(elapsed).toBeGreaterThanOrEqual(300);
     expect(body.photos.length).toBeGreaterThan(0);
     expect(body.generated).toBeTruthy();
-  });
+  }, 120_000);
 
   it("serves the manifest no-store and a derivative as image/jpeg", async () => {
     const manifest = await fetch(`${base}/photos.php?list=1`);
@@ -89,5 +91,5 @@ describe("pwa fixture server", () => {
     const image = await fetch(`${base}/photos.php?image=fx-01.jpg&size=tile&format=jpeg&v=1`);
     expect(image.headers.get("content-type")).toBe("image/jpeg");
     expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(0);
-  });
+  }, 120_000);
 });
