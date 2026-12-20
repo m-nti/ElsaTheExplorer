@@ -142,10 +142,44 @@ export function bootPwa(
       });
   };
 
-  const deferred = win as unknown as IdleCapable;
-  if (typeof deferred.requestIdleCallback === "function") {
-    deferred.requestIdleCallback(start, { timeout: IDLE_FALLBACK_MS });
-    return;
+  const deferred = win as unknown as IdleCapable & {
+    requestAnimationFrame?: (callback: FrameRequestCallback) => number;
+  };
+  const scheduleIdle = (): void => {
+    if (typeof deferred.requestIdleCallback === "function") {
+      deferred.requestIdleCallback(start, { timeout: IDLE_FALLBACK_MS });
+      return;
+    }
+    win.setTimeout(start, 0);
+  };
+
+  // The first idle callback can run before the page's LCP paint is committed.
+  // Wait for the browser to deliver an LCP entry, then one paint frame, before
+  // asking for idle; the 2 s fallback covers a hidden tab or no LCP support.
+  let observer: PerformanceObserver | null = null;
+  let fallback = 0;
+  let scheduled = false;
+  const afterPaint = (): void => {
+    if (scheduled) return;
+    scheduled = true;
+    observer?.disconnect();
+    if (fallback !== 0) win.clearTimeout(fallback);
+    if (typeof deferred.requestAnimationFrame === "function") {
+      deferred.requestAnimationFrame(() => scheduleIdle());
+      return;
+    }
+    scheduleIdle();
+  };
+
+  if (typeof win.PerformanceObserver === "function") {
+    try {
+      observer = new win.PerformanceObserver((list) => {
+        if (list.getEntries().length > 0) afterPaint();
+      });
+      observer.observe({ type: "largest-contentful-paint", buffered: true });
+    } catch {
+      observer = null;
+    }
   }
-  win.setTimeout(start, 0);
+  fallback = win.setTimeout(afterPaint, IDLE_FALLBACK_MS);
 }
