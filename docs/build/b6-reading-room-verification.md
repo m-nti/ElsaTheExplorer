@@ -3,7 +3,7 @@
 - **Ticket:** [#17 [B6] Reading room: detail, flip, share](https://github.com/m-nti/Elsa-the-Explorer/issues/17)
 - **Plan:** `docs/superpowers/plans/2026-12-06-b6-reading-room.md`
 - **Branch / base:** `feat/b6-detail` from `08c9b72` (B3 + B5 merged); `origin/main` `e5ce829` (B4 pack theatre) merged into the branch at `3b4f6d4`
-- **Evidence head:** `5789500` (second `main` merge: #156 contrast advisory, #158 editorial fields, Wave-2 plans; the evidence commit follows it)
+- **Evidence head:** `0f2d25e` (code + tests closing the B6 review blockers; the docs-only commit follows it)
 - **Date:** 2026-12-06 / 2026-12-20 (re-verified after the B4 merge)
 - **Engines:** Chromium 1.65, WebKit 1.65, Chrome (Pixel 7 profile), Safari (iPhone 13 profile); Playwright port `4340`
 
@@ -143,19 +143,20 @@ pointer, not a re-run.
   still holds (vertical drag tilts, never navigates).
 - **E-BRW-08** (Back does not close) — contradicted by the shipped
   `focus-return.spec.ts` and by this plan's `popstate` close; not claimed.
-- **E-BRW-11** (all three inputs under reduced motion), **E-BRW-12**
-  (`page.touchscreen`), **E-BRW-13** (progress UI) — not claimed.
+- **E-BRW-11** (all three inputs under reduced motion): the arrow-key
+  no-page-scroll clause is covered by `reduced-motion.spec.ts` (B7); the full
+  touch/chevron halves are not claimed. **E-BRW-12** (`page.touchscreen`) and
+  **E-BRW-13** (progress UI) — not claimed.
 - **Screen-reader pass** — `NOT ASSESSED`. Every live-region row above is a DOM
   or text assertion; axe cannot judge whether a message was spoken. No VoiceOver
   or NVDA pass was run in this ticket (ADR-0010 §8's standing reservation).
-- **B4 pack theatre (#15)** was not merged when this branch was cut; it merged
-  into `main` as `e5ce829` while the PR was open and is merged into the branch
-  at `3b4f6d4`. B6 still renders no "Noch ein Pack" control and consumes no
-  `pack:open-request` event: the plan's supersession stands. B4's pack specs,
-  `verify` and `axe` pass on the merged tree.
-- **Screen-reader pass** — `NOT ASSESSED`. Every live-region row above is a DOM
-  or text assertion; axe cannot judge whether a message was spoken. No VoiceOver
-  or NVDA pass was run in this ticket (ADR-0010 §8's standing reservation).
+- **B4 pack theatre (#15)** merged into `main` as `e5ce829` and into this
+  branch at `3b4f6d4`. B6 wires the seam at `0f2d25e`: a settled pack card opens
+  the reading room for that card over the pack, and the reading room renders
+  `#open-another` ("Noch ein Pack") which closes the card and dispatches
+  `pack:open-request` (`source: "lightbox"`). Nested layer-stack relocation is
+  covered in `tests/e2e/pack-a11y.spec.ts`; B4's pack specs, `verify` and `axe`
+  pass on the merged tree.
 
 ## 6. Rulings recorded in the ledger
 
@@ -227,3 +228,17 @@ pointer, not a re-run.
 - **Docs-only commits** after the verified head (`ece5f13` before the second
   merge) change markdown only; their pushes ran the doc gates (tables, paths,
   canon, plan-status) and the full verify ran on the code head they follow.
+
+## 8. Review B1–B7 closure (`0f2d25e`)
+
+B1 (centred dialog, `margin: auto`) and B2 (translucent scrim token) landed in
+`1a23a3a` before this pass. The remaining review blockers on `d5d36ae`:
+
+| Finding | Fix | Proof |
+| --- | --- | --- |
+| B3 halo + ground shadow | `CardDialog.svelte` `.card-dialog__halo` / `.card-dialog__ground-shadow`, tokens `--elsa-gradients-halo`, `--elsa-gradients-ground-shadow`, `--elsa-blurs-halo`, `--elsa-card-halo-opacity`, `--elsa-card-ground-opacity`; `aria-hidden`, static under reduced motion | `detail.spec.ts` "decorative halo and ground-shadow dressing"; `reduced-motion.spec.ts` E-RM-03 static layers |
+| B4 `P` over any dialog | `App.svelte` restores `document.querySelector("dialog[open]")` guard (reset, pack, detail) | `pack-a11y.spec.ts` "E-KBD-02: P is a no-op while any dialog is open" |
+| B5 settle on navigation / deep link | `detail.svelte.ts` step port settles after seen mark and navigation line; `App.svelte` deep-link opens before settle; `openCard` uses the store's single `markSeen` | `detail-store.test.ts` order row; `detail.spec.ts` navigation + deep-link completion/sets rows |
+| B6 pack seam | `PackTheatre.svelte` passes `onactivate`; `App.svelte` `openPackCard` opens detail over the pack; `CardDialog.svelte` `#open-another` closes then dispatches `pack:open-request`; listener registered on every product route; nested restart closes/reopens the parent pack | `pack-a11y.spec.ts` settled pack card + "Noch ein Pack" over pack; `detail.spec.ts` "Noch ein Pack" |
+| B7 reduced-motion arrows | `App.svelte` card scope preventDefaults `ArrowUp`/`ArrowDown` even when solver returns null | `reduced-motion.spec.ts` E-BRW-11 no page scroll |
+| Debt | duplicate `card.stats.label` union member removed; failed-photo reset keyed to `model.id` only (tilt step keeps printed frame); duplicate screen-reader bullet removed | `detail-a11y.spec.ts` failed-image tilt request still 1 |
