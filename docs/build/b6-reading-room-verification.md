@@ -3,15 +3,14 @@
 - **Ticket:** [#17 [B6] Reading room: detail, flip, share](https://github.com/m-nti/Elsa-the-Explorer/issues/17)
 - **Plan:** `docs/superpowers/plans/2026-12-06-b6-reading-room.md`
 - **Branch / base:** `feat/b6-detail` from `08c9b72` (B3 + B5 merged); `origin/main` `e5ce829` (B4 pack theatre) merged into the branch at `3b4f6d4`
-- **Evidence head:** `b150616` (the evidence commit follows it)
+- **Evidence head:** `5789500` (second `main` merge: #156 contrast advisory, #158 editorial fields, Wave-2 plans; the evidence commit follows it)
 - **Date:** 2026-12-06 / 2026-12-20 (re-verified after the B4 merge)
 - **Engines:** Chromium 1.65, WebKit 1.65, Chrome (Pixel 7 profile), Safari (iPhone 13 profile); Playwright port `4340`
 
 ## 1. Gates
 
 `npm run verify` (the same 20 enforced gates CI runs, e2e included) on the
-post-merge tree (`c2f222a`; `b150616` is the final tap-path fix and is verified
-by the pre-push hook and CI):
+pushed head `5789500`, run by the pre-push hook (no bypass):
 
 ```
 verify: ok gate-manifest, canon, canon-self-test, table-integrity,
@@ -19,14 +18,18 @@ verify: ok gate-manifest, canon, canon-self-test, table-integrity,
            svelte-check, stylelint, selector-diff, unused-css, eslint, knip,
            jscpd, unit, build, font-budget, axe, e2e
   31 skipped
-  557 passed (12.6m)
-verify: 20 gates green in 957.4s.
+  561 passed (10.5m)
+verify: 20 gates green in 822.6s.
 ```
 
-The plan said 19 gates; the merged tree enforces 20 (`.github/gates.json`, e2e
-included by #127). No gate was skipped.
+CI on the same head (run `50612390526`): `verify` pass, `verify-windows` pass,
+`axe` pass, `e2e` pass (8m43s, Linux). The plan said 19 gates; the merged tree
+enforces 20 (`.github/gates.json`, e2e included by #127). No gate was skipped.
 
-### Reading-room proof set (four engines, final head `b150616`)
+Earlier in the branch's life, a full local run on the first post-B4 tree
+(`c2f222a`) also reported 20 gates green (957.4 s; e2e 557 passed).
+
+### Reading-room proof set (four engines, head `b150616`; re-run inside `verify` on `5789500`)
 
 ```
 npm run e2e -- tests/e2e/detail.spec.ts tests/e2e/detail-media.spec.ts \
@@ -35,6 +38,10 @@ npm run e2e -- tests/e2e/detail.spec.ts tests/e2e/detail-media.spec.ts \
   4 skipped
   128 passed (1.5m)
 ```
+
+On the final head `5789500` the same six specs ran inside the 20-gate verify:
+e2e `561 passed / 31 skipped` across Chromium, WebKit, mobile-chrome and
+mobile-safari.
 
 `tests/e2e/detail.spec.ts` on WebKit alone, `--repeat-each=10`: `90 passed`.
 `tests/e2e/cardface.slice.spec.ts` on WebKit (the pre-existing matrix the B4
@@ -205,4 +212,18 @@ pointer, not a re-run.
 - **CI history on this PR.** First run (`95b7fd6`): verify, verify-windows and
   axe passed; e2e failed only on the Linux-WebKit `cardface.slice` overflow
   rows that `9e8c373` + `fe2a1dc` fix. Later local full runs surfaced the same
-  class plus two WebKit test races, all addressed above.
+  class plus two WebKit test races, all addressed above. Final run on `5789500`
+  (run `50612390526`): all four checks pass.
+- **Second main merge (`5789500`, #156 + #158 + plans).** `collection-cards.ts`
+  and `manifest.ts` keep B6's `renditionsOf` / `rarityOverride` / `detail` /
+  `download` beside #158's editorial fields, serial, keyword and `total`
+  parameter; `dictionary.ts`'s auto-merged duplicate `card.stats.label` was
+  removed. #158 made real cards carry stats, which exposed one more axe
+  `label-content-name-mismatch`: `visibleVirtual` joins adjacent stat spans
+  without whitespace (`85Ruhe`). A non-breaking space inside `.stat-key` and
+  `.stat-value` makes the visible tokens match the composed exhibit name
+  (`{" "}` is rejected by `svelte/no-useless-mustaches`; a literal trailing space
+  is trimmed). `npm run axe` on the merged tree: `7 passed`.
+- **Docs-only commits** after the verified head (`ece5f13` before the second
+  merge) change markdown only; their pushes ran the doc gates (tables, paths,
+  canon, plan-status) and the full verify ran on the code head they follow.
