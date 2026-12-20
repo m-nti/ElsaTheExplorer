@@ -13,7 +13,17 @@
  * failure a visitor cannot otherwise discover, and the reset is not one.
  */
 
+import { LayerStack } from "./layer-stack";
+
 const POLITE_REGION_ID = "live-status";
+
+/** Both regions move together; `#live-alert` ships empty on purpose. */
+const REGION_IDS = ["live-status", "live-alert"] as const;
+
+interface RegionHome {
+  readonly parent: Node;
+  readonly next: Node | null;
+}
 
 /** The only surface the store needs; `HTMLElement` satisfies it structurally. */
 export interface AnnouncementRegion {
@@ -32,21 +42,71 @@ function normalise(message: string): string {
   return message.replace(/!\s*$/, ".");
 }
 
-interface RegionHome {
-  readonly node: HTMLElement;
-  readonly parent: Node;
-  readonly nextSibling: Node | null;
-}
-
-const REGION_IDS = ["live-status", "live-alert"] as const;
-
 export class AnnouncerStore {
   readonly #resolve: RegionResolver;
-  /** Where each region rests when no modal is open (ADR-0010 §1–§2). */
-  #homes: RegionHome[] = [];
+  readonly #stack = new LayerStack<HTMLDialogElement>();
+  /** Recorded once per region, on its first relocation. */
+  readonly #homes = new WeakMap<Element, RegionHome>();
 
   constructor(resolve: RegionResolver = resolveDocumentRegion) {
     this.#resolve = resolve;
+  }
+
+  /**
+   * Relocate both regions into the topmost dialog (ADR-0010 §1). Node identity
+   * never changes: this is one `append`, not a re-creation, so a probe set on
+   * the node before the dialog opens survives its close.
+   */
+  follow(dialog: HTMLDialogElement): void {
+    if (typeof document === "undefined") return;
+    this.#stack.push(dialog);
+    this.#moveTo(dialog);
+  }
+
+  /**
+   * Remove that dialog (or the top) and move the regions to the new topmost
+   * dialog, or home when none is left. Idempotent: a double `close` cannot
+   * strand a region inside a detached dialog.
+   */
+  release(dialog?: HTMLDialogElement): void {
+    if (typeof document === "undefined") return;
+    const top = this.#stack.current();
+    const target = dialog ?? top;
+    if (target !== null) this.#stack.remove(target);
+    const next = this.#stack.current();
+    if (next !== null && next.isConnected) {
+      this.#moveTo(next);
+      return;
+    }
+    this.#returnHome();
+  }
+
+  #moveTo(parent: Node): void {
+    for (const id of REGION_IDS) {
+      const region = document.getElementById(id);
+      if (region === null) continue;
+      if (!this.#homes.has(region)) {
+        const home = region.parentNode;
+        if (home !== null) {
+          this.#homes.set(region, { parent: home, next: region.nextSibling });
+        }
+      }
+      parent.appendChild(region);
+    }
+  }
+
+  #returnHome(): void {
+    for (const id of REGION_IDS) {
+      const region = document.getElementById(id);
+      const home = region === null ? undefined : this.#homes.get(region);
+      if (region === null || home === undefined || !home.parent.isConnected) continue;
+      const next = home.next;
+      if (next !== null && next.parentNode === home.parent) {
+        home.parent.insertBefore(region, next);
+      } else {
+        home.parent.appendChild(region);
+      }
+    }
   }
 
   say(message: string): void {
@@ -68,33 +128,6 @@ export class AnnouncerStore {
     }
 
     region.textContent = text;
-  }
-
-  /**
-   * Move both regions into the topmost open dialog. A modal `<dialog>` makes
-   * everything outside it inert to assistive technology, so a document-level
-   * region is not reliably announced while one is up.
-   */
-  follow(dialog: HTMLDialogElement): void {
-    if (typeof document === "undefined") return;
-    if (this.#homes.length > 0) return;
-    for (const id of REGION_IDS) {
-      const node = document.getElementById(id);
-      if (node === null || node.parentNode === null) continue;
-      this.#homes.push({ node, parent: node.parentNode, nextSibling: node.nextSibling });
-      dialog.append(node);
-    }
-  }
-
-  /** Return both regions to their remembered home. Idempotent. */
-  release(): void {
-    for (const home of this.#homes.splice(0)) {
-      if (home.nextSibling?.parentNode === home.parent) {
-        home.parent.insertBefore(home.node, home.nextSibling);
-      } else {
-        home.parent.appendChild(home.node);
-      }
-    }
   }
 }
 

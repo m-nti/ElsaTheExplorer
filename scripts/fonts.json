@@ -60,6 +60,10 @@
         {
           "ranges": ["U+2715"],
           "reason": "The close cross in CardDialog.svelte (added on main by #80). Chivo ships no U+2715 either — it is drawn from the fallback stack exactly as it was at 33,252 B, and it is a control glyph, not DE/EN copy."
+        },
+        {
+          "ranges": ["U+2190", "U+2192", "U+2726"],
+          "reason": "The card-flip hint's left/right arrows (`card.flip.hint`, #17) and the card back's rosette (CardBack.svelte). Chivo's latin cut carries the up/down arrows but not left/right, and no four-pointed star; all three are drawn from the fallback stack, like the rarity star."
         }
       ]
     },

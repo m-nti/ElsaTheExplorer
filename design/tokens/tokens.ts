@@ -48,6 +48,9 @@ export const palette = {
   // Hairlines / chrome.
   line: "rgb(245 240 234 / 14%)",
   lineStrong: "rgb(245 240 234 / 28%)",
+  // Dialog backdrop — art-bible glass case: a dark translucent veil that keeps
+  // the room visible behind the open dialog instead of replacing it.
+  scrim: "rgb(7 6 10 / 82%)",
   // Empty star slot: meaningful (the row is a 5-slot scale), so it must clear 3:1 on the plate.
   starEmpty: "rgb(245 240 234 / 38%)",
   mask: "#000000",
@@ -264,6 +267,7 @@ export const tokens = defineTokens({
 
     line: value(palette.line),
     "line-strong": value(palette.lineStrong),
+    scrim: value(palette.scrim),
     "star-empty": value(palette.starEmpty),
     mask: value(palette.mask),
     "chip-text": value(palette.chipText),
@@ -393,6 +397,7 @@ export const tokens = defineTokens({
 
   blurs: {
     veil: value("12px"),
+    halo: value("60px"),
   },
 
   /**
@@ -423,6 +428,12 @@ export const tokens = defineTokens({
     "foil-rise": value("linear-gradient(180deg, transparent, rgb(0 0 0 / 28%))"),
     glint: value(
       "linear-gradient(115deg, transparent 44%, rgb(255 255 255 / 55%) 50%, transparent 56%)",
+    ),
+    halo: value(
+      "conic-gradient(from 180deg, #ff6dbd, #ffd35b, #86edbd, #67d7ff, #ad8aff, #ff6dbd)",
+    ),
+    "ground-shadow": value(
+      "radial-gradient(ellipse at center, rgb(0 0 0 / 72%) 0%, transparent 72%)",
     ),
   },
 });
@@ -477,6 +488,9 @@ export const cardScale = {
   "radius-pill": "73.456em",
   /** 24 px / 60 px of old, so a 148 px card does not wear a 60 px halo. */
   shadow: "0 1.765em 4.412em rgb(0 0 0 / 48%), inset 0 0.074em rgb(255 255 255 / 8%)",
+  /** Reading-room halo / ground shadow dressing (card-detail §5.3 C). */
+  "halo-opacity": "0.28",
+  "ground-opacity": "0.62",
 } as const;
 
 /** The exact custom-property payload, merged into `globalCss[":root"]`. */

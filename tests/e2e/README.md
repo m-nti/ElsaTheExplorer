@@ -48,9 +48,12 @@ npm run axe                     # Chromium only, a11y.axe.spec.ts
 | Spec | Plan rows (shipped subset) |
 | --- | --- |
 | `journey.spec.ts` | E-JRN-01, 06, 08, 10, 13, 14; E-DLV-02 tile byte ceiling (**placeholder image only** — real-photo rungs need #14) |
-| `keyboard.spec.ts` | E-KBD-04, 05, 07, 08, 10 (shipped journey) |
-| `reduced-motion.spec.ts` | E-RM-02, 03, 05 (reset announcement), 08, 09 |
-| `focus-return.spec.ts` | E-FOC-01/02/03/06/07/08 in `focus-return.spec.ts` and `reset.spec.ts`; E-FOC-10/11 in `reset.spec.ts`; E-FOC-15 here |
+| `keyboard.spec.ts` | E-KBD-04, 05, 06, 07, 08, 09, 10 (shipped journey; 06/09 = arrows/F/↑↓/Escape without card focus, chevrons Tab+Enter) |
+| `reduced-motion.spec.ts` | E-RM-02, 03, 05 (reset announcement), 06 (flip is an instant swap), 08, 09 |
+| `focus-return.spec.ts` | E-FOC-01/02/03/06/07/08 in `focus-return.spec.ts` and `reset.spec.ts`; E-FOC-10/11 in `reset.spec.ts`; E-FOC-14 (step then close returns to the opening tile) and E-FOC-15 here |
+| `detail.spec.ts` | E-BRW-01/02 (chevrons 44 px, hidden on one card), 06 (gesture ladder), 07 (superseded: vertical drag tilts, never navigates, never scrolls), E-FOC-08/E-JRN-13 (deep link + close), E-OVF (320×480), E-LIVE-09/13 (share success/failure) |
+| `detail-media.spec.ts` | E-DLV-04 (**JPEG half**), E-ORG-01/02 (no original request), E-ORG-03/04 (1600 save derivative, one request after click), E-ORG-05 (**client half**) |
+| `detail-a11y.spec.ts` | E-LIVE-02/07/11/12 (region relocation + node identity), E-IMG-02/06/08 (failed image → printed frame), E-BRW-03 (**keyboard↔chevron half**)/04/09/10/14 |
 | `overflow.spec.ts` | E-OVF-01, 02, 03, 04, 05 (200 % = 640 CSS px at DPR 2), 07, 08, 09, 12 |
 | `a11y.axe.spec.ts` | E-AXE-01 (**DE only**; EN needs the language switch, #16), 03, 04, 06, 07, 08, 14 (binder, **DE only**) |
 | `binder.spec.ts` | B5 collection: flat default, rooms in canonical order, derived counts, tile states, frame/chase/chip, toggle announcement, roving grid, milestone journey, reduced motion, overflow, structure |
@@ -68,16 +71,16 @@ detail, #18 meta, #19 PWA.
 | Plan section | Missing rows | Blocked by |
 | --- | --- | --- |
 | §6.1 journey | E-JRN-02 (pack open: opening state, disabled trigger, re-entry lock), 03–05 (reveal), 09 (progress after reveal), 11 (language switch UI), 12 (reload persistence) | #15, #16 |
-| §6.2 keyboard | E-KBD-01 (skip link "Direkt zum Pack" — none exists; the CTA is the first stop today), E-KBD-02 (`P`), 03 (full sequence: stage trigger → pack row → tiles → toggles → reset; the shipped order is CTA → reset → tiles with DOM = visual order), 06 (flip/tilt keys), 09 (chevrons) | #14, #15, #16, #17 |
-| §6.3 reduced motion | E-RM-01 (reveal timing), 05 (pack/summary/restart announcements), 06 (flip), 07 (progress fill), 10 (sound state) | #15, #16, #17 |
-| §6.4 focus matrix | E-FOC-04/05 (mid-reveal), 09 (another pack), 12 (Diplom), 13 (language/view toggle re-anchor), 14 (step to the next card — needs the detail stepper) | #15, #18, #16, #17 |
+| §6.2 keyboard | E-KBD-01 (skip link "Direkt zum Pack" — none exists; the CTA is the first stop today), E-KBD-02 (`P`), 03 (full sequence: stage trigger → pack row → tiles → toggles → reset; the shipped order is CTA → reset → tiles with DOM = visual order) | #14, #15, #16 |
+| §6.3 reduced motion | E-RM-01 (reveal timing), 05 (pack/summary/restart announcements), 07 (progress fill), 10 (sound state) | #15, #16 |
+| §6.4 focus matrix | E-FOC-04/05 (mid-reveal), 09 (another pack), 12 (Diplom), 13 (language/view toggle re-anchor) | #15, #18, #16 |
 | §6.5 manifest errors | E-ERR-01…13 | #14 |
-| §6.6 image errors | E-IMG-01…08 | #14, #17 |
+| §6.6 image errors | E-IMG-01, 03, 04, 05, 07 (02/06/08 ship in `detail-a11y.spec.ts`) | #14 |
 | §6.7 overflow | E-OVF-06 (card zones at max strings; the `max-strings.json` fixture belongs to the manifest layer, so the suite measures the shipped strings) | #14 |
-| §6.8 browse | E-BRW-01…14 (chevrons, arrow keys, pointer swipe) | #17 |
+| §6.8 browse | E-BRW-05 (vertical-dominant page scroll — superseded: the room never scrolls), 08 (Back does not close — contradicted by the shipped `focus-return.spec.ts` and this build's `popstate` close), 11 (all three inputs under reduced motion), 12 (`page.touchscreen`), 13 (progress UI); the swipe half of 03 | superseded rows; see #17 |
 | §6.10 axe | E-AXE-01 EN half (no language switch), E-AXE-02 (pack surface), E-AXE-05 (empty/error states), E-AXE-09 (best-practice rules, outside the WCAG tag set) | #15, #14, #16 |
 | §6.12 PWA | E-PWA-01…12 | #19 |
-| §7 delivery | E-DLV-02 real-photo rungs (the suite measures the placeholder), E-DLV-03/04 (pack/detail rungs), E-ORG-01…10 | #17, #21 integration, #14 |
+| §7 delivery | E-DLV-02 real-photo rungs (the suite measures the placeholder), E-DLV-03 (pack rung), E-DLV-04 **WebP half**, E-ORG-05 **302 half**, E-ORG-06 run-wide heuristic | #14, #15, #21 |
 
 ## Evidence
 

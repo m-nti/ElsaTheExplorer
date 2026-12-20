@@ -46,6 +46,21 @@ export type MessageKey =
   | "card.rarity.common"
   | "card.rarity.rare"
   | "card.rarity.holo"
+  | "card.aria.open"
+  | "card.aria.position"
+  | "card.mood"
+  | "card.flip.hint"
+  | "card.flip.back"
+  | "card.flip.front"
+  | "card.btn.save"
+  | "card.btn.share"
+  | "card.share.title"
+  | "card.share.text"
+  | "card.share.shared"
+  | "card.share.copied"
+  | "card.share.error"
+  | "nav.card.prev"
+  | "nav.card.next"
   | "catalogue.title"
   | "catalogue.lede"
   | "catalogue.lede.rooms"
@@ -176,6 +191,22 @@ const DE: Dictionary = {
   "card.rarity.common": "Häufig",
   "card.rarity.rare": "Selten",
   "card.rarity.holo": "Holo-Pracht",
+  "card.aria.open": "{n}. {name}. {rarity}.",
+  "card.aria.position": "{n} von {total}.",
+  "card.mood": "Laune: {mood}",
+  "card.flip.hint": "Karte antippen zum Umdrehen · ← → zur nächsten",
+  "card.flip.back": "Rückseite der Karte.",
+  "card.flip.front": "Vorderseite der Karte.",
+  "card.btn.save": "Foto speichern",
+  "card.btn.share": "Teilen",
+  "card.share.title": "«{name}» — eine Elsa-Karte",
+  "card.share.text": "Aus Elsas Archiv: «{name}».",
+  "card.share.shared": "Unterwegs.",
+  "card.share.copied": "Link kopiert.",
+  "card.share.error":
+    "Kopieren ging nicht. Der Link steht oben in der Adresszeile — dort bekommst du ihn.",
+  "nav.card.prev": "Vorherige Karte",
+  "nav.card.next": "Nächste Karte",
   "catalogue.title": "Die Sammlung",
   "catalogue.lede": "Jedes Schmuckstück, das es gibt — öffne eines für die ganze Geschichte.",
   "catalogue.lede.rooms": "Die Sammlung nach Räumen. Jeder Raum wächst für sich, in Ruhe.",
@@ -308,6 +339,22 @@ const EN: Dictionary = {
   "card.rarity.common": "Common",
   "card.rarity.rare": "Rare",
   "card.rarity.holo": "Holo glory",
+  "card.aria.open": "No. {n}. {name}. {rarity}.",
+  "card.aria.position": "{n} of {total}.",
+  "card.mood": "Mood: {mood}",
+  "card.flip.hint": "Tap the card to flip · ← → for the next",
+  "card.flip.back": "Card back.",
+  "card.flip.front": "Card front.",
+  "card.btn.save": "Save this photo",
+  "card.btn.share": "Share",
+  "card.share.title": "«{name}» — an Elsa card",
+  "card.share.text": "From Elsa's archive: «{name}».",
+  "card.share.shared": "On its way.",
+  "card.share.copied": "Link copied.",
+  "card.share.error":
+    "Copying did not work. The link is up in the address bar — you can get it there.",
+  "nav.card.prev": "Previous card",
+  "nav.card.next": "Next card",
   "catalogue.title": "The Collection",
   "catalogue.lede": "Every treasure there is — open one for the whole story.",
   "catalogue.lede.rooms":

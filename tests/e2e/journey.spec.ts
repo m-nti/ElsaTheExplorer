@@ -77,7 +77,7 @@ test.describe("golden journey", () => {
     // E-JRN-06 — open from the focused tile with the keyboard.
     await page.keyboard.press("Enter");
     await expect(cardDialog(page)).toBeVisible();
-    await expect(cardDialog(page)).toHaveAccessibleName(first.name.de);
+    await expect(cardDialog(page)).toHaveAccessibleName(new RegExp(escapeRegExp(first.name.de)));
     await expect(
       cardDialog(page).getByRole("img", { name: first.alt.de }),
     ).toBeVisible();
@@ -118,7 +118,7 @@ test.describe("golden journey", () => {
     // puts focus on the dialog, not on a control inside it.
     await page.goto(`/?photo=${third.id}`);
     await expect(cardDialog(page)).toBeVisible();
-    await expect(cardDialog(page)).toHaveAccessibleName(third.name.de);
+    await expect(cardDialog(page)).toHaveAccessibleName(new RegExp(escapeRegExp(third.name.de)));
     await expect(cardDialog(page).locator(".card-face")).toHaveAttribute(
       "data-rarity",
       "rare",

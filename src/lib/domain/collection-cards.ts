@@ -26,6 +26,30 @@ const RARITY_LABEL_KEYS = {
   holo: "card.rarity.holo",
 } as const satisfies Record<RarityTier, MessageKey>;
 
+/** Detail-rung long edge (ADR-0008). The rendered box keeps the source ratio. */
+const DETAIL_LONG_EDGE = 1200;
+
+function detailDimensions(photo: CataloguePhoto): { width: number; height: number } {
+  const long = Math.max(photo.width, photo.height);
+  if (long <= DETAIL_LONG_EDGE) return { width: photo.width, height: photo.height };
+  const scale = DETAIL_LONG_EDGE / long;
+  return { width: Math.round(photo.width * scale), height: Math.round(photo.height * scale) };
+}
+
+function renditionsOf(photo: CataloguePhoto):
+  | { detail: { src: string; width: number; height: number }; download: { url: string; filename: string } | null }
+  | undefined {
+  if (photo.detail === undefined || photo.detail === null) return undefined;
+  const { width, height } = detailDimensions(photo);
+  return {
+    detail: { src: photo.detail, width, height },
+    download:
+      photo.download === undefined || photo.download === null
+        ? null
+        : { url: photo.download, filename: `${photo.id}.jpg` },
+  };
+}
+
 /** The fixed edition mark; the manifest carries no edition field. */
 export const CARD_EDITION = "Erste Auflage · Serie I";
 
@@ -68,6 +92,7 @@ export function binderCardFromCatalogue(
   total: number,
 ): BinderCard {
   const rarity = intrinsicRarity(photo);
+  const renditions = renditionsOf(photo);
   const mood = localized(photo.mood, locale);
   const story = localized(photo.description, locale);
   return {
@@ -94,5 +119,6 @@ export function binderCardFromCatalogue(
     },
     set: photo.set ?? null,
     chase: photo.chase === true,
+    ...(renditions === undefined ? {} : { renditions }),
   };
 }

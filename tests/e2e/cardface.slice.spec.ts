@@ -186,6 +186,10 @@ for (const locale of ["de", "en"] as const) {
       await page.setViewportSize(viewport);
       await page.goto(`/?slice=1&lang=${locale}`);
 
+      // Measure the shipped faces, not a fallback-metric frame: a late font
+      // swap can widen one row by a few px and read as an overflow.
+      await page.evaluate(() => document.fonts.ready);
+
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       // Every row rendered, so a missing width cannot pass silently.
       await expect(page.locator("[data-slice-width]")).toHaveCount(WIDTHS.length);

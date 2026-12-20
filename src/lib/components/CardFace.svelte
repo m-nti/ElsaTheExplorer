@@ -1,5 +1,7 @@
 <script lang="ts">
-  import type { CardFaceModel } from "$lib/domain/card";
+  import type { CardFaceModel, CardFaceSide } from "$lib/domain/card";
+  import { classifyGesture } from "$lib/domain/card-gesture";
+  import CardBack from "$lib/components/CardBack.svelte";
   import { plateRows } from "$lib/domain/card-plate";
   import { STAR_SCALE_MAX, starLabel } from "$lib/domain/card-stars";
   import { focusToObjectPosition } from "$lib/domain/card-photo";
@@ -18,12 +20,21 @@
 
   interface Props {
     model: CardFaceModel;
+    /** Which face is showing. The dialog owns the state; the face renders it. */
+    face?: CardFaceSide;
+    /** The reading room's exhibit: one toggle button, tap flips (B6). */
+    flippable?: boolean;
+    /** The dialog's keyboard tilt rack; replaces the local QA steps. */
+    tiltStep?: number;
     /**
-     * Opt-in keyboard tilt for the QA matrix only. The product card is not
-     * interactive until B6 adds the flip action; giving it `role="button"`
-     * without an action is a false affordance (review B-1).
+     * Opt-in keyboard tilt for the QA matrix only. The product exhibit's key
+     * map arrives from the one resolver in `App.svelte` (ADR-0010 §5).
      */
     keyboardTilt?: boolean;
+    /** Fired by a tap/click on the exhibit. Never a swipe (Task 10). */
+    onflip?: () => void;
+    /** Fired by a horizontal swipe on the exhibit (Task 10). */
+    onnavigate?: (delta: -1 | 1) => void;
     /**
      * The name's element. The slice and the detail keep a heading; the pack
      * wraps the face in a `<button>`, where a heading would be invalid and a
@@ -39,7 +50,17 @@
     compact?: boolean;
   }
 
-  let { model, keyboardTilt = false, nameAs = "h2", compact = false }: Props = $props();
+  let {
+    model,
+    face = "front",
+    flippable = false,
+    tiltStep,
+    keyboardTilt = false,
+    onflip,
+    onnavigate,
+    nameAs = "h2",
+    compact = false,
+  }: Props = $props();
 
   const rarityClass = $derived(rarityRecipe({ rarity: model.rarity }));
   const titleId = $derived(`card-title-${model.id}`);
@@ -59,12 +80,42 @@
    * the card focused, `↑`/`↓` step the pitch. The motion store decides whether
    * it may, never a direct OS query. Reduced motion returns the rest frame from
    * the domain, so there is no second code path.
+   *
+   * `pointerTilt` is the live pointer position; when the pointer leaves, the
+   * card falls back to the keyboard rack (the dialog's `tiltStep`, or the QA
+   * matrix's local steps).
    */
-  let tiltTarget = $state<TiltTarget>(ZERO_TILT);
-  const tilt = $derived(motion.reduce ? ZERO_TILT : tiltTarget);
+  let pointerTilt = $state<TiltTarget | null>(null);
+  let keyTiltSteps = $state(0);
+  /** The gesture start, in client coordinates; null outside a press. */
+  let pressStart = $state<{ x: number; y: number } | null>(null);
+  /** The card whose photo failed; it renders the printed frame (E-IMG-02/06/08). */
+  let failedPhotoId = $state<string | null>(null);
+  const tiltSteps = $derived(tiltStep ?? keyTiltSteps);
+  const tilt = $derived(
+    motion.reduce ? ZERO_TILT : (pointerTilt ?? tiltFor(0, tiltSteps, false)),
+  );
   /** Keyboard steps held at the pitch rack: `↓` is +1, `↑` is −1. */
   const KEY_TILT_STEPS = Math.ceil(TILT_MAX_PITCH / TILT_STEP);
-  let keyTiltSteps = $state(0);
+
+  // A new card drops a stale pointer tilt, gesture and failed photo.
+  $effect(() => {
+    const id = model.id;
+    if (id !== "") {
+      pointerTilt = null;
+      pressStart = null;
+      failedPhotoId = null;
+    }
+  });
+
+  // A new external tilt step drops the pointer rack, but never forgets a
+  // failed photo (re-showing the broken image would re-request it).
+  $effect(() => {
+    const _step = tiltStep ?? "local";
+    void _step;
+    pointerTilt = null;
+    pressStart = null;
+  });
 
   function handlePointerMove(event: PointerEvent): void {
     if (motion.reduce) return;
@@ -74,7 +125,7 @@
     if (!bounds || bounds.width === 0 || bounds.height === 0) return;
     // The pointer takes over from the keyboard rack; do not keep stale steps.
     keyTiltSteps = 0;
-    tiltTarget = tiltForPointer(
+    pointerTilt = tiltForPointer(
       (event.clientX - bounds.left) / bounds.width,
       (event.clientY - bounds.top) / bounds.height,
       false,
@@ -86,23 +137,78 @@
     event.preventDefault();
     const direction = event.key === "ArrowDown" ? 1 : -1;
     keyTiltSteps = Math.min(KEY_TILT_STEPS, Math.max(-KEY_TILT_STEPS, keyTiltSteps + direction));
-    tiltTarget = tiltFor(0, keyTiltSteps, motion.reduce);
   }
 
   /** Pointer leaves, focus leaves, or the gesture is cancelled: back to rest. */
   function restTilt(): void {
     keyTiltSteps = 0;
-    tiltTarget = ZERO_TILT;
+    pointerTilt = null;
+  }
+
+  /**
+   * Keyboard and assistive-technology activation arrive as a click with
+   * `detail === 0` (no pointer). Pointer clicks are ignored here: the gesture
+   * is decided once at `pointerup`, so a late synthetic click from a drag can
+   * never flip the next card (WebKit queues it past the next press).
+   */
+  function handleClick(event: MouseEvent): void {
+    if (!flippable) return;
+    if (event.detail === 0) onflip?.();
+  }
+
+  function handlePointerDown(event: PointerEvent): void {
+    if (!flippable) return;
+    pressStart = { x: event.clientX, y: event.clientY };
+    const node = event.currentTarget;
+    if (node instanceof HTMLElement) node.setPointerCapture?.(event.pointerId);
+  }
+
+  /**
+   * Release decides once: tap flips, a tilt does nothing more, and a 40 px
+   * dominant-horizontal drag navigates. A vertical-dominant movement never
+   * navigates — the room does not scroll.
+   */
+  function handlePointerUp(event: PointerEvent): void {
+    if (!flippable || pressStart === null) return;
+    const dx = event.clientX - pressStart.x;
+    const dy = event.clientY - pressStart.y;
+    pressStart = null;
+
+    const gesture = classifyGesture(dx, dy);
+    if (gesture.kind === "navigate") {
+      onnavigate?.(gesture.delta);
+      return;
+    }
+    if (gesture.kind === "tap") onflip?.();
+  }
+
+  /**
+   * Leaving the card without a gesture: rest the tilt. While a press is active
+   * the pointer is captured, so a boundary event is capture bookkeeping, not
+   * the visitor leaving — dropping `pressStart` there would swallow the tap.
+   */
+  function leaveCard(): void {
+    if (pressStart !== null) return;
+    restTilt();
+  }
+
+  function cancelPress(): void {
+    pressStart = null;
+    restTilt();
+  }
+
+  function handleImageError(): void {
+    failedPhotoId = model.id;
   }
 
   /**
    * The keyboard surface exists only in the QA matrix. Spreading the
    * attributes keeps the static a11y checker from treating the product card
-   * as an interactive element; the slice alone gets the focus target for the
-   * arrow-key tilt. B3 deletes this surface.
+   * as an interactive element. The product exhibit's keys arrive from the one
+   * resolver in `App.svelte`, never a local handler (ADR-0010 §5).
    */
   const interaction = $derived(
-    keyboardTilt
+    keyboardTilt && !flippable
       ? {
           role: "button",
           tabindex: 0,
@@ -111,23 +217,51 @@
         }
       : {},
   );
+
+  /**
+   * The exhibit's accessible name, written in the card's reading order so the
+   * visible bands are a contiguous part of it (WCAG 2.5.3 "label in name"). The
+   * back face's own visible text follows, because both sides live in the DOM
+   * and a full-motion scan sees both; `aria-pressed` states which is showing.
+   * The `card-detail` §12 composed line is announced on open and carried by the
+   * dialog's sr-only title.
+   */
+  const exhibitLabel = $derived(
+    [
+      rows.name,
+      rows.meta[0],
+      rows.meta[1],
+      rows.meta[2],
+      model.edition,
+      model.story,
+      model.printLine,
+      ...model.stats.map((stat) => `${stat.label} ${stat.value}`),
+      model.serial,
+      model.credit,
+      model.edition,
+      "Elsa the Explorer",
+    ]
+      .filter((part) => part.trim().length > 0)
+      .join(" ")
+      .replace(/\s+/g, " "),
+  );
+
+  const exhibitAttrs = $derived(
+    flippable
+      ? {
+          role: "button",
+          tabindex: 0,
+          "aria-label": exhibitLabel,
+          "aria-pressed": face === "back",
+          "data-card-exhibit": "",
+          "data-face": face,
+        }
+      : {},
+  );
 </script>
 
-<div class="card-shell">
-  <div
-    class="card-face {rarityClass}"
-    id={`card-face-${model.id}`}
-    data-rarity={model.rarity}
-    data-render={mode}
-    {...interaction}
-    style:--elsa-tilt-x={`${tilt.x}deg`}
-    style:--elsa-tilt-y={`${tilt.y}deg`}
-    onpointermove={handlePointerMove}
-    onpointerleave={restTilt}
-    onpointercancel={restTilt}
-    onfocusout={restTilt}
-  >
-    <div class="plate">
+{#snippet plateBody()}
+  <div class="plate">
     <header class="zone header">
       <svelte:element this={nameAs} class="name" id={titleId}>{rows.name}</svelte:element>
       <div class="plate-meta">
@@ -142,12 +276,12 @@
 
     <div class="zone photo-zone">
       <figure class="window">
-        {#if mode === "printed"}
+        {#if mode === "printed" || failedPhotoId === model.id}
           <!--
-            Printed frame (renderable:false): the archive holds no photograph.
-            No image element, no CSS image reference, no request - E-IMG-09.
-            The crest is decoration; the caption is the photo alt, so the band
-            still has a text carrier.
+            Printed frame (renderable:false or a failed detail image): the archive
+            holds no readable photograph. No image element, no CSS image
+            reference, no request - E-IMG-09. The crest is decoration; the caption
+            is the photo alt, so the band still has a text carrier.
           -->
           <span class="printed-plate" aria-hidden="true">
             <span class="printed-mark"><span class="printed-mark-text">ELSA</span></span>
@@ -166,6 +300,7 @@
             fetchpriority="high"
             style:object-position={focusToObjectPosition(model.photo.focus)}
             decoding="async"
+            onerror={handleImageError}
           />
           <span class="foil-photo" aria-hidden="true"></span>
         {/if}
@@ -196,8 +331,11 @@
     <div class="zone stats">
       {#each model.stats as stat (stat.label)}
         <div class="stat">
-          <span class="stat-key">{stat.label}</span>
-          <span class="stat-value">{stat.value}</span>
+          <!-- A non-breaking space keeps the exhibit's visible text tokenised
+               the same way as its composed aria-label (axe visibleVirtual joins
+               text nodes without a separator). -->
+          <span class="stat-key">{stat.label}&nbsp;</span>
+          <span class="stat-value">{stat.value}&nbsp;</span>
         </div>
       {/each}
     </div>
@@ -206,6 +344,39 @@
       <span class="serial">{model.serial}</span>
       <span class="credit">{model.credit}</span>
     </footer>
+  </div>
+{/snippet}
+
+<div class="card-shell">
+  <div
+    class="card-face {rarityClass}"
+    id={`card-face-${model.id}`}
+    data-rarity={model.rarity}
+    data-render={mode}
+    {...exhibitAttrs}
+    onclick={handleClick}
+    {...interaction}
+    style:--elsa-tilt-x={`${tilt.x}deg`}
+    style:--elsa-tilt-y={`${tilt.y}deg`}
+    onpointerdown={handlePointerDown}
+    onpointerup={handlePointerUp}
+    onpointermove={handlePointerMove}
+    onpointerleave={leaveCard}
+    onpointercancel={cancelPress}
+    onfocusout={restTilt}
+  >
+    {#if flippable}
+      <div class="card-flip" class:flipped={face === "back"}>
+        <div class="side side--front" aria-hidden={face === "back"}>
+          {@render plateBody()}
+        </div>
+        <div class="side side--back" aria-hidden={face === "front"}>
+          <CardBack edition={model.edition} />
+        </div>
+      </div>
+    {:else}
+      {@render plateBody()}
+    {/if}
 
       <span class="foil-rim" aria-hidden="true"></span>
       <span class="foil-etch" aria-hidden="true"></span>
@@ -213,7 +384,6 @@
         <span class="rays" aria-hidden="true"></span>
         <span class="glint" aria-hidden="true"></span>
       </span>
-    </div>
   </div>
 </div>
 
@@ -265,6 +435,35 @@
       rotateX(var(--elsa-tilt-x))
       rotateY(var(--elsa-tilt-y));
     transition: transform var(--elsa-dur-settle) var(--elsa-ease-soft);
+  }
+
+  /*
+   * The flip wrapper: the tilt lives on `.card-face`, the 180° rotation here.
+   * Both faces are real nodes; the inactive one is `aria-hidden` and, under
+   * reduced motion, `display: none` (no movement may carry the face state).
+   */
+  .card-flip {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform var(--elsa-dur-flip) var(--elsa-ease-flip);
+  }
+
+  .card-flip.flipped {
+    transform: rotateY(180deg);
+  }
+
+  .side {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: calc(var(--elsa-card-radius) - var(--elsa-card-space-1));
+    backface-visibility: hidden;
+  }
+
+  .side--back {
+    transform: rotateY(180deg);
   }
 
   .card-face::after {
@@ -619,6 +818,9 @@
 
   .foil-glitter {
     z-index: 3;
+    /* The glint sweep translates across the card; clip it here so a frame of
+       the infinite animation can never widen the page's scroll area. */
+    overflow: hidden;
     background-image: var(--elsa-gradients-foil-pastel);
     background-size: var(--elsa-sizes-glitter-size);
     mask-image: radial-gradient(
@@ -687,6 +889,17 @@
     .card-face {
       transform: none;
       transition: none;
+    }
+
+    .card-flip,
+    .card-flip.flipped {
+      transform: none;
+      transition: none;
+    }
+
+    /* Instant face swap: only the visible side is rendered. */
+    .side[aria-hidden="true"] {
+      display: none;
     }
 
     /*
