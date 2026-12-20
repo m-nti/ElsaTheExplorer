@@ -150,7 +150,6 @@
 
   function handlePointerDown(event: PointerEvent): void {
     if (!flippable) return;
-    suppressClick = false;
     pressStart = { x: event.clientX, y: event.clientY };
     const node = event.currentTarget;
     if (node instanceof HTMLElement) node.setPointerCapture?.(event.pointerId);
@@ -160,6 +159,10 @@
    * Release decides once: tap flips (through the click), a tilt consumes the
    * press, a 40 px dominant-horizontal drag navigates. A vertical-dominant
    * movement never navigates — the room does not scroll.
+   *
+   * `suppressClick` is owned by the gesture, not reset on the next
+   * `pointerdown`: WebKit can deliver a drag's synthetic click after the next
+   * press already began, and a tap's own release is what re-arms the flip.
    */
   function handlePointerUp(event: PointerEvent): void {
     if (!flippable || pressStart === null) return;
@@ -173,11 +176,22 @@
       onnavigate?.(gesture.delta);
       return;
     }
-    if (gesture.kind === "tilt") suppressClick = true;
+    if (gesture.kind === "tilt") {
+      suppressClick = true;
+      return;
+    }
+    suppressClick = false;
+  }
+
+  /** Leaving the card without a gesture: rest the tilt, keep a pending click guard. */
+  function leaveCard(): void {
+    pressStart = null;
+    restTilt();
   }
 
   function cancelPress(): void {
     pressStart = null;
+    suppressClick = false;
     restTilt();
   }
 
@@ -342,7 +356,7 @@
     onpointerdown={handlePointerDown}
     onpointerup={handlePointerUp}
     onpointermove={handlePointerMove}
-    onpointerleave={cancelPress}
+    onpointerleave={leaveCard}
     onpointercancel={cancelPress}
     onfocusout={restTilt}
   >

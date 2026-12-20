@@ -41,17 +41,26 @@ test("E-LIVE-02/07/11/12: both regions follow the dialog and come home to their 
       () => (document.querySelector("#live-alert") as HTMLElement & { __probe?: number }).__probe,
     ),
   ).toBe(2);
-  const home = await page.evaluate(() => {
-    const status = document.querySelector("#live-status")!;
-    const alert = document.querySelector("#live-alert")!;
-    const main = document.querySelector("main")!;
-    return {
-      sameParent: status.parentElement === main.parentElement && alert.parentElement === main.parentElement,
-      beforeMain: status.nextElementSibling?.id === "live-alert" && alert.nextElementSibling?.tagName === "MAIN",
-      outsideDialog: status.closest("dialog") === null && alert.closest("dialog") === null,
-    };
-  });
-  expect(home).toEqual({ sameParent: true, beforeMain: true, outsideDialog: true });
+  // The native `close` event is queued after `[open]` is removed; poll the
+  // home assertion so the test never races the close handler's release.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const status = document.querySelector("#live-status")!;
+        const alert = document.querySelector("#live-alert")!;
+        const main = document.querySelector("main")!;
+        return {
+          sameParent:
+            status.parentElement === main.parentElement &&
+            alert.parentElement === main.parentElement,
+          beforeMain:
+            status.nextElementSibling?.id === "live-alert" &&
+            alert.nextElementSibling?.tagName === "MAIN",
+          outsideDialog: status.closest("dialog") === null && alert.closest("dialog") === null,
+        };
+      }),
+    )
+    .toEqual({ sameParent: true, beforeMain: true, outsideDialog: true });
 });
 
 test("E-IMG-02/06/08: a failed detail image leaves a readable frame and no modal", async ({ page }) => {
