@@ -27,6 +27,7 @@
     readonly cards: readonly CardFaceModel[];
     readonly open: boolean;
     readonly run: number;
+    readonly onactivate: (model: CardFaceModel, origin: HTMLElement) => void;
     readonly onclose: (result: PackSkipResult, reopening: boolean) => void;
     readonly onanother: () => void;
     readonly oncollection: () => void;
@@ -36,6 +37,7 @@
     cards,
     open,
     run,
+    onactivate,
     onclose,
     onanother,
     oncollection,
@@ -565,7 +567,7 @@
               {index}
               count={cards.length}
               tabindex={cardTabindex(index)}
-              onactivate={() => undefined}
+              {onactivate}
             />
           </li>
         {/each}

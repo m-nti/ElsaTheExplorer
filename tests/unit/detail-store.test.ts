@@ -13,6 +13,7 @@ const cards: readonly CardFaceModel[] = ["01", "02", "03", "04"].map((suffix, in
 const ports = () => ({
   announce: vi.fn(),
   markSeen: vi.fn(),
+  settle: vi.fn(),
   capture: vi.fn(),
   restore: vi.fn(),
   patchUrl: vi.fn(),
@@ -49,6 +50,21 @@ describe("DetailStore", () => {
     expect(store.index).toBe(0);
     expect(p.patchUrl).toHaveBeenLastCalledWith("elsa-01", "replace");
     expect(p.markSeen).toHaveBeenLastCalledWith("elsa-01");
+  });
+
+  it("settles collection progress after the step's seen mark and navigation line", () => {
+    const p = ports();
+    const order: string[] = [];
+    p.markSeen.mockImplementation((id: string) => order.push(`seen:${id}`));
+    p.announce.mockImplementation((message: string) => order.push(`announce:${message}`));
+    p.settle.mockImplementation(() => order.push("settle"));
+    const store = new DetailStore(p);
+    store.open(cards, "elsa-03", null);
+    order.length = 0;
+    store.step(1);
+    expect(order[0]).toBe("seen:elsa-04");
+    expect(order.at(-1)).toBe("settle");
+    expect(p.settle).toHaveBeenCalledWith(cards);
   });
 
   it("wraps backwards from the first card to the last", () => {

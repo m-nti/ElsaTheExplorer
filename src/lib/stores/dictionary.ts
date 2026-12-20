@@ -49,7 +49,6 @@ export type MessageKey =
   | "card.aria.open"
   | "card.aria.position"
   | "card.mood"
-  | "card.stats.label"
   | "card.flip.hint"
   | "card.flip.back"
   | "card.flip.front"

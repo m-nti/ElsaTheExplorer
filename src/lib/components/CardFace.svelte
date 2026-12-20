@@ -98,14 +98,23 @@
   /** Keyboard steps held at the pitch rack: `↓` is +1, `↑` is −1. */
   const KEY_TILT_STEPS = Math.ceil(TILT_MAX_PITCH / TILT_STEP);
 
-  // A new card, or a new external tilt step, drops a stale pointer tilt.
+  // A new card drops a stale pointer tilt, gesture and failed photo.
   $effect(() => {
-    const identity = `${model.id}|${tiltStep ?? "local"}`;
-    if (identity !== "") {
+    const id = model.id;
+    if (id !== "") {
       pointerTilt = null;
       pressStart = null;
       failedPhotoId = null;
     }
+  });
+
+  // A new external tilt step drops the pointer rack, but never forgets a
+  // failed photo (re-showing the broken image would re-request it).
+  $effect(() => {
+    const _step = tiltStep ?? "local";
+    void _step;
+    pointerTilt = null;
+    pressStart = null;
   });
 
   function handlePointerMove(event: PointerEvent): void {

@@ -8,6 +8,7 @@
   import CardFaceSlice from "$lib/components/CardFaceSlice.svelte";
   import type { BinderCard } from "$lib/domain/collection-progress";
   import { binderCardFromCatalogue } from "$lib/domain/collection-cards";
+  import type { CardFaceModel } from "$lib/domain/card";
   import { cardStars } from "$lib/domain/card-stars";
   import { PACK_FIXTURE } from "$lib/fixtures/collection";
   import type { PackSkipResult } from "$lib/domain/pack-reveal";
@@ -217,6 +218,8 @@
 
   /** The element that asked for the pack, captured at intent (ADR-0010 §3). */
   let pendingPackOpener: HTMLElement | null = null;
+  /** A reading-room "Noch ein Pack" over an open pack restarts after its close. */
+  let pendingPackRestart = false;
 
   /** Count only ids the current catalogue knows; stale storage is not progress. */
   const seenInCatalogue = $derived(
@@ -277,10 +280,17 @@
     // The QA matrix is not a collection: no total, no deep link, no dialog.
     if (slice) return;
 
+    // B3 owns the trigger and fires `pack:open-request`; B4 owns the surface.
+    // Registered on every product route so the reading room's "Noch ein Pack"
+    // works from the binder and the pack fixture too.
+    const handlePackRequest = (): void => requestPack();
+    window.addEventListener("pack:open-request", handlePackRequest);
+    const cleanup = (): void => window.removeEventListener("pack:open-request", handlePackRequest);
+
     // B4's fixture route opens the four-card pack and skips the catalogue.
     if (packRoute) {
       pack.request(PACK_FIXTURE, null);
-      return;
+      return cleanup;
     }
 
     // The fixture route is the binder's QA surface. The real route waits for the
@@ -290,15 +300,11 @@
       collection.hydrate(previouslySeen, activeCards.length);
       binder.hydrate(activeCards, collection.seen, storedProgress());
       openDeepLink(activeCards);
-      return;
+      return cleanup;
     }
 
-    // B3 owns the trigger and fires `pack:open-request`; B4 owns the surface.
-    const handlePackRequest = (): void => requestPack();
-    window.addEventListener("pack:open-request", handlePackRequest);
-
     void startCatalogue();
-    return () => window.removeEventListener("pack:open-request", handlePackRequest);
+    return cleanup;
   });
 
   async function startCatalogue(): Promise<void> {
@@ -330,11 +336,13 @@
   function openDeepLink(cards: readonly BinderCard[]): void {
     const linked = resolveDeepLink(readPhotoParam(window.location.search), cards);
     if (!linked) return;
-    collection.markSeen(linked.id);
-    binder.settle(cards, collection.seen);
     // A deep link has no invoker: the ladder falls back to the CTA on close,
-    // and the URL already carries `?photo=`, so no second push.
-    detail.open(cards, linked.id, null, { url: "none" });
+    // and the URL already carries `?photo=`, so no second push. Open (which
+    // marks seen and announces) before settling so a completion line is heard
+    // after the open line, never overwritten by it.
+    const opened = detail.open(cards, linked.id, null, { url: "none" });
+    if (!opened) return;
+    binder.settle(cards, collection.seen);
   }
 
   /** One write, at most two sentences: count, then the arrivals line. */
@@ -362,6 +370,13 @@
 
   /** The opener is the control that asked, so close returns the visitor there. */
   function requestPack(): void {
+    // "Noch ein Pack" from the reading room while its parent pack is still open:
+    // close that pack through the one result path, then open the new run.
+    if (pack.open) {
+      pendingPackRestart = true;
+      pack.finish();
+      return;
+    }
     const active = document.activeElement;
     const opener =
       pendingPackOpener ??
@@ -412,11 +427,21 @@
       return;
     }
 
-    // The page scope has no resolver row yet (#15/#16); `P` keeps its shipped path.
     if (modifiers) return;
+
+    // The card scope's ArrowUp/ArrowDown return null under reduced motion (the
+    // tilt is disabled), but the dialog still owns those keys: never scroll the
+    // room behind the scrim.
+    if (detail.isOpen && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      return;
+    }
+
+    // The page scope has no resolver row yet (#15/#16); `P` keeps its shipped path.
     if (event.key.toLowerCase() !== "p") return;
     if (typing) return;
     if (detail.isOpen) return;
+    if (document.querySelector("dialog[open]") !== null) return;
     if (catalogue.ctaDisabled) return;
 
     event.preventDefault();
@@ -435,17 +460,35 @@
   }
 
   function openCard(id: string, origin: HTMLElement): void {
-    const isNew = collection.markSeen(id);
-    if (isNew) catalogue.clearZuwachs();
+    const isNew = !collection.has(id);
     // Announce the opened card first, then settle: a room completion or a
     // milestone is the last thing the visitor hears, not an overwritten line.
-    detail.open(activeCards, id, origin);
+    // The store's own `markSeen` port is the one seen write.
+    const opened = detail.open(activeCards, id, origin);
+    if (!opened) return;
+    if (isNew) catalogue.clearZuwachs();
     binder.settle(activeCards, collection.seen);
+  }
+
+  /** A settled pack card opens the reading room over the pack (card-detail §3). */
+  function openPackCard(model: CardFaceModel, origin: HTMLElement): void {
+    const useCatalogue = activeCards.some((card) => card.id === model.id);
+    const cards: readonly CardFaceModel[] = useCatalogue ? activeCards : pack.cards;
+    const isNew = !collection.has(model.id);
+    const opened = detail.open(cards, model.id, origin);
+    if (!opened) return;
+    if (isNew) catalogue.clearZuwachs();
+    binder.settle(cards, collection.seen);
   }
 
   /** The pack's close result is already in the collection; restore the opener. */
   function handlePackClosed(_result: PackSkipResult, reopening = false): void {
     pack.finish();
+    if (pendingPackRestart) {
+      pendingPackRestart = false;
+      pack.request(PACK_FIXTURE, null);
+      return;
+    }
     // A footer "Noch ein Pack" reopens immediately; the reopened dialog owns
     // focus, so the old opener must not steal it.
     if (!reopening) queueMicrotask(() => focusReturn.restore("pack"));
@@ -528,6 +571,7 @@
         cards={pack.cards}
         open={pack.open}
         run={pack.run}
+        onactivate={openPackCard}
         onclose={handlePackClosed}
         onanother={anotherPack}
         oncollection={packToCollection}

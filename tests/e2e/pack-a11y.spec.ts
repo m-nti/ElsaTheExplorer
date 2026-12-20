@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mockCatalogue } from "./support/manifest";
+import { mockElsaCatalogue } from "./support/detail-catalogue";
 
 /**
  * The pack's four ids, so the B5 binder renders the same cards the pack
@@ -182,6 +183,120 @@ test("E-KBD-02: P with a modifier does not request a pack", async ({ page }) => 
   await page.keyboard.press("Alt+p");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __pack: string[] }).__pack)).toEqual([]);
+});
+
+test("E-KBD-02: P is a no-op while any dialog is open", async ({ page }) => {
+  await mockElsaCatalogue(page);
+  await page.addInitScript(() => {
+    (window as unknown as { __packRequests: unknown[] }).__packRequests = [];
+    window.addEventListener("pack:open-request", (event) => {
+      (window as unknown as { __packRequests: unknown[] }).__packRequests.push(
+        (event as CustomEvent).detail,
+      );
+    });
+  });
+  await page.goto("/");
+  const packRequests = () =>
+    page.evaluate(() => (window as unknown as { __packRequests: unknown[] }).__packRequests);
+
+  // Reset confirmation open: P must not stack a pack on top.
+  await page.getByRole("button", { name: "Von vorn", exact: true }).click();
+  await expect(page.locator("dialog.reset-sheet[open]")).toBeVisible();
+  await page.keyboard.press("p");
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  expect(await packRequests()).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.reset-sheet[open]")).toHaveCount(0);
+
+  // Pack open mid-reveal: P must not restart or stack another pack.
+  await page.locator("#open-pack").click();
+  await expect(page.locator("dialog.pack-dialog[open]")).toBeVisible();
+  const before = await packRequests();
+  await page.keyboard.press("p");
+  expect(await packRequests()).toEqual(before);
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.pack-dialog[open]")).toHaveCount(0);
+
+  // Detail dialog open: P stays a no-op.
+  await page.goto("/?photo=elsa-01");
+  await expect(page.locator("dialog.card-dialog[open]")).toBeVisible();
+  const beforeDetail = await packRequests();
+  await page.keyboard.press("p");
+  expect(await packRequests()).toEqual(beforeDetail);
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+});
+
+test("a settled pack card opens the reading room for that card over the pack", async ({
+  page,
+}) => {
+  await mockElsaCatalogue(page);
+  await page.goto("/");
+  await page.locator("#open-pack").click();
+  await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+    timeout: 8_000,
+  });
+  await page.locator('.pack-card[data-focus-id="elsa-02"]').click();
+  const card = page.locator("dialog.card-dialog[open]");
+  await expect(card).toHaveAttribute("data-card-id", "elsa-02");
+  await expect(page.locator("dialog.pack-dialog[open]")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.getElementById("live-status")?.closest(".card-dialog[open]") !== null,
+    ),
+  ).toBe(true);
+
+  await page.keyboard.press("ArrowRight");
+  await expect(card).toHaveAttribute("data-card-id", "elsa-03");
+  await expect(page.locator("dialog.pack-dialog[open]")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("dialog.pack-dialog[open]")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.getElementById("live-status")?.closest(".pack-dialog[open]") !== null,
+      ),
+    )
+    .toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-focus-id")))
+    .toBe("elsa-02");
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.id))
+    .toBe("open-pack");
+});
+
+test("Noch ein Pack in the reading room over a pack starts a fresh pack run", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __packRequests: unknown[] }).__packRequests = [];
+    window.addEventListener("pack:open-request", (event) => {
+      (window as unknown as { __packRequests: unknown[] }).__packRequests.push(
+        (event as CustomEvent).detail,
+      );
+    });
+  });
+  await page.goto("/?pack=1");
+  await expect(page.locator(".pack-stage[data-phase='settled']")).toHaveCount(1, {
+    timeout: 8_000,
+  });
+  await page.locator('.pack-card[data-focus-id="elsa-03"]').click();
+  const card = page.locator("dialog.card-dialog[open]");
+  await expect(card).toHaveAttribute("data-card-id", "elsa-03");
+  await expect(page.locator("dialog.pack-dialog[open]")).toBeVisible();
+  await page.locator("#open-another").click();
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("dialog.pack-dialog[open]")).toHaveAttribute("data-run", "2");
+  expect(
+    await page.evaluate(() => (window as unknown as { __packRequests: unknown[] }).__packRequests),
+  ).toEqual([{ source: "lightbox" }]);
 });
 
 test("reduced motion is the composed final frame, not a stripped leftover", async ({ page }) => {

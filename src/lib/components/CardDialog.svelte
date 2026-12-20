@@ -9,6 +9,8 @@
   let barHeight = $state(0);
   let chromeHeight = $state(0);
   let fading = $state(false);
+  /** "Noch ein Pack" closes this dialog first, then asks for the new accession. */
+  let requestPackOnClose = false;
 
   const model = $derived(detail.view);
   const open = $derived(detail.isOpen);
@@ -40,10 +42,21 @@
       // the last moment the dialog is still the layer that owns them.
       announcer.release(node);
       detail.closed();
+      if (requestPackOnClose) {
+        requestPackOnClose = false;
+        window.dispatchEvent(
+          new CustomEvent("pack:open-request", { detail: { source: "lightbox" } }),
+        );
+      }
     };
     node.addEventListener("close", handleClose);
     return () => node.removeEventListener("close", handleClose);
   });
+
+  function anotherPack(): void {
+    requestPackOnClose = true;
+    if (dialog?.open) dialog.close();
+  }
 
   /**
    * A step swaps the card's model in place (no `{#key}`), so no node is
@@ -102,14 +115,18 @@
       {/if}
 
       <div class="card-dialog__slot" class:card-dialog__slot--enter={fading}>
-        <CardFace
-          model={model}
-          face={detail.face}
-          flippable
-          tiltStep={detail.tiltSteps}
-          onflip={() => detail.flip()}
-          onnavigate={(delta) => detail.step(delta)}
-        />
+        <span class="card-dialog__halo" aria-hidden="true"></span>
+        <div class="card-dialog__card">
+          <CardFace
+            model={model}
+            face={detail.face}
+            flippable
+            tiltStep={detail.tiltSteps}
+            onflip={() => detail.flip()}
+            onnavigate={(delta) => detail.step(delta)}
+          />
+        </div>
+        <span class="card-dialog__ground-shadow" aria-hidden="true"></span>
       </div>
 
       {#if hasCards}
@@ -126,6 +143,14 @@
 
     <div class="card-dialog__chrome" bind:clientHeight={chromeHeight}>
       <div class="card-dialog__actions">
+        <button
+          type="button"
+          id="open-another"
+          class="card-dialog__action card-dialog__action--primary"
+          onclick={anotherPack}
+        >
+          {i18n.t("pack.btn.another")}
+        </button>
         {#if detail.download}
           <a
             class="card-dialog__action"
@@ -230,8 +255,46 @@
    * is exactly as tall as the room left for it. No magic constant.
    */
   .card-dialog__slot {
+    position: relative;
+    isolation: isolate;
     justify-self: center;
     width: min(340px, 38vw, calc((100svh - var(--dialog-chrome)) * 0.70));
+  }
+
+  /*
+   * Round 1 dressing (card-detail §5.3 C, §5.5): the halo is the light source
+   * behind the plate and the ground shadow anchors it to the room. Both are
+   * decorative, token-only and carry no motion (so reduced motion is static).
+   */
+  .card-dialog__halo,
+  .card-dialog__ground-shadow {
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .card-dialog__halo {
+    inset: calc(-1 * var(--elsa-spacing-5));
+    border-radius: var(--elsa-radii-pill);
+    background: var(--elsa-gradients-halo);
+    filter: blur(var(--elsa-blurs-halo));
+    opacity: var(--elsa-card-halo-opacity);
+  }
+
+  .card-dialog__ground-shadow {
+    right: var(--elsa-spacing-6);
+    bottom: calc(-1 * var(--elsa-spacing-4));
+    left: var(--elsa-spacing-6);
+    height: var(--elsa-spacing-5);
+    border-radius: var(--elsa-radii-pill);
+    background: var(--elsa-gradients-ground-shadow);
+    filter: blur(var(--elsa-spacing-3));
+    opacity: var(--elsa-card-ground-opacity);
+  }
+
+  .card-dialog__card {
+    position: relative;
+    z-index: 1;
   }
 
   .card-dialog__slot--enter {
@@ -276,6 +339,17 @@
     background: var(--elsa-colors-surface-light);
   }
 
+  .card-dialog__action--primary {
+    border-color: transparent;
+    background: var(--elsa-gradients-foil-pearl);
+    color: var(--elsa-colors-bg);
+    font-weight: var(--elsa-font-weights-semibold);
+  }
+
+  .card-dialog__action--primary:hover {
+    background: var(--elsa-colors-accent-bright);
+  }
+
   .card-dialog__action:disabled {
     border-style: dashed;
     color: var(--elsa-colors-muted);
@@ -309,6 +383,12 @@
   @media (prefers-reduced-motion: reduce) {
     .card-dialog__slot--enter {
       animation: none;
+    }
+
+    .card-dialog__halo,
+    .card-dialog__ground-shadow {
+      animation: none;
+      transition: none;
     }
   }
 </style>

@@ -196,6 +196,100 @@ test("the active card dialog sits over a translucent scrim, not an opaque room",
   expect(alpha, `backdrop alpha from ${backdrop.colour}`).toBeCloseTo(0.82, 2);
 });
 
+test("E-BRW-05: the dialog carries decorative halo and ground-shadow dressing", async ({
+  page,
+}) => {
+  await page.goto("/?photo=elsa-01");
+  await expect(page.locator("dialog.card-dialog[open]")).toBeVisible();
+  const halo = page.locator("dialog.card-dialog .card-dialog__halo");
+  const shadow = page.locator("dialog.card-dialog .card-dialog__ground-shadow");
+  for (const dressing of [halo, shadow]) {
+    await expect(dressing).toHaveCount(1);
+    await expect(dressing).toHaveAttribute("aria-hidden", "true");
+  }
+  const facts = await halo.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundImage,
+      filter: style.filter,
+      opacity: Number(style.opacity),
+    };
+  });
+  expect(facts.background).toContain("gradient");
+  expect(facts.filter).toContain("blur");
+  expect(facts.opacity).toBeGreaterThan(0);
+  expect(facts.opacity).toBeLessThanOrEqual(1);
+  const ground = await shadow.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundImage, filter: style.filter };
+  });
+  expect(ground.background).toContain("gradient");
+  expect(ground.filter).toContain("blur");
+});
+
+test("E-BRW-04/09: navigating steps settle room progress after the seen mark and navigation line", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "lucky-elsa.flags.v1",
+      JSON.stringify({ milestones: ["25", "50", "75"] }),
+    );
+  });
+  await page.goto("/?photo=elsa-03");
+  const dialog = page.locator("dialog.card-dialog[open]");
+  await expect(dialog).toHaveAttribute("data-card-id", "elsa-03");
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog).toHaveAttribute("data-card-id", "elsa-04");
+  // The settle line is last: it follows the navigation line rather than being
+  // overwritten by it.
+  await expect(page.locator("#live-status")).toHaveText(/komplett\. Alle da\.$/);
+  const sets = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lucky-elsa.sets.v1") ?? "null"),
+  );
+  expect(sets?.["departure-hall"]?.memberCount).toBe(1);
+});
+
+test("a deep-link completion is announced after the open line, never overwritten", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "lucky-elsa.flags.v1",
+      JSON.stringify({ milestones: ["25", "50", "75"] }),
+    );
+  });
+  await page.goto("/?photo=elsa-04");
+  const dialog = page.locator("dialog.card-dialog[open]");
+  await expect(dialog).toHaveAttribute("data-card-id", "elsa-04");
+  await expect(page.locator("#live-status")).toHaveText(/komplett\. Alle da\.$/);
+  const sets = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lucky-elsa.sets.v1") ?? "null"),
+  );
+  expect(sets?.["departure-hall"]?.memberCount).toBe(1);
+});
+
+test("Noch ein Pack in the reading room closes the card and requests a pack", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __packRequests: unknown[] }).__packRequests = [];
+    window.addEventListener("pack:open-request", (event) => {
+      (window as unknown as { __packRequests: unknown[] }).__packRequests.push(
+        (event as CustomEvent).detail,
+      );
+    });
+  });
+  await page.goto("/?photo=elsa-01");
+  await expect(page.locator("dialog.card-dialog[open]")).toBeVisible();
+  await page.locator("#open-another").click();
+  await expect(page.locator("dialog.card-dialog[open]")).toHaveCount(0);
+  await expect(page.locator("dialog.pack-dialog[open]")).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as unknown as { __packRequests: unknown[] }).__packRequests),
+  ).toEqual([{ source: "lightbox" }]);
+});
+
 test("E-LIVE-09: a share succeeds once and the visible line is plain", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "share", { value: async () => {} });

@@ -50,6 +50,10 @@ test.describe("reduced motion", () => {
     for (const layer of ["foil-rim", "foil-chip", "foil-photo", "foil-etch", "foil-glitter"]) {
       await expect(cardDialog(page).locator(`.${layer}`), layer).toHaveCount(1);
     }
+    for (const dressing of [".card-dialog__halo", ".card-dialog__ground-shadow"]) {
+      await expect(cardDialog(page).locator(dressing), dressing).toHaveCount(1);
+      expect(await cardDialog(page).locator(dressing).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    }
     expect(
       await cardDialog(page)
         .locator(".card-face")
@@ -82,6 +86,36 @@ test.describe("reduced motion", () => {
     await expect(page.locator("#live-status")).toHaveText(
       "Von vorn. Alle Karten können wieder kommen.",
     );
+  });
+
+  test("E-BRW-11: arrow keys never scroll the page behind the card dialog", async ({ page }) => {
+    await mockElsaCatalogue(page);
+    await page.setViewportSize({ width: 800, height: 500 });
+    await page.goto("/?photo=elsa-01");
+    await expect(cardDialog(page)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
+      true,
+    );
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      (window as unknown as { __prevented: boolean[] }).__prevented = [];
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown") {
+          (window as unknown as { __prevented: boolean[] }).__prevented.push(event.defaultPrevented);
+        }
+      });
+    });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented),
+    ).toEqual([true, true]);
+    expect(
+      await page
+        .locator(".card-dialog .card-face")
+        .evaluate((el) => getComputedStyle(el).getPropertyValue("--elsa-tilt-x").trim()),
+    ).toBe("0deg");
   });
 
   test("E-RM-09: a runtime preference change is picked up live", async ({ page }) => {

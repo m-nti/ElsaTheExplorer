@@ -64,16 +64,40 @@ test("E-LIVE-02/07/11/12: both regions follow the dialog and come home to their 
 });
 
 test("E-IMG-02/06/08: a failed detail image leaves a readable frame and no modal", async ({ page }) => {
-  await page.route("**/photo-unavailable-detail.webp", (route) => route.abort());
+  let photoRequests = 0;
+  await page.route("**/photo-unavailable-detail.webp", (route) => {
+    photoRequests += 1;
+    return route.abort();
+  });
   await page.goto("/?photo=elsa-01");
   await expect(page.locator(".card-dialog .printed-plate")).toBeVisible();
   await expect(page.locator(".card-dialog .name")).toHaveText("Blickkontakt-Expertin");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".card-dialog .printed-plate")).toBeVisible();
+  expect(photoRequests).toBe(1);
   await expect(page.locator("dialog[role=alert]")).toHaveCount(0);
 });
 
 test("E-BRW-03 (keyboard↔chevron parity)/04/09/10/14: one destination, both wraps, one announcement, focus stays, hint agrees", async ({
   page,
 }) => {
+  // Isolate the navigation line: milestones and both one-card rooms are
+  // already settled, so this step has no completion/milestone follow-up.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "lucky-elsa.flags.v1",
+      JSON.stringify({ milestones: ["25", "50", "75"] }),
+    );
+    const snapshot = {
+      completedAt: "2026-12-06T00:00:00.000Z",
+      memberCount: 1,
+      manifestStamp: "seed",
+    };
+    localStorage.setItem(
+      "lucky-elsa.sets.v1",
+      JSON.stringify({ "departure-hall": snapshot, "portrait-room": snapshot }),
+    );
+  });
   await page.goto("/?photo=elsa-04#ausstellung/1");
   const hash = await page.evaluate(() => location.hash);
   await page.keyboard.press("ArrowRight");

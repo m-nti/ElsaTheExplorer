@@ -25,12 +25,14 @@ import { announcer } from "$lib/a11y/announcer.svelte";
 import { focusReturn } from "$lib/a11y/focus.svelte";
 import { withPhotoParam } from "$lib/a11y/deep-link";
 import { collection } from "$lib/stores/collection.svelte";
+import { binder } from "$lib/stores/binder.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
 import { DICTIONARIES } from "$lib/stores/dictionary";
 
 export interface DetailPorts {
   announce(message: string): void;
   markSeen(id: string): void;
+  settle(cards: readonly CardFaceModel[]): void;
   capture(opener: Element | null): void;
   restore(): void;
   patchUrl(id: string | null, mode: "push" | "replace"): void;
@@ -160,6 +162,9 @@ export class DetailStore {
     this.#ports.markSeen(model.id);
     this.#ports.patchUrl(model.id, "replace");
     this.#ports.announce(navigationLine(model, { number: index + 1, total }, i18n.locale));
+    // Settle after the seen mark and the navigation line, so a room completion
+    // or milestone is the last thing the visitor hears (mirrors `openCard`).
+    this.#ports.settle(this.#cards);
   }
 
   flip(): void {
@@ -225,6 +230,9 @@ export function browserDetailPorts(): DetailPorts {
     announce: (message) => announcer.say(message),
     markSeen: (id) => {
       collection.markSeen(id);
+    },
+    settle: (cards) => {
+      binder.settle(cards, collection.seen);
     },
     capture: (opener) => focusReturn.capture("card", opener),
     restore: () => {
