@@ -232,7 +232,7 @@
   /** The real catalogue is the binder's card source; fixtures are QA-only. */
   function mapCatalogueCards(): readonly BinderCard[] {
     return catalogue.photos.map((photo, index) =>
-      binderCardFromCatalogue(photo, index, i18n.locale),
+      binderCardFromCatalogue(photo, index, i18n.locale, catalogue.photos.length),
     );
   }
   const catalogueCards = $derived(mapCatalogueCards());

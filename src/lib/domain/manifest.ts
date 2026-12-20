@@ -26,6 +26,10 @@ export interface CataloguePhoto {
   readonly set?: string | null;
   /** The one chase card marker (ADR-0004); content only. */
   readonly chase?: boolean;
+  /** Optional editorial mood (ADR-0004); absent when not authored. */
+  readonly mood?: Localized;
+  /** Optional editorial story, mapped to `story` by the binder adapter. */
+  readonly description?: Localized;
 }
 
 export interface Catalogue {
@@ -58,6 +62,31 @@ function asLocalized(value: unknown): Localized | null {
   const en = value.en;
   if (en === undefined) return { de };
   return typeof en === "string" && en.trim() !== "" ? { de, en } : { de };
+}
+
+/**
+ * Optional editorial field. Absent or empty is silent — the PHP emitter sends
+ * `""` for an un-captioned photo, so counting it would flag every plain card.
+ * A wrong type drops the field, not the entry, and is counted once like a
+ * dropped `images` block (ADR-0004 §3.3).
+ */
+function optionalLocalized(value: unknown): {
+  readonly value?: Localized;
+  readonly invalid: boolean;
+} {
+  if (value === undefined || value === null) return { invalid: false };
+  if (typeof value === "string") {
+    return value.trim() === "" ? { invalid: false } : { value, invalid: false };
+  }
+  if (Array.isArray(value) && value.length === 0) return { invalid: false };
+  if (isRecord(value)) {
+    const authored = ["de", "en"].some(
+      (language) => typeof value[language] === "string" && (value[language] as string).trim() !== "",
+    );
+    if (!authored) return { invalid: false };
+  }
+  const parsed = asLocalized(value);
+  return parsed === null ? { invalid: true } : { value: parsed, invalid: false };
 }
 
 function isSafeTileUrl(value: unknown): value is string {
@@ -196,6 +225,10 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
     const alt = asLocalized(entry.alt) ?? name;
     const set = typeof entry.set === "string" && entry.set.trim() !== "" ? entry.set : null;
     const chase = entry.chase === true;
+    const mood = optionalLocalized(entry.mood);
+    const description = optionalLocalized(entry.description);
+    if (mood.invalid) dropped += 1;
+    if (description.invalid) dropped += 1;
     photos.push(
       Object.freeze({
         id,
@@ -209,6 +242,8 @@ export function normalizeCatalogue(raw: unknown): Catalogue {
         demo,
         set,
         chase,
+        ...(mood.value === undefined ? {} : { mood: mood.value }),
+        ...(description.value === undefined ? {} : { description: description.value }),
       }),
     );
   }
