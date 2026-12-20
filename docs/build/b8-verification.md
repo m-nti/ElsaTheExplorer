@@ -23,12 +23,12 @@
 
 | Budget | Cap | Measured | Status | Command |
 | --- | ---: | ---: | --- | --- |
-| Precache total (gzip, 15 files) | 409,600 B | **278,592 B** (68.0 %) | OK | `node scripts/pwa-gate.mjs` |
-| `dist/sw.js` (gzip) | 25,600 B | **9,013 B** (35.2 %) | OK | `node scripts/pwa-gate.mjs` |
-| Initial JS (gzip) | 100,000 B (60,000 target) | **51,134 B** | OK, under target | `node scripts/budget-check.mjs` |
-| CSS (gzip) | 30,000 B | **8,399 B** | OK | `node scripts/budget-check.mjs` |
-| Build identity | one hash | `data-version` = `elsa-precache-<hash>` = `0edcb28d8ba5` | OK | `node scripts/pwa-gate.mjs` |
-| First visit before LCP | 0 SW/precache requests | **0** entries ending `/sw.js` before the LCP start | OK | `tests/e2e/pwa/perf.spec.ts` |
+| Precache total (gzip, 15 files) | 409,600 B | **285,198 B** (69.6 %) | OK | `node scripts/pwa-gate.mjs` |
+| `dist/sw.js` (gzip) | 25,600 B | **9,072 B** (35.4 %) | OK | `node scripts/pwa-gate.mjs` |
+| Initial JS (gzip) | 100,000 B (60,000 target) | **56,927 B** | OK, under target | `node scripts/budget-check.mjs` |
+| CSS (gzip) | 30,000 B | **9,315 B** | OK | `node scripts/budget-check.mjs` |
+| Build identity | one hash | `data-version` = `elsa-precache-<hash>` = `4b00fcd2a99d` | OK | `node scripts/pwa-gate.mjs` |
+| First visit before LCP | 0 worker requests before paint | **0** `register("/sw.js")` calls before the LCP entry (in-page timestamp; registration waits for the buffered LCP entry + a paint frame) | OK | `tests/e2e/pwa/perf.spec.ts`, `tests/e2e/pwa/registration.spec.ts` |
 | Repeat visit, offline | 0 shell requests | **0 HTTP hits at the fixture origin** | OK | `tests/e2e/pwa/perf.spec.ts` |
 
 ## 2. Cache bounds (fixture origin, E-PWA-05)
@@ -41,8 +41,8 @@ below measure the LRU's bookkeeping, not a production rendition size.
 | `elsa-img-tile-v1` | **400** | **122,800 B** | 400 | 20,971,520 B | OK |
 | `elsa-img-large-v1` | **200** | **61,400 B** | 200 | 33,554,432 B | OK |
 | `elsa-cat-v1` | **2** | **1,055 B** | 2 | 2,097,152 B | OK |
-| `elsa-precache-fixture-a` | 11 | 332,669 B | — | 409,600 B (real build gate) | OK |
-| Device total | — | **517,924 B** | — | 57,032,704 B | OK |
+| `elsa-precache-fixture-b` | 11 | 358,849 B | — | 409,600 B (real build gate) | OK |
+| Device total | — | **544,104 B** | — | 57,032,704 B | OK |
 
 Overfill runtime: 450 tile + 250 large sequential fetches completed in
 **25–46 s** per run (plan budget ≤ 90 s). LRU order asserted by exact key set:
@@ -64,7 +64,7 @@ record.
 | --- | --- |
 | Request hosts observed during the probe journey | **1** (`127.0.0.1`); the deliberate cross-origin probe is the only second origin |
 | Stored keys after the probe sequence | **13** (11 precache entries + the plain and `Vary: Accept-Encoding` controls) |
-| Gates that store nothing | cross-origin, `Vary: Cookie`, `Vary: *`, `Vary: Accept-Language`, `credentials: "include"`, `Authorization`, a `Set-Cookie` response (marked `Vary: Cookie`, since `Set-Cookie` is a forbidden response header a worker cannot read) |
+| Gates that store nothing | cross-origin, `Vary: Cookie`, `Vary: *`, `Vary: Accept-Language`, `credentials: "include"`, `Authorization`, a `Set-Cookie` response (marked `Vary: Cookie`, since `Set-Cookie` is a forbidden response header a worker cannot read) — enforced for derivative writes, the network-first catalogue snapshot (`/photos.php?list=1`) and the `/photos.json` handler via the shared `cachePolicy.ts` privacy gates |
 | Format separation | a `format=jpeg` URL is answered with `FF D8 FF` bytes, never a WebP body |
 
 The `Set-Cookie` row is the one gate with a platform limit: the Fetch spec hides
@@ -100,6 +100,9 @@ ELSA_E2E_PORT=4341 ELSA_PWA_PORT=4342 npm run gate:pwa
 ```
 
 The `pwa` Playwright project runs `workers: 1`, `retries: 0`, a fresh context per
-test, on its own fixture origin. Slice 1–2 evidence: 20 tests green
-(`cache`, `install`, `manifest`, `offline`, `perf`, `registration`, `state`,
-`update`).
+test, on its own fixture origin. Slice 1–2 evidence on `4b00fcd2a99d`: **33 tests
+green** (`a11y`, `cache`, `cache-privacy`, `install`, `installability`,
+`manifest`, `offline`, `perf`, `registration`, `state`, `update`), plus
+`pwa-gate` precache **285,198 / 409,600 B** (15 entries), `sw.js` **9,072 /
+25,600 B**, `manifest-check` ok, and `budget-check` JS **56,927 / 100,000 B**
+(target 60,000) · CSS **9,315 / 30,000 B**.
