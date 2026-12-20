@@ -53,13 +53,20 @@ test("E-BRW-06: a 40 px horizontal drag navigates without flipping; a below-thre
   await page.mouse.up();
   await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-02");
   await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "false");
+  // Tap flips, and a second tap flips back. The tap assertions sit between the
+  // two raw mouse gestures: Playwright WebKit can coalesce a drag's pointerup
+  // with the next synthetic press when they are injected back to back.
+  const exhibit = page.locator(".card-dialog .card-face");
+  await exhibit.click();
+  await expect(exhibit).toHaveAttribute("aria-pressed", "true");
+  await exhibit.click();
+  await expect(exhibit).toHaveAttribute("aria-pressed", "false");
   await page.mouse.move(box!.x + 60, box!.y + 60);
   await page.mouse.down();
   await page.mouse.move(box!.x + 68, box!.y + 60, { steps: 2 });
   await page.mouse.up();
   await expect(page.locator("dialog.card-dialog")).toHaveAttribute("data-card-id", "elsa-02");
-  await page.locator(".card-dialog .card-face").click();
-  await expect(page.locator(".card-dialog .card-face")).toHaveAttribute("aria-pressed", "true");
+  await expect(exhibit).toHaveAttribute("aria-pressed", "false");
 });
 
 test("E-BRW-07 (superseded clause): a vertical drag tilts, never navigates, and does not scroll the room", async ({

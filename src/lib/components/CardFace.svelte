@@ -89,8 +89,6 @@
   let keyTiltSteps = $state(0);
   /** The gesture start, in client coordinates; null outside a press. */
   let pressStart = $state<{ x: number; y: number } | null>(null);
-  /** A tilt or swipe consumes the synthetic click that follows pointerup. */
-  let suppressClick = $state(false);
   /** The card whose photo failed; it renders the printed frame (E-IMG-02/06/08). */
   let failedPhotoId = $state<string | null>(null);
   const tiltSteps = $derived(tiltStep ?? keyTiltSteps);
@@ -138,14 +136,15 @@
     pointerTilt = null;
   }
 
-  function handleClick(): void {
+  /**
+   * Keyboard and assistive-technology activation arrive as a click with
+   * `detail === 0` (no pointer). Pointer clicks are ignored here: the gesture
+   * is decided once at `pointerup`, so a late synthetic click from a drag can
+   * never flip the next card (WebKit queues it past the next press).
+   */
+  function handleClick(event: MouseEvent): void {
     if (!flippable) return;
-    if (suppressClick) {
-      // A tilt or swipe already answered this press; never flip as well.
-      suppressClick = false;
-      return;
-    }
-    onflip?.();
+    if (event.detail === 0) onflip?.();
   }
 
   function handlePointerDown(event: PointerEvent): void {
@@ -156,13 +155,9 @@
   }
 
   /**
-   * Release decides once: tap flips (through the click), a tilt consumes the
-   * press, a 40 px dominant-horizontal drag navigates. A vertical-dominant
-   * movement never navigates — the room does not scroll.
-   *
-   * `suppressClick` is owned by the gesture, not reset on the next
-   * `pointerdown`: WebKit can deliver a drag's synthetic click after the next
-   * press already began, and a tap's own release is what re-arms the flip.
+   * Release decides once: tap flips, a tilt does nothing more, and a 40 px
+   * dominant-horizontal drag navigates. A vertical-dominant movement never
+   * navigates — the room does not scroll.
    */
   function handlePointerUp(event: PointerEvent): void {
     if (!flippable || pressStart === null) return;
@@ -172,26 +167,24 @@
 
     const gesture = classifyGesture(dx, dy);
     if (gesture.kind === "navigate") {
-      suppressClick = true;
       onnavigate?.(gesture.delta);
       return;
     }
-    if (gesture.kind === "tilt") {
-      suppressClick = true;
-      return;
-    }
-    suppressClick = false;
+    if (gesture.kind === "tap") onflip?.();
   }
 
-  /** Leaving the card without a gesture: rest the tilt, keep a pending click guard. */
+  /**
+   * Leaving the card without a gesture: rest the tilt. While a press is active
+   * the pointer is captured, so a boundary event is capture bookkeeping, not
+   * the visitor leaving — dropping `pressStart` there would swallow the tap.
+   */
   function leaveCard(): void {
-    pressStart = null;
+    if (pressStart !== null) return;
     restTilt();
   }
 
   function cancelPress(): void {
     pressStart = null;
-    suppressClick = false;
     restTilt();
   }
 
