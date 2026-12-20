@@ -799,6 +799,9 @@
 
   .foil-glitter {
     z-index: 3;
+    /* The glint sweep translates across the card; clip it here so a frame of
+       the infinite animation can never widen the page's scroll area. */
+    overflow: hidden;
     background-image: var(--elsa-gradients-foil-pastel);
     background-size: var(--elsa-sizes-glitter-size);
     mask-image: radial-gradient(
