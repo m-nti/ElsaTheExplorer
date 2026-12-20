@@ -1,0 +1,16 @@
+{
+  "renditions": {
+    "tile": { "jpeg": 55000, "webp": 36000 },
+    "pack": { "jpeg": 110000, "webp": 80000 },
+    "detail": { "jpeg": 210000, "webp": 150000 }
+  },
+  "slackBytes": 8192,
+  "pools": {
+    "tile": { "entries": 400, "bytes": 20971520 },
+    "large": { "entries": 200, "bytes": 33554432 }
+  },
+  "snapshot": { "bytes": 2097152, "entries": 2 },
+  "precacheBytes": 409600,
+  "workerBytes": 25600,
+  "deviceBytes": 57032704
+}

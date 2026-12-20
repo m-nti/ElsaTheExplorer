@@ -9,6 +9,7 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { applyLocale } from "$lib/stores/locale";
   import { performReset } from "$lib/stores/reset";
+  import { clearAppData } from "$lib/pwa/clearCaches";
 
   /**
    * Reset with Confirmation (#27, `interaction-patterns` "Reset with
@@ -23,16 +24,20 @@
 
   let sheet = $state<HTMLDialogElement | null>(null);
   let cancelButton = $state<HTMLButtonElement | null>(null);
+  let cacheArmed = $state(false);
+  let cacheBusy = $state(false);
 
   const available = persistence.available;
 
   function open(event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }): void {
     focusReturn.capture("reset", event.currentTarget);
+    cacheArmed = false;
     sheet?.showModal();
     cancelButton?.focus();
   }
 
   function close(): void {
+    cacheArmed = false;
     sheet?.close();
   }
 
@@ -69,6 +74,29 @@
       translate: (key) => i18n.t(key),
       announce: (message) => announcer.say(message),
     });
+  }
+
+  function deleteIdb(name: string): Promise<void> {
+    return new Promise((resolve) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => resolve();
+      request.onblocked = () => resolve();
+    });
+  }
+
+  async function clearOfflineData(): Promise<void> {
+    cacheBusy = true;
+    await clearAppData({
+      caches: {
+        keys: () => caches.keys(),
+        delete: (name) => caches.delete(name),
+      },
+      idb: { delete: deleteIdb },
+    });
+    cacheBusy = false;
+    close();
+    announcer.say(i18n.t("reset.cache.done"));
   }
 </script>
 
@@ -107,6 +135,33 @@
         {i18n.t("reset.confirm")}
       </button>
     </div>
+
+    <div class="reset-cache">
+      <p class="reset-cache__body">{i18n.t("reset.cache.body")}</p>
+      <div class="reset-cache__actions">
+        {#if cacheArmed}
+          <button
+            type="button"
+            class="reset-cache__action"
+            onclick={() => (cacheArmed = false)}
+          >
+            {i18n.t("reset.cancel")}
+          </button>
+          <button
+            type="button"
+            class="reset-cache__action reset-cache__confirm"
+            disabled={cacheBusy}
+            onclick={() => void clearOfflineData()}
+          >
+            {i18n.t("reset.cache.cta")}
+          </button>
+        {:else}
+          <button type="button" class="reset-cache__action" onclick={() => (cacheArmed = true)}>
+            {i18n.t("reset.cache.cta")}
+          </button>
+        {/if}
+      </div>
+    </div>
   </dialog>
 </div>
 
@@ -125,7 +180,8 @@
 
   .reset-trigger,
   .reset-cancel,
-  .reset-confirm {
+  .reset-confirm,
+  .reset-cache__action {
     min-height: var(--elsa-sizes-target);
     padding-block: var(--elsa-spacing-2);
     padding-inline: var(--elsa-spacing-4);
@@ -225,5 +281,35 @@
     background: var(--elsa-colors-accent);
     color: var(--elsa-colors-bg);
     font-weight: var(--elsa-font-weights-semibold);
+  }
+
+  .reset-cache {
+    margin-block-start: var(--elsa-spacing-5);
+    padding-block-start: var(--elsa-spacing-4);
+    border-block-start: var(--elsa-border-widths-hairline) solid var(--elsa-colors-line);
+  }
+
+  .reset-cache__body {
+    color: var(--elsa-colors-muted);
+    font-size: var(--elsa-font-sizes-sm);
+    line-height: var(--elsa-line-heights-ui);
+  }
+
+  .reset-cache__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--elsa-spacing-3);
+    margin-block-start: var(--elsa-spacing-3);
+  }
+
+  .reset-cache__action {
+    border-color: var(--elsa-colors-line-strong);
+    background: transparent;
+    color: var(--elsa-colors-ink);
+  }
+
+  .reset-cache__confirm {
+    border-color: var(--elsa-colors-accent);
+    color: var(--elsa-colors-accent);
   }
 </style>

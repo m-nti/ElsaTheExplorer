@@ -64,3 +64,6 @@ test-results/
 # Root-level only: a log is never part of the build, and a dirty tree must not
 # block the pre-push hook on artefacts the run itself created.
 /*.log
+
+# Two-build PWA fixture output (built by scripts/pwa-fixture-server.mjs).
+tests/fixtures/builds/

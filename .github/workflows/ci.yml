@@ -116,6 +116,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Gate 9's PWA half (#19): the JS/CSS gzip caps, a stale size report, and
+      # any shipped `/photos/<original>` reference. Reads the build just emitted.
+      - name: Budget gate
+        run: npm run gate:budget
+
       # #99: the 30,000 B per-woff2 ceiling in art bible §8, measured on the
       # files that actually ship. It ran only inside test:unit before, so a
       # breach was red but unnamed; now it is its own step and its own gate.
@@ -155,6 +160,49 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-axe-report
+          path: |
+            reports/playwright-html
+            reports/playwright.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Gate 10 (docs/test-plan.md §8.1): deterministic PWA checks. The `pwa` project
+  # is Chromium-only (CDP installability) and runs on the two-build fixture origin,
+  # so its cache state can never leak into the journey suites. The gate stays
+  # `pending` in gates.json until the release rows (offline copy, pack
+  # interruption) land — a pending gate with a running step still fails the PR.
+  pwa:
+    name: pwa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      # `pregate:pwa` builds first (the byte gate reads dist/), then the precache
+      # and worker budgets, the manifest/icon decode, and the whole project.
+      - name: PWA gate (bytes, manifest, project)
+        run: npm run gate:pwa
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-pwa-report
           path: |
             reports/playwright-html
             reports/playwright.xml

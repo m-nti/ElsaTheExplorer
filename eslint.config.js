@@ -21,6 +21,9 @@ export default tseslint.config(
       // canon fixtures are scanner inputs, not source: they carry the banned copy
       // and the deliberately unreadable shapes the gate has to catch (#49).
       "tests/canon/fixtures/**",
+      // The two-build PWA fixtures are generated output (git-ignored), served as
+      // real built apps; linting a minified bundle proves nothing.
+      "tests/fixtures/builds/**",
     ],
   },
 

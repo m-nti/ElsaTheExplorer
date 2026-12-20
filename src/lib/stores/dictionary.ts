@@ -126,6 +126,22 @@ export type MessageKey =
   | "live.lang.switch"
   | "live.pack.open"
   | "live.reset.done"
+  | "state.offline.nocache"
+  | "state.offline.badge"
+  | "state.offline.date"
+  | "state.offline.age"
+  | "state.online.restored"
+  | "update.ready"
+  | "update.reload"
+  | "update.dismiss"
+  | "install.cta"
+  | "install.dismiss"
+  | "install.ios.title"
+  | "install.ios.body"
+  | "install.ios.close"
+  | "reset.cache.cta"
+  | "reset.cache.body"
+  | "reset.cache.done"
   | "pack.dialog.title"
   | "pack.eyebrow"
   | "pack.hint"
@@ -257,6 +273,24 @@ const DE: Dictionary = {
   "live.lang.switch": "Auf Deutsch umgestellt.",
   "live.pack.open": "Das Pack geht auf.",
   "live.reset.done": "Von vorn. Alle Karten können wieder kommen.",
+  "state.offline.nocache":
+    "Noch nichts gespeichert. Eine Verbindung und ein Besuch, dann bleibt die Sammlung auf dem Gerät.",
+  "state.offline.badge": "Offline",
+  "state.offline.date": "Sammlung vom {date}.",
+  "state.offline.age": "Sammlung vom {date}, {hours} Stunden alt.",
+  "state.online.restored": "Wieder verbunden. Die Sammlung ist aktuell.",
+  "update.ready": "Neue Fassung bereit.",
+  "update.reload": "Neu laden",
+  "update.dismiss": "Später",
+  "install.cta": "Auf dem Gerät ablegen",
+  "install.dismiss": "Nicht jetzt",
+  "install.ios.title": "Auf dem Gerät ablegen",
+  "install.ios.body": "Teilen, dann Zum Home-Bildschirm.",
+  "install.ios.close": "Verstanden",
+  "reset.cache.cta": "Gespeicherte Sammlung entfernen",
+  "reset.cache.body":
+    "Das entfernt die gespeicherte Sammlung von diesem Gerät. Die App bleibt installiert.",
+  "reset.cache.done": "Gespeicherte Sammlung entfernt.",
   "pack.dialog.title": "Dein Neuzugang",
   "pack.eyebrow": "1. Auflage · vier frische Karten",
   "pack.hint": "Tippe eine Karte an.",
@@ -388,6 +422,24 @@ const EN: Dictionary = {
   "live.lang.switch": "Switched to English.",
   "live.pack.open": "Opening the pack.",
   "live.reset.done": "Starting over. Every card can come up again.",
+  "state.offline.nocache":
+    "Nothing saved yet. One connection and one visit, then the Collection stays on the device.",
+  "state.offline.badge": "Offline",
+  "state.offline.date": "Collection from {date}.",
+  "state.offline.age": "Collection from {date}, {hours} hours old.",
+  "state.online.restored": "Back online. The Collection is current.",
+  "update.ready": "A new version is ready.",
+  "update.reload": "Reload",
+  "update.dismiss": "Later",
+  "install.cta": "Keep it on this device",
+  "install.dismiss": "Not now",
+  "install.ios.title": "Keep it on this device",
+  "install.ios.body": "Share, then Add to Home Screen.",
+  "install.ios.close": "Got it",
+  "reset.cache.cta": "Remove the saved Collection",
+  "reset.cache.body":
+    "This removes the saved Collection from this device. The app stays installed.",
+  "reset.cache.done": "Saved Collection removed.",
   "pack.dialog.title": "Your new arrival",
   "pack.eyebrow": "1st edition · four fresh cards",
   "pack.hint": "Tap a card.",
