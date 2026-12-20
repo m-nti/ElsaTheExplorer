@@ -2,38 +2,43 @@
 
 - **Ticket:** [#17 [B6] Reading room: detail, flip, share](https://github.com/m-nti/Elsa-the-Explorer/issues/17)
 - **Plan:** `docs/superpowers/plans/2026-12-06-b6-reading-room.md`
-- **Branch / base:** `feat/b6-detail` from `origin/main` `08c9b72` (B3 + B5 merged)
-- **Evidence head:** `a655c46` (the gate-fix commit; the evidence commit follows it)
-- **Date:** 2026-12-06
+- **Branch / base:** `feat/b6-detail` from `08c9b72` (B3 + B5 merged); `origin/main` `e5ce829` (B4 pack theatre) merged into the branch at `3b4f6d4`
+- **Evidence head:** `b150616` (the evidence commit follows it)
+- **Date:** 2026-12-06 / 2026-12-20 (re-verified after the B4 merge)
 - **Engines:** Chromium 1.65, WebKit 1.65, Chrome (Pixel 7 profile), Safari (iPhone 13 profile); Playwright port `4340`
 
 ## 1. Gates
 
-`npm run verify` (the same 20 enforced gates CI runs, e2e included):
+`npm run verify` (the same 20 enforced gates CI runs, e2e included) on the
+post-merge tree (`c2f222a`; `b150616` is the final tap-path fix and is verified
+by the pre-push hook and CI):
 
 ```
 verify: ok gate-manifest, canon, canon-self-test, table-integrity,
            bible-tokens-parity, internal-paths, plan-status, typecheck,
            svelte-check, stylelint, selector-diff, unused-css, eslint, knip,
            jscpd, unit, build, font-budget, axe, e2e
-verify: 20 gates green in 723.3s.
+  31 skipped
+  557 passed (12.6m)
+verify: 20 gates green in 957.4s.
 ```
 
 The plan said 19 gates; the merged tree enforces 20 (`.github/gates.json`, e2e
 included by #127). No gate was skipped.
 
-### Reading-room proof set (four engines)
+### Reading-room proof set (four engines, final head `b150616`)
 
 ```
 npm run e2e -- tests/e2e/detail.spec.ts tests/e2e/detail-media.spec.ts \
   tests/e2e/detail-a11y.spec.ts tests/e2e/keyboard.spec.ts \
   tests/e2e/focus-return.spec.ts tests/e2e/reduced-motion.spec.ts
   4 skipped
-  128 passed (2.5m)
+  128 passed (1.5m)
 ```
 
-The four skips are the axe suite's own non-Chromium skip (that suite is not part
-of this list) and the pre-existing WebKit tab-order skip in `keyboard.spec.ts`.
+`tests/e2e/detail.spec.ts` on WebKit alone, `--repeat-each=10`: `90 passed`.
+`tests/e2e/cardface.slice.spec.ts` on WebKit (the pre-existing matrix the B4
+merge re-exposed): `18 passed`.
 
 `npm run axe`:
 
@@ -136,8 +141,14 @@ pointer, not a re-run.
 - **Screen-reader pass** — `NOT ASSESSED`. Every live-region row above is a DOM
   or text assertion; axe cannot judge whether a message was spoken. No VoiceOver
   or NVDA pass was run in this ticket (ADR-0010 §8's standing reservation).
-- **B4 `pack:open-request`** — #15 is not merged; B6 renders no "Noch ein Pack"
-  control and consumes no pack event. The seam is unchanged.
+- **B4 pack theatre (#15)** was not merged when this branch was cut; it merged
+  into `main` as `e5ce829` while the PR was open and is merged into the branch
+  at `3b4f6d4`. B6 still renders no "Noch ein Pack" control and consumes no
+  `pack:open-request` event: the plan's supersession stands. B4's pack specs,
+  `verify` and `axe` pass on the merged tree.
+- **Screen-reader pass** — `NOT ASSESSED`. Every live-region row above is a DOM
+  or text assertion; axe cannot judge whether a message was spoken. No VoiceOver
+  or NVDA pass was run in this ticket (ADR-0010 §8's standing reservation).
 
 ## 6. Rulings recorded in the ledger
 
@@ -157,3 +168,41 @@ pointer, not a re-run.
   on both faces.
 - The slot fade uses `--elsa-dur-fade` (140 ms) because the motion sheet has no
   150 ms token; the plan's 150 ms is a ceiling, not a new token.
+
+## 7. Post-push integration and flake hardening
+
+- **B4 merge (`3b4f6d4`).** `announcer.svelte.ts`: B4 had added a simple
+  `follow`/`release`; B6's `LayerStack` version is a strict superset (topmost
+  dialog, optional `release(dialog)`, idempotent home return) and keeps B4's
+  call sites working. `CardFace.svelte`: B4's `nameAs`/`compact`/`id` combined
+  with B6's flip wrapper, pointer ladder, image error and the shared plate
+  snippet. `App.svelte`: B4's pack route, `pack:open-request` listener,
+  `openPack(source, opener)`, `requestPack`, `handlePackClosed`, `anotherPack`,
+  `packToCollection` and `<PackTheatre>` sit beside B6's detail store; the old
+  `selectedId`/`activateCard`/`handleClosed` remain deleted.
+- **Flip wrapper only where flippable (`9e8c373`).** Non-flippable cards render
+  the exact pre-B6 plate DOM through `{#snippet plateBody()}`; the flip wrapper
+  and its 3D context exist only on the reading-room exhibit. This removed the
+  slice-page overflow that CI reported on Linux WebKit.
+- **Foil glint clip (`fe2a1dc`).** `.foil-glitter { overflow: hidden }`: a frame
+  of the infinite glint sweep could translate outside the card at a viewport
+  edge and widen the page's scroll area. Clipping at the foil layer keeps the
+  glow pseudo-element and the flip context intact.
+- **Gesture decision (`b150616`).** The flip is decided at `pointerup` (tap →
+  flip, tilt → nothing more, ≥ 40 px dominant horizontal → navigate); pointer
+  `click` events are ignored, and `click` with `detail === 0` (keyboard/AT
+  activation) flips. A late synthetic click from a drag can no longer flip the
+  next card. `suppressClick` was removed.
+- **Test determinism.** `cardface.slice.spec.ts` awaits `document.fonts.ready`
+  before measuring (`3639dd8`). `detail-a11y.spec.ts` polls the regions' home
+  after close because the native `close` event is queued after `[open]` is
+  removed (`c2f222a`). `detail.spec.ts` E-BRW-06 places the tap assertions
+  between the two raw mouse gestures: Playwright WebKit can coalesce a drag's
+  `pointerup` with the next synthetic `pointerdown` when injected back to back
+  (observed at document level as missing events, not a classification error);
+  the same assertions in that order passed WebKit `--repeat-each=20` in the
+  probe and `--repeat-each=10` for the whole spec.
+- **CI history on this PR.** First run (`95b7fd6`): verify, verify-windows and
+  axe passed; e2e failed only on the Linux-WebKit `cardface.slice` overflow
+  rows that `9e8c373` + `fe2a1dc` fix. Later local full runs surfaced the same
+  class plus two WebKit test races, all addressed above.
