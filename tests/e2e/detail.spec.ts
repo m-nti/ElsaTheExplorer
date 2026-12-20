@@ -4,8 +4,35 @@
  * Task 8 covers the deep link and the store wiring; later tasks add chevrons,
  * actions, the flip and the media proof to this file.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mockElsaCatalogue } from "./support/detail-catalogue";
+
+/** Dialog geometry relative to the viewport, plus the viewport's logical size. */
+async function dialogGeometry(page: Page) {
+  return page.locator("dialog.card-dialog[open]").evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      centreX: rect.left + rect.width / 2,
+      centreY: rect.top + rect.height / 2,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+    };
+  });
+}
+
+/** Alpha channel parsed from a computed CSS colour, as 0–1. */
+function colourAlpha(colour: string): number {
+  const slash = /\/\s*([\d.]+)(%?)\s*\)/.exec(colour);
+  if (slash) return Number(slash[1]) / (slash[2] === "%" ? 100 : 1);
+  const legacy = /^rgba\([^)]*,\s*([\d.]+)\s*\)$/.exec(colour);
+  if (legacy) return Number(legacy[1]);
+  if (/^rgb\(/.test(colour)) return 1;
+  return Number.NaN;
+}
 
 test.beforeEach(async ({ page }) => {
   await mockElsaCatalogue(page);
@@ -119,6 +146,54 @@ test("E-OVF/E-AXE-07: the dialog fits 320×480 without scrolling and every actio
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("the dialog is centred at 1280×900 and stays inside the viewport at 390×844", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/?photo=elsa-01");
+  await expect(page.locator("dialog.card-dialog[open]")).toBeVisible();
+  const wide = await dialogGeometry(page);
+  expect(
+    Math.abs(wide.centreX - wide.viewportWidth / 2),
+    `horizontal centre ${wide.centreX} vs ${wide.viewportWidth / 2}`,
+  ).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(wide.centreY - wide.viewportHeight / 2),
+    `vertical centre ${wide.centreY} vs ${wide.viewportHeight / 2}`,
+  ).toBeLessThanOrEqual(2);
+  expect(wide.left, "wide left edge").toBeGreaterThanOrEqual(0);
+  expect(wide.top, "wide top edge").toBeGreaterThanOrEqual(0);
+  expect(wide.right, "wide right edge").toBeLessThanOrEqual(wide.viewportWidth + 1);
+  expect(wide.bottom, "wide bottom edge").toBeLessThanOrEqual(wide.viewportHeight + 1);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?photo=elsa-01");
+  await expect(page.locator("dialog.card-dialog[open]")).toBeVisible();
+  const phone = await dialogGeometry(page);
+  expect(phone.left, "phone left edge").toBeGreaterThanOrEqual(0);
+  expect(phone.top, "phone top edge").toBeGreaterThanOrEqual(0);
+  expect(phone.right, "phone right edge").toBeLessThanOrEqual(phone.viewportWidth + 1);
+  expect(phone.bottom, "phone bottom edge").toBeLessThanOrEqual(phone.viewportHeight + 1);
+});
+
+test("the active card dialog sits over a translucent scrim, not an opaque room", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/?photo=elsa-01");
+  const dialog = page.locator("dialog.card-dialog[open]");
+  await expect(dialog).toBeVisible();
+  const backdrop = await dialog.evaluate((el) => ({
+    colour: getComputedStyle(el, "::backdrop").backgroundColor,
+    scrim: getComputedStyle(el).getPropertyValue("--elsa-colors-scrim").trim(),
+  }));
+  expect(backdrop.scrim, "scrim token is consumed").not.toBe("");
+  const alpha = colourAlpha(backdrop.colour);
+  expect(alpha, `backdrop alpha from ${backdrop.colour}`).toBeGreaterThan(0);
+  expect(alpha, `backdrop alpha from ${backdrop.colour}`).toBeLessThan(1);
+  expect(alpha, `backdrop alpha from ${backdrop.colour}`).toBeCloseTo(0.82, 2);
 });
 
 test("E-LIVE-09: a share succeeds once and the visible line is plain", async ({ page }) => {

@@ -154,6 +154,9 @@
 <style>
   .card-dialog {
     display: grid;
+    /* Panda's preflight zeroes `margin`, which otherwise leaves the modal at
+       the top-left instead of the UA's `dialog:modal { margin: auto }`. */
+    margin: auto;
     width: min(
       100%,
       calc(var(--elsa-sizes-card-max) + 2 * var(--elsa-sizes-target) + 2 * var(--elsa-spacing-3))
@@ -171,7 +174,8 @@
   }
 
   .card-dialog::backdrop {
-    background: var(--elsa-colors-bg);
+    background: var(--elsa-colors-scrim);
+    backdrop-filter: blur(var(--elsa-blurs-veil));
   }
 
   .card-dialog__bar {

@@ -48,6 +48,9 @@ export const palette = {
   // Hairlines / chrome.
   line: "rgb(245 240 234 / 14%)",
   lineStrong: "rgb(245 240 234 / 28%)",
+  // Dialog backdrop — art-bible glass case: a dark translucent veil that keeps
+  // the room visible behind the open dialog instead of replacing it.
+  scrim: "rgb(7 6 10 / 82%)",
   // Empty star slot: meaningful (the row is a 5-slot scale), so it must clear 3:1 on the plate.
   starEmpty: "rgb(245 240 234 / 38%)",
   mask: "#000000",
@@ -264,6 +267,7 @@ export const tokens = defineTokens({
 
     line: value(palette.line),
     "line-strong": value(palette.lineStrong),
+    scrim: value(palette.scrim),
     "star-empty": value(palette.starEmpty),
     mask: value(palette.mask),
     "chip-text": value(palette.chipText),
