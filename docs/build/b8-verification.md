@@ -13,6 +13,11 @@
 > plan's `privacy.spec.ts` basename collides with the planned
 > `tests/e2e/privacy.spec.ts` and would make `check-paths` read two documents as
 > stale; the ID and its assertions are unchanged.
+>
+> **Reset and the visit counter:** reset removes every `lucky-elsa.*` key as
+> before; the next boot re-creates only `lucky-elsa.visits.v1` (the PWA visit
+> count, ADR-0009 §8), which E-RST-07 exempts. No collection or preference key
+> returns.
 
 ## 1. Byte budgets
 
