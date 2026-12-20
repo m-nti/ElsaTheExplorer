@@ -79,3 +79,7 @@ Standard+ accessibility. If a decision is between faster and better, choose bett
 ## D-09 — Domain
 
 Assumed for now: **elsatheexplorer** (repo name). Confirm the public domain before deploy.
+
+## D-10 — Contrast is advisory (owner decision, 2026-12-06)
+
+The measured token contrast gate and axe's `color-contrast` rule are **advisory**: they report failures and no longer fail the build. The Standard tier still targets 4.5:1 for text and 3:1 for large/UI, and the report remains the evidence; the owner chooses what to ship. The contrast library contract (`assertContrastPairs` throws on a bad pair), its maths/negative tests, the declared-minimum (role floor) check and every non-contrast axe rule stay blocking. Scope: #156.

@@ -64,7 +64,7 @@ nothing runtime-CSS-in-JS reaches the browser. No Tailwind, no other engine.
   component CSS files must be caught at repo level);
 - Svelte 5 unused-CSS warnings promoted to CI errors;
 - CSS byte budget in the bundle check;
-- **Vitest contrast gate over `tokens.ts`** — the gate script must demonstrably
+- **Vitest contrast report over `tokens.ts`** — ratios are printed; sub-4.5:1 values are advisory (D-10). The gate script must demonstrably
   REJECT the known sub-4.5:1 `--quiet` value (negative test) before it is trusted
   to pass anything;
 - axe-core in Playwright on the built bundle (already in architecture.md);
@@ -75,7 +75,7 @@ nothing runtime-CSS-in-JS reaches the browser. No Tailwind, no other engine.
 **Positive**
 
 - Token authority becomes compile-time: off-token colors and unknown variants are
-  TypeScript errors, and token values are contrast-gated in CI — the mechanism
+  TypeScript errors, and token values are contrast-reported in CI (advisory, D-10) - the mechanism
   that shipped the sub-4.5:1 token is closed at three independent layers.
 - Recipes give the rarity system (foil strength per tier) a typed, documented,
   diffable home; the art-director's tiers are code the compiler checks.

@@ -789,7 +789,7 @@ include them in the ratified key list.
 | Focus | `a11y/focus.ts`: `showModal` for dialogs (native trap); explicit opener tracking (`opener` prop) for return focus (F20); visible focus everywhere via `:focus-visible` token ring. |
 | Keyboard | `P` = open pack; `←/→` = step cards; `Esc` = close; full tab order through pack → binder tiles → toggles. No pointer-only interactions. |
 | Reduced motion | `motion` store from `matchMedia('(prefers-reduced-motion: reduce)')`, live-updated. Every animation, the foil shimmer and confetti gate on it; reduced mode renders all four cards in the final grid (F22). |
-| Contrast | All color flows from the typed token source `design/tokens/` (ADR-0002). The v1 `--quiet` token (below 4.5:1) is fixed at token level — one corrected value, every consumer inherits. A **Vitest contrast gate computes WCAG ratios from `tokens.ts`**; a sub-4.5:1 token fails the build. Stylelint's `var()`-only rule bars ad-hoc colors in component CSS; axe-core in Playwright verifies the rendered result on the built bundle. |
+| Contrast | All color flows from the typed token source `design/tokens/` (ADR-0002). The v1 `--quiet` token (below 4.5:1) is fixed at token level - one corrected value, every consumer inherits. A **Vitest contrast report computes WCAG ratios from `tokens.ts`**; sub-4.5:1 values are reported, not build-blocking (owner decision D-10, 2026-12-06). Stylelint's `var()`-only rule bars ad-hoc colors in component CSS; axe-core in Playwright verifies the rendered result on the built bundle (its `color-contrast` rule is advisory too). |
 | No color-only info | Rarity = label + star count + foil strength (never hue alone); seen state = text + checkmark + dimming. |
 | Language | `<html lang>` always current; per-element `lang` where DE/EN mix on one card (PRD §5 "declared per element where it matters"). |
 | No-JS | `<noscript>` notice in `index.html` in both languages explaining why the pack cannot open (PRD edge case). |
@@ -965,10 +965,10 @@ no kit needed).
   no string may reference an interaction absent from the interaction matrix
   (kills the "promises swiping" class of defect at the source).
 - Content budgets: name/mood/caption truncation at declared maxima.
-- **Contrast gate** (ADR-0002): WCAG ratios computed directly from `design/tokens/`'s
-  `tokens.ts` — every text token ≥ 4.5:1. The gate ships with a negative test:
-  it must demonstrably REJECT the known sub-4.5:1 v1 `--quiet` value before it is
-  trusted to pass anything.
+- **Contrast report** (ADR-0002, advisory since D-10): WCAG ratios computed directly from `design/tokens/`'s
+  `tokens.ts` — every text token should be ≥ 4.5:1, and failures are printed rather than
+  failing the build. The report ships with a negative test: the library must demonstrably REJECT the known sub-4.5:1 v1 `--quiet` value before it is
+  trusted to report anything.
 
 **Playwright 1.65 — flows on the built app (`vite preview` + mocked routes).**
 - Open pack: 4 cards reveal, dialog opens, focus returns to the pack button (F20).
@@ -1064,7 +1064,7 @@ ADR-0008.
 | Holo promotion applied to a copy → rarity diverges between pack and binder | `PackSlot { photoId, promoted }` slots instead of copied records; frozen `PhotoRecord`; one `rarity.ts` for both contexts; dedicated invariant test |
 | Fetch failure and empty archive collapsed into one state | `ManifestStatus` discriminated union with separate `network-error` / `empty` phases + route-mocked e2e |
 | Thumbnail endpoint fell through to `serveFile($path)` → a *thumbnail* request delivered the 3.98 MB original (measured 2026-11-22; the reading-room original is replaced by ≤ 210 KB JPEG / ≤ 150 KB WebP, ≈ 19–27×) | Closed parameter surface (only `tile`/`pack`/`detail`/`download` exist; no `w=`/`h=`/`q=`) + **no-original rule** (every error path returns an error body or placeholder) + `ver`-keyed immutable derivative cache + CI byte-bound assertion (`Content-Length ≤ ceiling` **and** `≠ filesize(source)`) + Playwright assertion that no request targets `photos/<file>` |
-| `--quiet` contrast below 4.5:1 | Typed token source `design/tokens/` (single corrected value); Vitest contrast gate over `tokens.ts` fails the build on any sub-4.5:1 token (with a negative test against the v1 value); stylelint `var()`-only bars off-token colors; axe-core verifies rendered output |
+| `--quiet` contrast below 4.5:1 | Typed token source `design/tokens/` (single corrected value); the Vitest contrast report over `tokens.ts` prints any sub-4.5:1 token (advisory, D-10; with a negative test against the v1 value); stylelint `var()`-only bars off-token colors; axe-core verifies rendered output |
 | Copy promised swipe navigation that doesn't exist | Interaction-copy audit test: every interaction word in copy must map to a handler; swipe removed from copy (feature not planned) |
 | A deploy reloads the page under an open pack, destroying the reveal | No `autoUpdate`, no reload on `controllerchange` without a recorded user confirmation, no `skipWaiting` on install; dismissal per build; Playwright update test asserts the pack survives a waiting worker |
 | An original enters the offline cache (the no-original rule broken at the cache boundary) | Five-gate admission in the SW (URL allowlist, 200/non-opaque, `image/*`, size ≤ rendition ceiling + 8 KB, clean `Vary`/no `Set-Cookie`); `E-PWA-06` enumerates every cache key and samples bodies against the recorded source hashes |
@@ -1115,7 +1115,8 @@ keys `lucky-elsa.{visits,install,update}.v1`).
    reload, no redeploy" (PRD §7).
 4. **Every state speaks.** No terminal state without bilingual copy; no silent
    failure a visitor can fall into.
-5. **Budgets are tests.** Performance, contrast, and copy budgets fail the build,
+5. **Budgets are tests.** Performance, contrast, and copy budgets are measured in CI;
+   performance and copy fail the build, contrast is advisory (D-10),
    not the review.
 6. **Privacy is structural.** First-party only, no analytics, no external
    requests — audited, not promised.

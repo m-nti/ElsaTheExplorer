@@ -32,8 +32,18 @@ function normalise(message: string): string {
   return message.replace(/!\s*$/, ".");
 }
 
+interface RegionHome {
+  readonly node: HTMLElement;
+  readonly parent: Node;
+  readonly nextSibling: Node | null;
+}
+
+const REGION_IDS = ["live-status", "live-alert"] as const;
+
 export class AnnouncerStore {
   readonly #resolve: RegionResolver;
+  /** Where each region rests when no modal is open (ADR-0010 §1–§2). */
+  #homes: RegionHome[] = [];
 
   constructor(resolve: RegionResolver = resolveDocumentRegion) {
     this.#resolve = resolve;
@@ -58,6 +68,33 @@ export class AnnouncerStore {
     }
 
     region.textContent = text;
+  }
+
+  /**
+   * Move both regions into the topmost open dialog. A modal `<dialog>` makes
+   * everything outside it inert to assistive technology, so a document-level
+   * region is not reliably announced while one is up.
+   */
+  follow(dialog: HTMLDialogElement): void {
+    if (typeof document === "undefined") return;
+    if (this.#homes.length > 0) return;
+    for (const id of REGION_IDS) {
+      const node = document.getElementById(id);
+      if (node === null || node.parentNode === null) continue;
+      this.#homes.push({ node, parent: node.parentNode, nextSibling: node.nextSibling });
+      dialog.append(node);
+    }
+  }
+
+  /** Return both regions to their remembered home. Idempotent. */
+  release(): void {
+    for (const home of this.#homes.splice(0)) {
+      if (home.nextSibling?.parentNode === home.parent) {
+        home.parent.insertBefore(home.node, home.nextSibling);
+      } else {
+        home.parent.appendChild(home.node);
+      }
+    }
   }
 }
 

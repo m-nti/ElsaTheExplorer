@@ -80,6 +80,7 @@ export type MessageKey =
   | "card.set.chip"
   | "nav.catalogue"
   | "nav.close.card"
+  | "nav.close.pack"
   | "nav.wordmark.aria"
   | "nav.skip"
   | "nav.lang.group"
@@ -120,7 +121,19 @@ export type MessageKey =
   | "install.ios.close"
   | "reset.cache.cta"
   | "reset.cache.body"
-  | "reset.cache.done";
+  | "reset.cache.done"
+  | "pack.dialog.title"
+  | "pack.eyebrow"
+  | "pack.hint"
+  | "pack.btn.another"
+  | "pack.list.aria"
+  | "pack.card.aria"
+  | "pack.card.action"
+  | "pack.count"
+  | "pack.card.revealed"
+  | "pack.skipped"
+  | "pack.summary"
+  | "pack.summary.one";
 
 export type Dictionary = Readonly<Record<MessageKey, string>>;
 
@@ -192,6 +205,7 @@ const DE: Dictionary = {
   "card.set.chip": "aus: {set}",
   "nav.catalogue": "Zur Sammlung",
   "nav.close.card": "Diese Karte schließen",
+  "nav.close.pack": "Pack schließen",
   "nav.wordmark.aria": "Elsa the Explorer — zum Eingang",
   "nav.skip": "Direkt zum Pack",
   "nav.lang.group": "Sprache",
@@ -236,6 +250,18 @@ const DE: Dictionary = {
   "reset.cache.body":
     "Das entfernt die gespeicherte Sammlung von diesem Gerät. Die App bleibt installiert.",
   "reset.cache.done": "Gespeicherte Sammlung entfernt.",
+  "pack.dialog.title": "Dein Neuzugang",
+  "pack.eyebrow": "1. Auflage · vier frische Karten",
+  "pack.hint": "Tippe eine Karte an.",
+  "pack.btn.another": "Noch ein Pack",
+  "pack.list.aria": "Die Karten aus diesem Pack",
+  "pack.card.aria": "Karte {n} öffnen: {name}, {rarity}",
+  "pack.card.action": "Karte {n} öffnen",
+  "pack.count": "{i} von {n}",
+  "pack.card.revealed": "Karte {i} von {n}: {name}. {rarity}.",
+  "pack.skipped": "{k} von {n} Karten gesammelt.",
+  "pack.summary": "{n} Karten: {names}.",
+  "pack.summary.one": "Eine Karte: {names}.",
 };
 
 const EN: Dictionary = {
@@ -307,6 +333,7 @@ const EN: Dictionary = {
   "card.set.chip": "from: {set}",
   "nav.catalogue": "To the collection",
   "nav.close.card": "Close this card",
+  "nav.close.pack": "Close pack",
   "nav.wordmark.aria": "Elsa the Explorer — to the entrance",
   "nav.skip": "Skip to the pack",
   "nav.lang.group": "Language",
@@ -351,6 +378,18 @@ const EN: Dictionary = {
   "reset.cache.body":
     "This removes the saved Collection from this device. The app stays installed.",
   "reset.cache.done": "Saved Collection removed.",
+  "pack.dialog.title": "Your new arrival",
+  "pack.eyebrow": "1st edition · four fresh cards",
+  "pack.hint": "Tap a card.",
+  "pack.btn.another": "Another pack",
+  "pack.list.aria": "The cards in this pack",
+  "pack.card.aria": "Open card {n}: {name}, {rarity}",
+  "pack.card.action": "Open card {n}",
+  "pack.count": "{i} of {n}",
+  "pack.card.revealed": "Card {i} of {n}: {name}. {rarity}.",
+  "pack.skipped": "{k} of {n} cards collected.",
+  "pack.summary": "{n} cards: {names}.",
+  "pack.summary.one": "One card: {names}.",
 };
 
 export const DICTIONARIES: Readonly<Record<Locale, Dictionary>> = { de: DE, en: EN };
