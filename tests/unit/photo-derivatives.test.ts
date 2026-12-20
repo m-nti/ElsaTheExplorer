@@ -22,6 +22,7 @@ import sharp, { type Sharp } from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defaultUrlPrefix, isRepoRelativePrefix } from "../../scripts/photo-urls.mjs";
 import { slugify as generatorSlugify } from "../../scripts/photo-derivatives.mjs";
+import { normalizeCatalogue } from "$lib/domain/manifest";
 
 /**
  * Static derivative ladder — manifest v2 + byte budgets (ticket #21).
@@ -238,7 +239,12 @@ const CAPTIONS_WITH_EXTRAS = {
 
 /** Captions without the collection extras, for the runtime-parity comparison (PHP emits neither). */
 const CAPTIONS_PLAIN = {
-  "rotated.jpg": { name: { de: "Gedreht", en: "Rotated" }, alt: { de: "Ein Testbild.", en: "A test image." } },
+  "rotated.jpg": {
+    name: { de: "Gedreht", en: "Rotated" },
+    alt: { de: "Ein Testbild.", en: "A test image." },
+    mood: { de: "gedreht und gelassen", en: "rotated and composed" },
+    description: { de: "Ein Testbild mit Meinung.", en: "A test image with an opinion." },
+  },
 };
 
 type RunDirs = { source: string; out: string; manifest: string };
@@ -901,6 +907,35 @@ function withXmpFirst(jpeg: Buffer): Buffer {
   return Buffer.concat([jpeg.subarray(0, 2), header, payload, jpeg.subarray(2)]);
 }
 
+/**
+ * The static half of the parity contract (#158). Runs without PHP: one emitter,
+ * one normalizer, and the two shapes the client must survive — authored fields
+ * and an un-captioned photo whose emitter writes `""`.
+ */
+describe("static manifest → catalogue (#158)", () => {
+  it("carries mood and description, and keeps an un-captioned entry empty but valid", () => {
+    const dirs = runDir("editorial", {
+      fixtures: ["rotated", "landscape"],
+      captions: CAPTIONS_PLAIN,
+    });
+    expect(generate(dirs).status).toBe(0);
+
+    const catalogue = normalizeCatalogue(manifestOf(dirs.manifest));
+    const rotated = catalogue.photos.find((entry) => entry.id === "rotated");
+    const landscape = catalogue.photos.find((entry) => entry.id === "landscape");
+
+    expect(rotated?.mood).toEqual({ de: "gedreht und gelassen", en: "rotated and composed" });
+    expect(rotated?.description).toEqual({
+      de: "Ein Testbild mit Meinung.",
+      en: "A test image with an opinion.",
+    });
+    expect(landscape).toBeDefined();
+    expect(landscape?.mood).toBeUndefined();
+    expect(landscape?.description).toBeUndefined();
+    expect(catalogue.dropped).toBe(0);
+  }, RENDER_TIMEOUT);
+});
+
 describe.runIf(phpAvailable)("parity with photos.php", () => {
   it("emits the same per-photo field set, ids, source dims and rung dims as ?list=1", () => {
     const dirs = runDir("parity", { fixtures: ["rotated", "landscape", "alpha"], captions: CAPTIONS_PLAIN });
@@ -954,6 +989,16 @@ describe.runIf(phpAvailable)("parity with photos.php", () => {
           runtimeEntry.height,
         ]);
         expect(staticEntry.aspect, `${label}: ${runtimeEntry.filename}`).toBe(runtimeEntry.aspect);
+
+        // Editorial fields are contract, not extra: both emitters must agree
+        // before the one normalizer can see the same catalogue (#158).
+        expect(staticEntry.mood, `${label}: ${runtimeEntry.filename} mood`).toEqual(
+          runtimeEntry.mood,
+        );
+        expect(
+          staticEntry.description,
+          `${label}: ${runtimeEntry.filename} description`,
+        ).toEqual(runtimeEntry.description);
 
         for (const rung of RUNGS) {
           expect(staticEntry.images?.[rung], `${label}: ${runtimeEntry.filename} ${rung}`).toMatchObject({

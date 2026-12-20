@@ -92,6 +92,12 @@ surface actually behind them (WCAG 2.2 SC 1.4.3, SC 1.4.11). Hand-computed value
 below are approximations for planning — **every pair must be confirmed with a contrast
 checker tool before sign-off**; the tool result, not this table, is the record.
 
+> **Owner decision (2026-12-06): contrast is advisory, not blocking.** The measured
+> token gate and axe's `color-contrast` rule report failures but no longer fail the
+> build. The Standard tier still *targets* 4.5:1 as the design goal; the report is the
+> evidence, and the owner chooses what to ship. The library contract
+> (`assertContrastPairs`) and every non-contrast axe rule stay blocking.
+
 **Standing commitment (materials, per the art bible):** rarity/foil treatment and
 completion states must **never be color-only**. Every state that foil, tint or color
 signals carries a texture, motion or label backup — this is the visual-expression of

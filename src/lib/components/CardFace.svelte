@@ -322,8 +322,11 @@
     <div class="zone stats">
       {#each model.stats as stat (stat.label)}
         <div class="stat">
-          <span class="stat-key">{stat.label}</span>
-          <span class="stat-value">{stat.value}</span>
+          <!-- A non-breaking space keeps the exhibit's visible text tokenised
+               the same way as its composed aria-label (axe visibleVirtual joins
+               text nodes without a separator). -->
+          <span class="stat-key">{stat.label}&nbsp;</span>
+          <span class="stat-value">{stat.value}&nbsp;</span>
         </div>
       {/each}
     </div>

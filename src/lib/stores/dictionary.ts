@@ -38,6 +38,11 @@ export type MessageKey =
   | "state.empty.owner"
   | "card.serial"
   | "card.image.alt"
+  | "card.stats.label"
+  | "card.stat.eyeContact"
+  | "card.stat.calm"
+  | "card.stat.travel"
+  | "card.credit"
   | "card.rarity.common"
   | "card.rarity.rare"
   | "card.rarity.holo"
@@ -163,13 +168,17 @@ const DE: Dictionary = {
     "Noch keine Karten. Leg Elsa-Fotos in den Ordner photos und führe dann npm run photos aus.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
+  "card.stats.label": "Fantasiewerte · mit voller Überzeugung",
+  "card.stat.eyeContact": "Blickkontakt",
+  "card.stat.calm": "Ruhe",
+  "card.stat.travel": "Reiselust",
+  "card.credit": "Elsa the Explorer · 1. Auflage",
   "card.rarity.common": "Häufig",
   "card.rarity.rare": "Selten",
   "card.rarity.holo": "Holo-Pracht",
   "card.aria.open": "{n}. {name}. {rarity}.",
   "card.aria.position": "{n} von {total}.",
   "card.mood": "Laune: {mood}",
-  "card.stats.label": "Fantasiewerte · mit voller Überzeugung",
   "card.flip.hint": "Karte antippen zum Umdrehen · ← → zur nächsten",
   "card.flip.back": "Rückseite der Karte.",
   "card.flip.front": "Vorderseite der Karte.",
@@ -289,13 +298,17 @@ const EN: Dictionary = {
     "No cards yet. Put Elsa's photos in the photos folder, then run npm run photos.",
   "card.serial": "ELSA · {number}",
   "card.image.alt": "{name}",
+  "card.stats.label": "Imaginary stats · held with conviction",
+  "card.stat.eyeContact": "Eye contact",
+  "card.stat.calm": "Calm",
+  "card.stat.travel": "Wanderlust",
+  "card.credit": "Elsa the Explorer · 1st edition",
   "card.rarity.common": "Common",
   "card.rarity.rare": "Rare",
   "card.rarity.holo": "Holo glory",
   "card.aria.open": "No. {n}. {name}. {rarity}.",
   "card.aria.position": "{n} of {total}.",
   "card.mood": "Mood: {mood}",
-  "card.stats.label": "Imaginary stats · held with conviction",
   "card.flip.hint": "Tap the card to flip · ← → for the next",
   "card.flip.back": "Card back.",
   "card.flip.front": "Card front.",
