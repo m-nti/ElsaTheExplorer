@@ -141,7 +141,9 @@ test.describe("keyboard-only", () => {
     await page.keyboard.press("Enter");
     await expect(resetDialog(page)).toBeVisible();
 
-    const resetStops = await tabStops(page, 4);
+    // The cancellation dialog carries three controls now (cancel, delete,
+    // remove the saved Collection), so a full native cycle takes more than 4.
+    const resetStops = await tabStops(page, 6);
     expect(resetStops.filter((stop) => stop.tag === "BUTTON" && !stop.inDialog)).toEqual([]);
     expect(resetStops.some((stop) => stop.inDialog && stop.label === "Abbrechen")).toBe(true);
     expect(resetStops.some((stop) => stop.inDialog && stop.label === "Alles löschen")).toBe(true);

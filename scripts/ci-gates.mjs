@@ -64,6 +64,18 @@ for (const gate of pending) {
   }
 }
 
+// A pending gate may already have a running step (that is how it earns its flip).
+// Every `npm run <script>` in ci.yml must therefore name a real script: a renamed
+// or deleted script in a not-yet-enforced step would hide until the flip.
+for (const match of workflow.matchAll(/\bnpm run ([A-Za-z0-9:_-]+)/g)) {
+  const scriptName = match[1];
+  if (scriptName !== undefined && !scripts.has(scriptName)) {
+    errors.push(
+      `ci.yml runs "npm run ${scriptName}" but package.json has no script "${scriptName}"`,
+    );
+  }
+}
+
 for (const [pattern, why] of [
   [/--if-present/, "ci.yml uses --if-present: a missing script would report success"],
   [/\|\|\s*(?:true|:)(?:\s|$)/m, "ci.yml uses `|| true`/`|| :`: a failure would report success"],

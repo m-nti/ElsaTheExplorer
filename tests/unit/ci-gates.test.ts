@@ -130,6 +130,14 @@ describe("gate manifest", () => {
     expect(result.stderr).toContain("pipes a gate");
   });
 
+  it("fails when a CI step names a script that does not exist", () => {
+    const result = run(
+      fixture({ workflow: "steps:\n  - run: npm run canon\n  - run: npm run ghost\n" }),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('ci.yml runs "npm run ghost" but package.json has no script "ghost"');
+  });
+
   it("fails when a pending gate names no issue", () => {
     const result = run(
       fixture({

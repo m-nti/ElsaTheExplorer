@@ -702,3 +702,26 @@ marker labels; the warmth lives in `catalogue.milestone` and `outfit.*`), `stage
 `reset.cancel` (destructive controls name the act), `card.share.copied` (a status string),
 `demo.note` / `demo.mixed` (a sample notice is not a joke opportunity), and every set name, room
 name, `Die Sammlung`, `gesammelt / collected` and `Elsas Ehrenmensch`.
+
+---
+
+## 16. PWA
+
+| Key | DE | EN | Max | 40 % / space | Source |
+| --- | --- | --- | --- | --- | --- |
+| `state.offline.nocache` | Noch nichts gespeichert. Eine Verbindung und ein Besuch, dann bleibt die Sammlung auf dem Gerät. | Nothing saved yet. One connection and one visit, then the Collection stays on the device. | 110 | shell-cold: the one state that asks for a visit, never a spinner | ADR-0009 §7 |
+| `state.offline.badge` | Offline | Offline | 12 | the label; never colour alone | ADR-0009 §7 |
+| `state.offline.date` | Sammlung vom {date}. | Collection from {date}. | 60 | dated line beside the badge; date is the server stamp | ADR-0009 §7 |
+| `state.offline.age` | Sammlung vom {date}, {hours} Stunden alt. | Collection from {date}, {hours} hours old. | 80 | catalogue-stale, beyond 24 h; still no error chrome | ADR-0009 §7 |
+| `state.online.restored` | Wieder verbunden. Die Sammlung ist aktuell. | Back online. The Collection is current. | 60 | one polite announcement per transition | ADR-0009 §7 |
+| `update.ready` | Neue Fassung bereit. | A new version is ready. | 40 | quiet footer row, never a banner | ADR-0009 §6 |
+| `update.reload` | Neu laden | Reload | 20 | the row's confirm; the only gesture that reloads | ADR-0009 §6 |
+| `update.dismiss` | Später | Later | 12 | per build, dismissed for good | ADR-0009 §6 |
+| `install.cta` | Auf dem Gerät ablegen | Keep it on this device | 40 | one text row from the second visit | ADR-0009 §8 |
+| `install.dismiss` | Nicht jetzt | Not now | 16 | permanent, never a nag | ADR-0009 §8 |
+| `install.ios.title` | Auf dem Gerät ablegen | Keep it on this device | 40 | iOS sheet title | ADR-0009 §8 |
+| `install.ios.body` | Teilen, dann Zum Home-Bildschirm. | Share, then Add to Home Screen. | 70 | iOS has no prompt event; the sheet says the two steps | ADR-0009 §8 |
+| `install.ios.close` | Verstanden | Got it | 20 | sheet close; focus returns to the opener | ADR-0009 §8 |
+| `reset.cache.cta` | Gespeicherte Sammlung entfernen | Remove the saved Collection | 40 | separate reset action, own confirmation | ADR-0009 §9 |
+| `reset.cache.body` | Das entfernt die gespeicherte Sammlung von diesem Gerät. Die App bleibt installiert. | This removes the saved Collection from this device. The app stays installed. | 130 | names what is removed and what survives; `reset.body` untouched | ADR-0009 §9 |
+| `reset.cache.done` | Gespeicherte Sammlung entfernt. | Saved Collection removed. | 50 | own announcement after the cache action | ADR-0009 §9 |

@@ -130,8 +130,10 @@ test("E-KBD-07: the cycle stays inside the dialog and no page control is reachab
   // stop on the document. What must hold everywhere: every stop is inside the
   // dialog or the document itself (never a page control), and both buttons are
   // reached. ADR-0010 §3 keeps the trap native.
+  // Six presses: the dialog has three buttons and WebKit makes the dialog and
+  // the document themselves stops, so a full wrap needs more than four.
   const stops: string[] = [];
-  for (let press = 0; press < 4; press += 1) {
+  for (let press = 0; press < 6; press += 1) {
     await page.keyboard.press("Tab");
     stops.push(
       await page.evaluate(() => {
@@ -190,7 +192,11 @@ test("E-RST-07: a reload after the reset stays reset", async ({ page }) => {
   await page.reload();
 
   await expect(trigger(page)).toBeVisible();
-  expect(await luckyKeys(page)).toEqual([]);
+  // Reset wiped every `lucky-elsa.*` key, including the PWA visit counter. The
+  // next boot legitimately starts a fresh visit count (ADR-0009 §8); no
+  // collection or preference key may come back.
+  const revived = (await luckyKeys(page)).filter((key) => key !== "lucky-elsa.visits.v1");
+  expect(revived).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("another.tool.key"))).toBe("not ours");
 });
 

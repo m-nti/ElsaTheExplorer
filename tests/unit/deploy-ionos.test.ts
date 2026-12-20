@@ -180,7 +180,13 @@ function fixture(options: FixtureOptions = {}): Fixture {
       'write dist/fonts/chivo-latin.woff2 "font"',
       'write dist/icons/icon-192.png "icon"',
       'write dist/manifest.webmanifest "{}"',
-      'write dist/sw.js "self"',
+      'if [ "${FIXTURE_BUILD:-normal}" = sw-missing ]; then :; else',
+      '  if [ "${FIXTURE_BUILD:-normal}" = sw-dangling ]; then',
+      `    write dist/sw.js 'self.__WB_MANIFEST=[{"url":"assets/missing.js"}]'`,
+      '  else',
+      `    write dist/sw.js 'self.__WB_MANIFEST=[{"url":"assets/app-abc123.js"},{"url":"index.html"}]'`,
+      '  fi',
+      'fi',
       'if [ "${FIXTURE_BUILD:-normal}" = photos ]; then write dist/photos/elsa-01.jpg "not-a-real-jpeg"; fi',
       "",
     ].join("\n"),
@@ -450,6 +456,48 @@ describe("deploy-ionos guards (#62)", () => {
       expect(existsSync(fx.log), "the dry run invoked lftp").toBe(false);
       // The one build the script is allowed to run was `npm run build`.
       expect(readFileSync(fx.npmLog, "utf8"), "the build command changed").toBe("run build\n");
+
+      // ADR-0009 §3 order: assets, fonts/icons, manifest, sw.js, index.html last.
+      expect(output).toContain("upload order:");
+      const ordered = [
+        "assets/app-abc123.js",
+        "fonts/chivo-latin.woff2",
+        "icons/icon-192.png",
+        "manifest.webmanifest",
+        "sw.js",
+        "index.html",
+      ];
+      const planPaths = output
+        .split("\n")
+        .map((line) => /^put -o "([^"]+)"/.exec(line)?.[1])
+        .filter((path): path is string => path !== undefined);
+      const positions = ordered.map((path) => planPaths.indexOf(path));
+      expect(positions.every((position) => position >= 0)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    },
+    FIXTURE_TEST_BUDGET_MS,
+  );
+
+  guardIt(
+    "refuses a worker that precaches a file the stage does not carry",
+    () => {
+      const fx = fixture();
+      const result = run(fx, [], { env: { FIXTURE_BUILD: "sw-dangling" } });
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("precaches a file that is not in the stage: assets/missing.js");
+    },
+    FIXTURE_TEST_BUDGET_MS,
+  );
+
+  guardIt(
+    "refuses a stage without sw.js",
+    () => {
+      const fx = fixture();
+      const result = run(fx, [], { env: { FIXTURE_BUILD: "sw-missing" } });
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("sw.js is missing from the stage");
     },
     FIXTURE_TEST_BUDGET_MS,
   );
