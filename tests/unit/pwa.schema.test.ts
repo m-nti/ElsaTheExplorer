@@ -38,8 +38,15 @@ describe("pwa schema", () => {
 
   it("enumerates exactly the three data caches, all elsa-prefixed", () => {
     expect(DATA_CACHES).toEqual([COLLECTION_CACHE, TILE_CACHE, LARGE_CACHE]);
+    expect(DATA_CACHES).toEqual(Object.values(dataCacheNames(CACHE_SCHEMA)));
     for (const name of DATA_CACHES) expect(name.startsWith("elsa-")).toBe(true);
     expect(DATA_CACHES.some((name) => name.startsWith(PRECACHE_PREFIX))).toBe(false);
+  });
+
+  it("uses the schema-derived DATA_CACHES in the worker's activate allowlist", () => {
+    const worker = readFileSync(new URL("../../src/sw/sw.ts", import.meta.url), "utf8");
+    expect(worker).toContain("DATA_CACHES");
+    expect(worker).not.toMatch(/dataCacheNames\(\s*\d+\s*\)/);
   });
 
   it("exports the never-cached list and the rendition ladder once", () => {

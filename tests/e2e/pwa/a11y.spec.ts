@@ -120,7 +120,7 @@ test.describe("reduced motion", () => {
   });
 });
 
-test("the iOS sheet returns focus to its opener", async ({ browser }: { browser: Browser }) => {
+test("the iOS sheet returns focus to the stable install row", async ({ browser }: { browser: Browser }) => {
   const context = await browser.newContext({ locale: "de-DE" });
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "userAgent", {
@@ -132,12 +132,15 @@ test("the iOS sheet returns focus to its opener", async ({ browser }: { browser:
   const page = await context.newPage();
   await page.goto("/");
 
-  const opener = page.locator('[data-pwa-row="install"]').getByRole("button").first();
+  const row = page.locator('[data-pwa-row="install"]');
+  const opener = row.getByRole("button").first();
   await expect(opener).toBeVisible();
   await opener.focus();
   await opener.press("Enter");
   await expect(page.locator("dialog.pwa__sheet")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(opener).toBeFocused();
+  await expect(page.locator("dialog.pwa__sheet")).not.toBeVisible();
+  await expect(row).toHaveText("");
+  await expect(row).toBeFocused();
   await context.close();
 });

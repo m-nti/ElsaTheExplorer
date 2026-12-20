@@ -151,7 +151,7 @@ test("standalone suppresses the offer even with a captured prompt", async ({ bro
   await context.close();
 });
 
-test("iOS shows the sheet once from the row, and Escape returns focus", async ({ browser }) => {
+test("iOS shows the sheet once from the row, and Escape hides the row for good", async ({ browser }) => {
   const context = await browser.newContext({ locale: "de-DE" });
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "userAgent", {
@@ -163,7 +163,8 @@ test("iOS shows the sheet once from the row, and Escape returns focus", async ({
   const page = await context.newPage();
   await page.goto("/");
 
-  const button = page.locator('[data-pwa-row="install"]').getByRole("button").first();
+  const installRow = page.locator('[data-pwa-row="install"]');
+  const button = installRow.getByRole("button").first();
   await expect(button).toBeVisible();
   await button.click();
   const sheet = page.locator("dialog.pwa__sheet");
@@ -172,7 +173,14 @@ test("iOS shows the sheet once from the row, and Escape returns focus", async ({
 
   await page.keyboard.press("Escape");
   await expect(sheet).not.toBeVisible();
-  await expect(button).toBeFocused();
+  // Same page: acknowledging the once-only sheet retires the row, leaves no CTA
+  // to reopen the dialog, and returns focus to the stable reserved row.
+  await expect(installRow).toHaveText("");
+  await expect(installRow.getByRole("button")).toHaveCount(0);
+  await expect(installRow).toBeFocused();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const stored = await page.evaluate(() => localStorage.getItem("lucky-elsa.install.v1") ?? "");
+  expect(stored).toContain("iosShown");
 
   const next = await context.newPage();
   await next.goto("/");

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { goOffline, waitForController } from "./support/sw";
+import { goOffline, instrumentServiceWorker, waitForController } from "./support/sw";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -21,17 +21,25 @@ test("no service-worker request precedes LCP", async ({ page }) => {
       }
     }).observe({ type: "largest-contentful-paint", buffered: true });
   });
+  await instrumentServiceWorker(page);
   await page.goto("/");
-  await waitForController(page);
+  // No spec-issued register: wait for the app's own boot to claim the page so
+  // the recorded timestamps are the real worker requests.
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
+      timeout: 15_000,
+    })
+    .toBe(true);
 
-  const { lcp, workers } = await page.evaluate(() => ({
-    lcp: (window as unknown as { __lcp?: number }).__lcp ?? 0,
-    workers: performance
-      .getEntriesByType("resource")
-      .filter((entry) => entry.name.endsWith("/sw.js"))
-      .map((entry) => entry.startTime),
-  }));
+  const { lcp, workers } = await page.evaluate(() => {
+    const scope = window as unknown as { __lcp?: number; __swRegistrations?: number[] };
+    return {
+      lcp: scope.__lcp ?? 0,
+      workers: scope.__swRegistrations ?? [],
+    };
+  });
   expect(lcp).toBeGreaterThan(0);
+  expect(workers.length).toBeGreaterThan(0);
   for (const start of workers) expect(start).toBeGreaterThanOrEqual(lcp);
 });
 

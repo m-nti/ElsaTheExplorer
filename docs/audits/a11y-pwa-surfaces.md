@@ -16,7 +16,7 @@ surfaces, and names what was not.
 | E-AXE-11 | Install row, visit 2 | axe (`wcag2a wcag2aa wcag21a wcag21aa wcag22aa`): 0 critical, 0 serious, 0 moderate; install CTA and dismiss are ≥ 44 × 44 CSS px; focus ring ≥ 2 px, offset ≥ 2 px, contrast ≥ 3:1 | PASS |
 | E-AXE-12 | Update row, build B waiting | axe clean; `update.ready` announced once through the one `role="status"` region; both controls ≥ 44 px high | PASS |
 | E-AXE-13 | Offline badge (warm) | axe clean; the badge is a text label plus a dated line, never colour alone | PASS |
-| — | iOS sheet | opens only from the install row's gesture; `Escape` closes it; focus returns to the opener | PASS |
+| — | iOS sheet | opens only from the install row's gesture; `Escape` closes it, retires the row, and focus returns to the stable install row | PASS |
 | — | Reduced motion | `prefers-reduced-motion: reduce` leaves no `animation`, `transition` or running `getAnimations()` entry on any `[data-pwa-row]` | PASS |
 | — | Row insertion | three rows are mounted empty at first paint; the install row's insertion adds **0** layout-shift value attributable to the row (E-PWA-07) | PASS |
 

@@ -98,3 +98,85 @@ test("stores only the plain derivative, rejects every injected gate, and never g
   }, probe("vary-encoding"));
   expect(magic).toEqual([0xff, 0xd8, 0xff]);
 });
+
+test("catalogue snapshot and /photos.json writes honour the same privacy gates", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await waitForController(page);
+
+  const servedManifest = (url: string, init?: RequestInit): Promise<boolean> =>
+    page.evaluate(
+      async ({ target, requestInit }) => {
+        const response = await fetch(target, requestInit as RequestInit);
+        if (!response.ok) return false;
+        const body = (await response.json()) as { photos?: unknown };
+        return Array.isArray(body.photos);
+      },
+      { target: url, requestInit: init },
+    );
+
+  const snapshotKeys = (): Promise<string[]> =>
+    page.evaluate(async () => {
+      const cache = await caches.open("elsa-cat-v1");
+      return (await cache.keys()).map((request) => request.url);
+    });
+
+  const clearSnapshots = (): Promise<void> =>
+    page.evaluate(async () => {
+      const cache = await caches.open("elsa-cat-v1");
+      for (const request of await cache.keys()) {
+        if (new URL(request.url).pathname === "/photos.php") await cache.delete(request);
+      }
+    });
+
+  // Response-side gates on the network-first catalogue snapshot.
+  for (const gate of ["vary-cookie", "vary-star", "vary-language", "set-cookie"]) {
+    await clearSnapshots();
+    expect(await servedManifest(`/photos.php?list=1&gate=${gate}`), `${gate} was not served`).toBe(true);
+    expect(await snapshotKeys(), `${gate} was stored by the catalogue handler`).toEqual([]);
+  }
+
+  // Request-side gates on the same snapshot handler.
+  await clearSnapshots();
+  expect(
+    await servedManifest("/photos.php?list=1&cred=1", { credentials: "include" }),
+  ).toBe(true);
+  expect(await snapshotKeys()).toEqual([]);
+  expect(
+    await servedManifest("/photos.php?list=1&auth=1", {
+      headers: { Authorization: "Bearer fixture" },
+    }),
+  ).toBe(true);
+  expect(await snapshotKeys()).toEqual([]);
+
+  // Control: the same URL shape with only `Vary: Accept-Encoding` is stored.
+  await clearSnapshots();
+  expect(await servedManifest("/photos.php?list=1&gate=vary-encoding")).toBe(true);
+  await expect
+    .poll(async () => (await snapshotKeys()).some((url) => url.includes("/photos.php?list=1")))
+    .toBe(true);
+
+  // `/photos.json` writes under its full URL, so each probe is its own key.
+  for (const gate of ["vary-cookie", "vary-star", "vary-language", "set-cookie"]) {
+    expect(await servedManifest(`/photos.json?gate=${gate}`), `${gate} was not served`).toBe(true);
+  }
+  expect(await servedManifest("/photos.json?cred=1", { credentials: "include" })).toBe(true);
+  expect(
+    await servedManifest("/photos.json?auth=1", {
+      headers: { Authorization: "Bearer fixture" },
+    }),
+  ).toBe(true);
+  expect(await servedManifest("/photos.json?gate=vary-encoding")).toBe(true);
+
+  await expect
+    .poll(async () => {
+      const stored = await keys(page);
+      return stored
+        .filter((url) => url.includes("/photos.json?"))
+        .map((url) => new URL(url).search)
+        .sort();
+    })
+    .toEqual(["?gate=vary-encoding"]);
+});

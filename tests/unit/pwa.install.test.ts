@@ -138,6 +138,24 @@ describe("install offer policy", () => {
     expect(storage.getItem("lucky-elsa.install.v1")).toContain("dismissed");
   });
 
+  it("retires the iOS offer once the sheet has been acknowledged", () => {
+    const storage = memoryStore();
+    const session = memoryStore();
+    const store = new InstallStore({ storage, session });
+    store.visit();
+    session.removeItem("lucky-elsa.session.v1");
+    expect(store.visit()).toBe(2);
+    expect(
+      shouldOfferIosSheet(store.facts({ hasPrompt: false, standalone: false, ios: true })),
+    ).toBe(true);
+    store.markIosShown();
+    expect(store.facts({ hasPrompt: false, standalone: false, ios: true }).iosSheetShown).toBe(true);
+    expect(
+      shouldOfferIosSheet(store.facts({ hasPrompt: false, standalone: false, ios: true })),
+    ).toBe(false);
+    expect(storage.getItem("lucky-elsa.install.v1")).toContain("iosShown");
+  });
+
   it("round-trips an envelope and rejects a malformed one", () => {
     const store = memoryStore();
     expect(writeEnvelope(store, "k", { a: 1 })).toBe(true);

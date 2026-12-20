@@ -14,7 +14,7 @@
 import { setCacheNameDetails } from "workbox-core";
 import { precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
 import { pickStrategy } from "$lib/pwa/cachePolicy";
-import { CACHE_PREFIX, COLLECTION_CACHE, PRECACHE_PREFIX, dataCacheNames } from "$lib/pwa/schema";
+import { CACHE_PREFIX, COLLECTION_CACHE, DATA_CACHES, PRECACHE_PREFIX } from "$lib/pwa/schema";
 import { createCacheIndex } from "./cacheIndex";
 import { handleCatalogue, handleStaticManifest, type WorkerFetchEvent } from "./catalogue";
 import { handleDerivative } from "./derivatives";
@@ -55,8 +55,7 @@ precacheAndRoute(self.__WB_MANIFEST);
 /** Everything `elsa-`-prefixed that this build does not own is stale. */
 function isCurrentCache(name: string): boolean {
   if (name === `${PRECACHE_PREFIX}${BUILD_HASH}`) return true;
-  const data = dataCacheNames(1);
-  return name === data.collection || name === data.tile || name === data.large;
+  return DATA_CACHES.includes(name);
 }
 
 self.addEventListener("activate", (event) => {

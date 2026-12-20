@@ -33,7 +33,7 @@
   }: Props = $props();
 
   let sheet = $state<HTMLDialogElement | null>(null);
-  let opener = $state<HTMLButtonElement | null>(null);
+  let installRow = $state<HTMLParagraphElement | null>(null);
 
   const dateFormat = $derived(i18n.locale === "de" ? "de-DE" : "en-GB");
 
@@ -54,7 +54,9 @@
   function closeSheet(): void {
     sheet?.close();
     onIosAcknowledge();
-    opener?.focus();
+    // Acknowledging retires the row, so the opener unmounts; return focus to
+    // the always-mounted reserved row instead of a removed control.
+    installRow?.focus();
   }
 
   function handleCancel(event: Event): void {
@@ -92,9 +94,9 @@
     {/if}
   </p>
 
-  <p class="pwa__row" data-pwa-row="install">
+  <p class="pwa__row" data-pwa-row="install" tabindex="-1" bind:this={installRow}>
     {#if installKind}
-      <button class="pwa__action" type="button" bind:this={opener} onclick={activateInstall}>
+      <button class="pwa__action" type="button" onclick={activateInstall}>
         {installKind === "ios" ? i18n.t("install.ios.title") : i18n.t("install.cta")}
       </button>
       <button class="pwa__action" type="button" onclick={onDismissInstall}>

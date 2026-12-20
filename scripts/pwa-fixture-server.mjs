@@ -162,6 +162,22 @@ function serveFile(response, dir, pathname) {
   response.end(body);
 }
 
+/** The privacy-probe response headers, shared by derivatives and both manifests. */
+function probeHeaders(probe, base) {
+  const headers = { ...base };
+  if (probe === "set-cookie") {
+    // `Set-Cookie` is a forbidden response header and invisible to a service
+    // worker; an honest per-cookie response also varies on Cookie, which is
+    // the gate the worker can and must enforce.
+    headers["Set-Cookie"] = "elsa=1; Path=/";
+    headers.Vary = "Cookie";
+  } else if (probe === "vary-cookie") headers.Vary = "Cookie";
+  else if (probe === "vary-star") headers.Vary = "*";
+  else if (probe === "vary-language") headers.Vary = "Accept-Language";
+  else if (probe === "vary-encoding") headers.Vary = "Accept-Encoding";
+  return headers;
+}
+
 function serveImage(response, bytes) {
   const body = bytes ?? TINY_JPEG;
   response.statusCode = 200;
@@ -243,29 +259,25 @@ function route(request, response, url, dir) {
     return;
   }
   if (pathname === "/photos.json") {
-    const body = manifestBody();
-    response.statusCode = 200;
-    response.setHeader("Content-Type", "application/json");
-    response.setHeader("Cache-Control", "no-cache");
-    response.end(body);
+    const probe = url.searchParams.get("gate");
+    const headers = probeHeaders(probe, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-cache",
+    });
+    response.writeHead(200, headers);
+    response.end(manifestBody());
     return;
   }
   if (pathname === "/photos.php") {
     const probe = url.searchParams.get("gate");
     if (probe !== null) {
-      const headers = { "Content-Type": "image/jpeg", "Cache-Control": "no-store" };
-      if (probe === "set-cookie") {
-        // `Set-Cookie` is a forbidden response header and invisible to a service
-        // worker; an honest per-cookie response also varies on Cookie, which is
-        // the gate the worker can and must enforce.
-        headers["Set-Cookie"] = "elsa=1; Path=/";
-        headers.Vary = "Cookie";
-      } else if (probe === "vary-cookie") headers.Vary = "Cookie";
-      else if (probe === "vary-star") headers.Vary = "*";
-      else if (probe === "vary-language") headers.Vary = "Accept-Language";
-      else if (probe === "vary-encoding") headers.Vary = "Accept-Encoding";
+      const isManifest = url.searchParams.has("list");
+      const headers = probeHeaders(probe, {
+        "Content-Type": isManifest ? "application/json" : "image/jpeg",
+        "Cache-Control": "no-store",
+      });
       response.writeHead(200, headers);
-      response.end(TINY_JPEG);
+      response.end(isManifest ? manifestBody() : TINY_JPEG);
       return;
     }
     if (url.searchParams.has("list")) {

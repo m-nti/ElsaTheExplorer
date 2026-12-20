@@ -12,6 +12,8 @@ import {
   normalizeCatalogueKey,
   pickStrategy,
   planEvictions,
+  privacyRequestReason,
+  privacyResponseReason,
   shouldCache,
   type RequestMeta,
   type ResponseMeta,
@@ -160,6 +162,22 @@ describe("derivative admission", () => {
     ]) {
       expect(isDerivativeUrl(url)).toBe(false);
     }
+  });
+});
+
+describe("privacy gates shared with the catalogue handlers", () => {
+  it("names the request-side and response-side privacy rejections", () => {
+    expect(privacyRequestReason(req)).toBeNull();
+    expect(privacyRequestReason({ ...req, credentials: "include" })).toBe("credentials");
+    expect(privacyRequestReason({ ...req, headers: { Authorization: "Bearer x" } })).toBe(
+      "authorization",
+    );
+    expect(privacyResponseReason(ok)).toBeNull();
+    expect(privacyResponseReason({ ...ok, hasSetCookie: true })).toBe("set-cookie");
+    expect(privacyResponseReason({ ...ok, vary: "*" })).toBe("vary");
+    expect(privacyResponseReason({ ...ok, vary: "Cookie" })).toBe("vary");
+    expect(privacyResponseReason({ ...ok, vary: "Accept-Language" })).toBe("vary");
+    expect(privacyResponseReason({ ...ok, vary: "Accept-Encoding" })).toBeNull();
   });
 });
 

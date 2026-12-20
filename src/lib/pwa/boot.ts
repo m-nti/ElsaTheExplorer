@@ -91,12 +91,12 @@ export function startUpdateLoop(registration: ServiceWorkerRegistration, deps: U
 /** Mark the build confirmed **before** the worker is allowed to activate. */
 export function confirmUpdate(
   registration: ServiceWorkerRegistration,
-  deps: { readonly session: Storage; readonly buildHash: string },
+  deps: { readonly session: Storage },
 ): void {
-  // The controllerchange that follows is observed by *this* document, whose
-  // identity is the old build; mark both so the one reload is unambiguous.
+  // Only this document's own build may be marked: the controllerchange that
+  // follows is observed by this document, and marking the waiting build would
+  // let a later unconfirmed change replace the new document without a gesture.
   markConfirmed(pageBuildHash(), deps.session);
-  markConfirmed(deps.buildHash, deps.session);
   registration.waiting?.postMessage({ type: SKIP_WAITING });
 }
 
@@ -114,11 +114,15 @@ interface IdleCapable {
   requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
 }
 
+const bootedWindows = new WeakSet<Window>();
+
 export function bootPwa(
   win: Window = window,
   onWaiting?: (buildHash: string) => void,
 ): void {
   if (!("serviceWorker" in win.navigator)) return;
+  if (bootedWindows.has(win)) return;
+  bootedWindows.add(win);
 
   onControllerChange(win, { session: win.sessionStorage });
 

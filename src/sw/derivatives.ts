@@ -12,11 +12,10 @@ import {
   poolForUrl,
   shouldCache,
   type IndexEntry,
-  type RequestMeta,
-  type ResponseMeta,
 } from "$lib/pwa/cachePolicy";
 import { LIMITS, type ImageFormat, type PoolName } from "$lib/pwa/limits";
 import { LARGE_CACHE, TILE_CACHE } from "$lib/pwa/schema";
+import { requestMeta, responseMeta } from "./cacheMeta";
 import type { CacheIndex } from "./cacheIndex";
 import type { WorkerFetchEvent } from "./catalogue";
 
@@ -27,34 +26,6 @@ interface DerivativeDeps {
 
 function cacheNameFor(pool: PoolName): string {
   return pool === "tile" ? TILE_CACHE : LARGE_CACHE;
-}
-
-function responseMeta(response: Response): ResponseMeta {
-  const length = response.headers.get("content-length");
-  const parsedLength = length === null ? null : Number(length);
-  return {
-    status: response.status,
-    type: response.type,
-    contentType: response.headers.get("content-type"),
-    contentLength: Number.isFinite(parsedLength) ? parsedLength : null,
-    vary: response.headers.get("vary"),
-    hasSetCookie: response.headers.get("set-cookie") !== null,
-  };
-}
-
-function requestMeta(request: Request): RequestMeta {
-  const headers: Record<string, string> = {};
-  for (const name of ["authorization", "range"]) {
-    const value = request.headers.get(name);
-    if (value !== null) headers[name] = value;
-  }
-  return {
-    url: request.url,
-    origin: new URL(request.url).origin,
-    method: request.method,
-    credentials: request.credentials,
-    headers,
-  };
 }
 
 function formatOf(request: Request, response: Response): ImageFormat {

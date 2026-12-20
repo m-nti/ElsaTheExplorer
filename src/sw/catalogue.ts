@@ -6,13 +6,18 @@
  * `?list=1` is parsed and shape-checked, and only then written under the one
  * normalised key. A malformed body never replaces a good snapshot.
  */
-import { cacheKey } from "$lib/pwa/cachePolicy";
+import {
+  cacheKey,
+  privacyRequestReason,
+  privacyResponseReason,
+} from "$lib/pwa/cachePolicy";
 import {
   CACHE_SCHEMA,
   isCurrentSnapshot,
   parseManifestBody,
   type CatalogueSnapshot,
 } from "$lib/pwa/schema";
+import { requestMeta, responseMeta } from "./cacheMeta";
 
 export const DEADLINE_MS = 2500;
 
@@ -31,6 +36,18 @@ function jsonResponse(body: string): Response {
     status: 200,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
+}
+
+/**
+ * The ADR-0009 §9 privacy gates apply to every cache write, not just the
+ * derivative pool: credentialed/authorized requests and Set-Cookie/unsafe-Vary
+ * responses are served but never stored.
+ */
+function mayStore(request: Request, response: Response): boolean {
+  return (
+    privacyRequestReason(requestMeta(request)) === null &&
+    privacyResponseReason(responseMeta(response)) === null
+  );
 }
 
 async function readSnapshot(key: string, cacheName: string): Promise<CatalogueSnapshot | null> {
@@ -66,7 +83,7 @@ async function writeSnapshot(key: string, cacheName: string, body: string): Prom
 function liveThenRefresh(event: WorkerFetchEvent, key: string, deps: CatalogueDeps): Promise<Response | null> {
   return fetch(event.request)
     .then(async (response) => {
-      if (!response.ok) return response;
+      if (!response.ok || !mayStore(event.request, response)) return response;
       const body = await response.clone().text();
       await writeSnapshot(key, deps.cacheName, body).catch(() => undefined);
       return response;
@@ -123,7 +140,9 @@ export async function handleStaticManifest(
 
   const refresh = fetch(event.request)
     .then(async (response) => {
-      if (response.ok) await cache.put(key, response.clone());
+      if (response.ok && mayStore(event.request, response)) {
+        await cache.put(key, response.clone());
+      }
       return response;
     })
     .catch(() => null);

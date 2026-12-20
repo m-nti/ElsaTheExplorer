@@ -5,7 +5,7 @@
  */
 import { announcer } from "$lib/a11y/announcer.svelte";
 import { isStandaloneDisplay } from "$lib/a11y/motion.svelte";
-import { bootPwa, confirmUpdate, pageBuildHash } from "$lib/pwa/boot";
+import { bootPwa, confirmUpdate } from "$lib/pwa/boot";
 import {
   InstallStore,
   shouldOfferInstall,
@@ -115,6 +115,8 @@ export class PwaStore {
 
   acknowledgeIos(): void {
     this.#install?.markIosShown();
+    // The sheet is at most once ever: acknowledging it retires the row too.
+    this.#refreshInstall();
   }
 
   dismissUpdate(): void {
@@ -127,10 +129,7 @@ export class PwaStore {
   async reloadUpdate(): Promise<void> {
     const registration = await window.navigator.serviceWorker.getRegistration();
     if (registration === undefined || registration.waiting === null) return;
-    confirmUpdate(registration, {
-      session: window.sessionStorage,
-      buildHash: this.updateBuild ?? pageBuildHash(),
-    });
+    confirmUpdate(registration, { session: window.sessionStorage });
   }
 
   #offerUpdate(buildHash: string): void {

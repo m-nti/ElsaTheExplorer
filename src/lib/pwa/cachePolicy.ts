@@ -127,6 +127,23 @@ function varyIsSafe(vary: string | null | undefined): boolean {
   return tokens.every((token) => token === "accept-encoding");
 }
 
+/**
+ * Request-side privacy gates shared by every cache write (ADR-0009 §9): a
+ * credentialed or authorized request is served, never stored.
+ */
+export function privacyRequestReason(request: RequestMeta): "credentials" | "authorization" | null {
+  if (request.credentials === "include") return "credentials";
+  if (headerValue(request.headers, "authorization") !== undefined) return "authorization";
+  return null;
+}
+
+/** Response-side privacy gates shared by every cache write (ADR-0009 §9). */
+export function privacyResponseReason(response: ResponseMeta): "set-cookie" | "vary" | null {
+  if (response.hasSetCookie === true) return "set-cookie";
+  if (!varyIsSafe(response.vary)) return "vary";
+  return null;
+}
+
 export function shouldCache(
   request: RequestMeta,
   response: ResponseMeta,
@@ -154,17 +171,15 @@ export function shouldCache(
   if (rendition === null) return { kind: "reject", reason: "not-a-derivative" };
 
   // 4. Credentials.
-  if (request.credentials === "include") return { kind: "reject", reason: "credentials" };
-  if (headerValue(request.headers, "authorization") !== undefined) {
-    return { kind: "reject", reason: "authorization" };
-  }
+  const requestPrivacy = privacyRequestReason(request);
+  if (requestPrivacy !== null) return { kind: "reject", reason: requestPrivacy };
 
   // 5. Content type, cookie and Vary.
   if (typeof response.contentType !== "string" || !response.contentType.startsWith("image/")) {
     return { kind: "reject", reason: "not-image" };
   }
-  if (response.hasSetCookie === true) return { kind: "reject", reason: "set-cookie" };
-  if (!varyIsSafe(response.vary)) return { kind: "reject", reason: "vary" };
+  const responsePrivacy = privacyResponseReason(response);
+  if (responsePrivacy !== null) return { kind: "reject", reason: responsePrivacy };
 
   // 6. Size: `Content-Length` wins when present, otherwise the measured body.
   const bytes = response.contentLength ?? response.measuredBytes ?? null;

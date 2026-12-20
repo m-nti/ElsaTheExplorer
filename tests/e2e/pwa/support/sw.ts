@@ -54,3 +54,88 @@ export async function deployBuildC(page: Page): Promise<void> {
   const response = await page.request.get("/__fixture/deploy-c");
   expect(response.ok()).toBe(true);
 }
+
+/** Ask the registered worker to check for a new build. */
+export async function checkForUpdate(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.update();
+  });
+}
+
+/** Wait until a new build is installed and waiting for a gesture. */
+export async function waitForWaiting(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          return registration?.waiting !== null;
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+}
+
+interface ServiceWorkerProbe {
+  __swRegistrations?: number[];
+  __swUpdates?: number[];
+}
+
+/**
+ * Record in-page `performance.now()` timestamps for every `register()` and
+ * `update()` call. `/sw.js` never appears in the page's resource timing, so this
+ * is the real signal for "no worker request precedes first paint".
+ */
+export async function instrumentServiceWorker(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const scope = window as unknown as ServiceWorkerProbe;
+    scope.__swRegistrations = [];
+    scope.__swUpdates = [];
+    const container = ServiceWorkerContainer.prototype as unknown as {
+      register: (...args: unknown[]) => Promise<ServiceWorkerRegistration>;
+    };
+    const originalRegister = container.register;
+    container.register = function (this: unknown, ...args: unknown[]) {
+      scope.__swRegistrations?.push(performance.now());
+      return originalRegister.apply(this, args);
+    };
+    const registration = ServiceWorkerRegistration.prototype as unknown as {
+      update: (...args: unknown[]) => Promise<void>;
+    };
+    const originalUpdate = registration.update;
+    registration.update = function (this: unknown, ...args: unknown[]) {
+      scope.__swUpdates?.push(performance.now());
+      return originalUpdate.apply(this, args);
+    };
+  });
+}
+
+interface SkipWaitingProbe {
+  __skipWaitingPosts?: number;
+}
+
+/**
+ * Spy on `SKIP_WAITING` posts to every `ServiceWorker` handle (including
+ * `registration.waiting`) and persist the count in `sessionStorage` so it
+ * survives the confirm reload. The spy proves nothing is posted before the
+ * row's gesture and exactly one confirm post happens after it.
+ */
+export async function instrumentSkipWaiting(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const scope = window as unknown as SkipWaitingProbe;
+    scope.__skipWaitingPosts = Number(sessionStorage.getItem("__skipWaitingPosts") ?? "0");
+    const proto = ServiceWorker.prototype as unknown as {
+      postMessage: (...args: unknown[]) => void;
+    };
+    const original = proto.postMessage;
+    proto.postMessage = function (this: unknown, ...args: unknown[]) {
+      const message = args[0] as { type?: unknown } | null | undefined;
+      if (message?.type === "SKIP_WAITING") {
+        scope.__skipWaitingPosts = (scope.__skipWaitingPosts ?? 0) + 1;
+        sessionStorage.setItem("__skipWaitingPosts", String(scope.__skipWaitingPosts));
+      }
+      return original.apply(this, args);
+    };
+  });
+}
