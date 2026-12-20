@@ -171,12 +171,15 @@ export function bootPwa(
     scheduleIdle();
   };
 
-  if (typeof win.PerformanceObserver === "function") {
+  const Observer = (win as unknown as { PerformanceObserver?: typeof PerformanceObserver })
+    .PerformanceObserver;
+  if (typeof Observer === "function") {
     try {
-      observer = new win.PerformanceObserver((list) => {
+      const created = new Observer((list) => {
         if (list.getEntries().length > 0) afterPaint();
       });
-      observer.observe({ type: "largest-contentful-paint", buffered: true });
+      created.observe({ type: "largest-contentful-paint", buffered: true });
+      observer = created;
     } catch {
       observer = null;
     }
