@@ -3,7 +3,7 @@
 - **Ticket:** [#17 [B6] Reading room: detail, flip, share](https://github.com/m-nti/Elsa-the-Explorer/issues/17)
 - **Plan:** `docs/superpowers/plans/2026-12-06-b6-reading-room.md`
 - **Branch / base:** `feat/b6-detail` from `08c9b72` (B3 + B5 merged); `origin/main` `e5ce829` (B4 pack theatre) merged into the branch at `3b4f6d4`
-- **Evidence head:** `0f2d25e` (code + tests closing the B6 review blockers; the docs-only commit follows it)
+- **Evidence head:** `3f9aeb8` (merge of `origin/main` #19 PWA onto the review-closure commit `0f2d25e`; the docs-only commit follows it)
 - **Date:** 2026-12-06 / 2026-12-20 (re-verified after the B4 merge)
 - **Engines:** Chromium 1.65, WebKit 1.65, Chrome (Pixel 7 profile), Safari (iPhone 13 profile); Playwright port `4340`
 
