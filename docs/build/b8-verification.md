@@ -23,11 +23,11 @@
 
 | Budget | Cap | Measured | Status | Command |
 | --- | ---: | ---: | --- | --- |
-| Precache total (gzip, 15 files) | 409,600 B | **278,491 B** (68.0 %) | OK | `node scripts/pwa-gate.mjs` |
-| `dist/sw.js` (gzip) | 25,600 B | **9,021 B** (35.2 %) | OK | `node scripts/pwa-gate.mjs` |
+| Precache total (gzip, 15 files) | 409,600 B | **278,592 B** (68.0 %) | OK | `node scripts/pwa-gate.mjs` |
+| `dist/sw.js` (gzip) | 25,600 B | **9,013 B** (35.2 %) | OK | `node scripts/pwa-gate.mjs` |
 | Initial JS (gzip) | 100,000 B (60,000 target) | **51,134 B** | OK, under target | `node scripts/budget-check.mjs` |
 | CSS (gzip) | 30,000 B | **8,399 B** | OK | `node scripts/budget-check.mjs` |
-| Build identity | one hash | `data-version` = `elsa-precache-<hash>` = `b777d139e344-dirty` | OK | `node scripts/pwa-gate.mjs` |
+| Build identity | one hash | `data-version` = `elsa-precache-<hash>` = `0edcb28d8ba5` | OK | `node scripts/pwa-gate.mjs` |
 | First visit before LCP | 0 SW/precache requests | **0** entries ending `/sw.js` before the LCP start | OK | `tests/e2e/pwa/perf.spec.ts` |
 | Repeat visit, offline | 0 shell requests | **0 HTTP hits at the fixture origin** | OK | `tests/e2e/pwa/perf.spec.ts` |
 
